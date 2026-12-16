@@ -25,7 +25,7 @@ export default function Setup() {
                 waits for a tool, so the agent can&apos;t do it for you.
               </P>
               <Block label="terminal" lang="sh" copy>
-                {"npx -y mgv setup"}
+                {"npx -y @solanodz/mgv setup"}
               </Block>
             </>
           ),
@@ -37,7 +37,7 @@ export default function Setup() {
             <>
               <P>It runs as an MCP server, so any agent that takes one can use it.</P>
               <Block label="Claude Code" lang="sh" copy>
-                {"claude mcp add mgv -- npx -y mgv"}
+                {"claude mcp add mgv -- npx -y @solanodz/mgv"}
               </Block>
               <Block
                 label="Claude Desktop: claude_desktop_config.json · Cursor: .cursor/mcp.json"
@@ -48,7 +48,7 @@ export default function Setup() {
   "mcpServers": {
     "mgv": {
       "command": "npx",
-      "args": ["-y", "mgv"]
+      "args": ["-y", "@solanodz/mgv"]
     }
   }
 }`}
@@ -59,7 +59,7 @@ export default function Setup() {
     "mgv": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "mgv"]
+      "args": ["-y", "@solanodz/mgv"]
     }
   }
 }`}
@@ -67,7 +67,7 @@ export default function Setup() {
               <Block label="Codex: ~/.codex/config.toml" lang="toml" copy>
                 {`[mcp_servers.mgv]
 command = "npx"
-args = ["-y", "mgv"]
+args = ["-y", "@solanodz/mgv"]
 tool_timeout_sec = 900`}
               </Block>
               <P>

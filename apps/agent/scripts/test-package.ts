@@ -254,13 +254,13 @@ try {
   console.log(`Installing mgv ${version} in an empty folder…`);
   writeFileSync(join(user, "package.json"), '{ "private": true }\n');
   const tarball = join(root, "package.tgz");
-  cpSync(join(agent, `mgv-${version}.tgz`), tarball);
+  cpSync(join(agent, `solanodz-mgv-${version}.tgz`), tarball);
   execFileSync("npm", ["install", "--no-audit", "--no-fund", tarball], {
     cwd: user,
     stdio: "pipe",
   });
 
-  const cli = join(user, "node_modules", "mgv", "cli.js");
+  const cli = join(user, "node_modules", "@solanodz", "mgv", "cli.js");
   const env = {
     ...(process.env as Record<string, string>),
     MGV_HOME: home,

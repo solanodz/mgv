@@ -33,7 +33,24 @@ flowchart LR
 
 ## Use it with your agent
 
-mgv is not on npm yet. Run it from this repository, with Node 22.18 or later and pnpm 10:
+With Node 22.6 or later, install the browser it renders with (about 140 MB, once) and add it to Claude Code:
+
+```bash
+npx -y @solanodz/mgv setup
+claude mcp add mgv -- npx -y @solanodz/mgv
+```
+
+For Cursor, VS Code, Codex and Claude Desktop, see [the package's README](apps/agent/package/README.md).
+
+Then give your agent a URL and ask for a film. If your agent can't ask you to approve, do it in a terminal after looking at the draft:
+
+```bash
+npx @solanodz/mgv approve <name>
+```
+
+### From this repository
+
+With Node 22.18 or later and pnpm 10:
 
 ```bash
 pnpm install
@@ -51,11 +68,7 @@ node apps/agent/scripts/setup.ts   # the browser it renders with, about 140 MB, 
 }
 ```
 
-Then give your agent a URL and ask for a film. If your agent can't ask you to approve, do it in a terminal after looking at the draft:
-
-```bash
-pnpm --filter @repo/agent approve <name>
-```
+Here the approval is `pnpm --filter @repo/agent approve <name>`.
 
 ## Known limits
 

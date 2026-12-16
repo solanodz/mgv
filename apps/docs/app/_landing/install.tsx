@@ -40,7 +40,7 @@ const widthOf = (letters: string[]) =>
 export function Install() {
   const [site, setSite] = useState("");
   const shown = site || EXAMPLE;
-  const steps = ["npx -y mgv setup &&", "claude mcp add mgv -- npx -y mgv &&"];
+  const steps = ["npx -y @solanodz/mgv setup &&", "claude mcp add mgv -- npx -y @solanodz/mgv &&"];
   const letters = Array.from(shown);
   // Past the example's width the line gets smaller instead of longer, so it is always whole.
   const size = `${Math.min(13.5, 100 / widthOf(letters)).toFixed(2)}cqw`;

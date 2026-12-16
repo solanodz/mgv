@@ -3,7 +3,10 @@
  * cells are lit, and in which of the terminal's colors, is scattered by a fixed seed, so the
  * mark is random-looking but always the same. The brightest cells stay in ink.
  */
-export const LOGO_GRID = 6;
+import { LOGO_GRID, LOGO_REST } from "@repo/tokens";
+
+// The mark as it is drawn now lives with the tokens: the installer draws it in the terminal too.
+export { LOGO_GRID, LOGO_REST, logoLayers } from "@repo/tokens";
 
 /** The seed the mark was picked with. */
 const SEED = 6;
@@ -17,9 +20,6 @@ function noise(x: number, y: number, salt: number): number {
 }
 
 export type LogoTone = "ink" | "blue" | "red" | "green" | "off";
-
-/** At rest the light comes from the bottom. */
-export const LOGO_REST = Math.PI / 2;
 
 /**
  * Each cell's tone, row by row, with the light coming from `angle` (radians, 0 = from the
@@ -48,35 +48,6 @@ export function logoCells(angle = LOGO_REST): LogoTone[] {
       else if (c > 0.55) out.push("blue");
       else if (c > 0.28) out.push("red");
       else out.push("green");
-    }
-  }
-  return out;
-}
-
-/** A fixed pseudo-random number in 0..1 for a cell, so the mark is scattered but stable. */
-function grain(x: number, y: number): number {
-  let h = (x * 374761393 + y * 668265263 + 1442695041) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
-/**
- * The mark as it is drawn now: every cell lit in one of the three colors, as the light turns: which layer
- * (0 page, 1 rules, 2 person) each cell belongs to at `angle`.
- */
-export function logoLayers(angle: number): number[] {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const reach = ((LOGO_GRID - 1) / LOGO_GRID) * (Math.abs(cos) + Math.abs(sin));
-  const out: number[] = [];
-  for (let y = 0; y < LOGO_GRID; y++) {
-    for (let x = 0; x < LOGO_GRID; x++) {
-      const u = ((x + 0.5) / LOGO_GRID) * 2 - 1;
-      const v = ((y + 0.5) / LOGO_GRID) * 2 - 1;
-      const g = 0.5 + (0.5 * (u * cos + v * sin)) / reach;
-      const c = g + (grain(x, y) - 0.5) * 0.5;
-      out.push(c > 0.64 ? 0 : c > 0.36 ? 1 : 2);
     }
   }
   return out;

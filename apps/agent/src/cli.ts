@@ -3,6 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { allowBrowserDownload, installBrowser } from "@repo/render";
 import { createServer } from "./server.ts";
+import { setupScreen, type Installed } from "./setup-screen.ts";
 import { approve, paths, type ToolContext } from "./tools.ts";
 
 const USAGE = `Commands:
@@ -33,7 +34,11 @@ async function personSays(name: string, what: string): Promise<boolean> {
  * The commands: the server for agents, and the two gates for people. Agents have no tool that
  * approves or confirms; the gates are commands a person runs after looking.
  */
-export async function main(ctx: ToolContext, args: string[]): Promise<number> {
+export async function main(
+  ctx: ToolContext,
+  args: string[],
+  installed?: Installed,
+): Promise<number> {
   const [command = "mcp", name] = args;
   if (command === "mcp") {
     // stdout is the protocol's channel: a stray log line would break it, so logs go to stderr.
@@ -44,23 +49,16 @@ export async function main(ctx: ToolContext, args: string[]): Promise<number> {
     return 0;
   }
   if (command === "setup") {
-    console.log("Installing the browser the tool renders with (about 140 MB, once)…");
-    let shown = -1;
-    const status = await installBrowser((percent) => {
-      const step = Math.floor(percent * 10);
-      if (step > shown) {
-        shown = step;
-        console.log(`${String(step * 10)}%`);
-      }
-    });
-    if (!status.path) {
-      console.error("The browser could not be installed.");
+    const screen = setupScreen(process.stdout, installed);
+    try {
+      const status = await installBrowser(screen.progress);
+      if (!status.path) throw new Error("No browser was found after installing it.");
+      await screen.done(status.path);
+      return 0;
+    } catch (e) {
+      screen.fail(e instanceof Error ? e.message : String(e));
       return 1;
     }
-    console.log(
-      `Ready. Add the tool to your agent and give it a landing page.\nBrowser: ${status.path}`,
-    );
-    return 0;
   }
   if (command === "approve" && name) {
     console.log(`Sheet: ${paths(ctx, name).dir}`);

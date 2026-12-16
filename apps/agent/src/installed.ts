@@ -1,4 +1,4 @@
-// The installed command: npx mgv [setup | mcp | approve <name>]
+// The installed command: npx @solanodz/mgv [setup | mcp | approve <name>]
 // Everything a person makes lives in one folder, MGV_HOME or ~/.mgv:
 // videos/, brands/ and the render bundle, copied there from the package once per version.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -27,12 +27,15 @@ process.chdir(browserHome);
 const ctx = createContext({
   workDir: join(home, "videos"),
   brandsDir: join(home, "brands"),
-  command: (args) => `npx mgv ${args}`,
+  command: (args) => `npx @solanodz/mgv ${args}`,
   filmsOnly: true,
   bundle: bundleCopy(
     fileURLToPath(new URL("./render", import.meta.url)),
     join(home, "render", PACKAGE_VERSION),
   ),
 });
-const code = await main(ctx, process.argv.slice(2));
+const code = await main(ctx, process.argv.slice(2), {
+  version: PACKAGE_VERSION,
+  package: "@solanodz/mgv",
+});
 if (process.argv[2] && process.argv[2] !== "mcp") process.exit(code);

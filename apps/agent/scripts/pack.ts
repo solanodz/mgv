@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { build } from "esbuild";
 
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const agent = join(dirname(fileURLToPath(import.meta.url)), "..");
 const root = join(agent, "..", "..");
 const studio = join(root, "apps", "studio");
@@ -77,6 +77,14 @@ for (const file of readdirSync(join(pkg, "render"), { recursive: true, encoding:
   writeFileSync(join(pkg, "render", file), JSON.stringify(map));
 }
 rmSync(pub, { recursive: true });
+// Remotion writes this machine's folders into its page and maps: they ship relative to the repo.
+for (const file of readdirSync(join(pkg, "render"), { recursive: true, encoding: "utf8" })) {
+  if (!/\.(html|js|map)$/.test(file)) continue;
+  const path = join(pkg, "render", file);
+  const text = readFileSync(path, "utf8");
+  if (text.includes(root))
+    writeFileSync(path, text.replaceAll(`${root}/`, "").replaceAll(root, "."));
+}
 
 // 2. The CLI.
 await build({
@@ -104,7 +112,7 @@ writeFileSync(
   join(pkg, "package.json"),
   JSON.stringify(
     {
-      name: "mgv",
+      name: "@solanodz/mgv",
       version: VERSION,
       description:
         "Motion graphics films made from your own web page, through your agent: an MCP server that reads the page, checks every film against rules and renders only after a person approves.",
@@ -114,6 +122,7 @@ writeFileSync(
       engines: { node: ">=22.6" },
       dependencies: external,
       license: "MIT",
+      publishConfig: { access: "public" },
     },
     null,
     2,
@@ -121,5 +130,9 @@ writeFileSync(
 );
 writeFileSync(join(pkg, "README.md"), readFileSync(join(agent, "package", "README.md"), "utf8"));
 writeFileSync(join(pkg, "LICENSE.md"), readFileSync(join(root, "LICENSE"), "utf8"));
+for (const file of readdirSync(pkg, { recursive: true, encoding: "utf8" })) {
+  if (/\.(html|js|map|json|md)$/.test(file) && readFileSync(join(pkg, file), "utf8").includes(root))
+    throw new Error(`${file} still names a folder of this machine (${root}).`);
+}
 execFileSync("npm", ["pack", "--pack-destination", agent], { cwd: pkg, stdio: "inherit" });
-console.log(`Packed ${join(agent, `mgv-${VERSION}.tgz`)}`);
+console.log(`Packed ${join(agent, `solanodz-mgv-${VERSION}.tgz`)}`);

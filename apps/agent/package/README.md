@@ -9,17 +9,17 @@ Needs Node 22.6 or later. First, once, install the browser the tool renders with
 an agent's tool call can't wait for it):
 
 ```sh
-npx -y mgv setup
+npx -y @solanodz/mgv setup
 ```
 
 Then add it to your agent as an MCP server.
 
-**Claude Code**: run `claude mcp add mgv -- npx -y mgv`, or put this in
+**Claude Code**: run `claude mcp add mgv -- npx -y @solanodz/mgv`, or put this in
 `.mcp.json`. **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`.cursor/mcp.json`)
 take the same:
 
 ```json
-{ "mcpServers": { "mgv": { "command": "npx", "args": ["-y", "mgv"] } } }
+{ "mcpServers": { "mgv": { "command": "npx", "args": ["-y", "@solanodz/mgv"] } } }
 ```
 
 **VS Code** (`.vscode/mcp.json`):
@@ -27,7 +27,7 @@ take the same:
 ```json
 {
   "servers": {
-    "mgv": { "type": "stdio", "command": "npx", "args": ["-y", "mgv"] }
+    "mgv": { "type": "stdio", "command": "npx", "args": ["-y", "@solanodz/mgv"] }
   }
 }
 ```
@@ -38,7 +38,7 @@ a tool by default:
 ```toml
 [mcp_servers.mgv]
 command = "npx"
-args = ["-y", "mgv"]
+args = ["-y", "@solanodz/mgv"]
 tool_timeout_sec = 900
 ```
 
@@ -72,7 +72,7 @@ approving it. Your agent asks you in its own window, where the model can't answe
 your agent can't ask, run it yourself in a terminal, after looking:
 
 ```sh
-npx mgv approve <name>   # after watching the draft on its Look page
+npx @solanodz/mgv approve <name>   # after watching the draft on its Look page
 ```
 
 It asks you to type the name back. If the film changes after your yes, you are asked again.

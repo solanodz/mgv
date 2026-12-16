@@ -47,10 +47,10 @@ export function Footer() {
         <p>
           Free and open source.{" "}
           <a
-            href="https://www.npmjs.com/package/mgv"
+            href="https://www.npmjs.com/package/@solanodz/mgv"
             className="hit font-mono transition-colors duration-(--duration-fast) ease-out hover:text-text"
           >
-            npm i mgv
+            npm i @solanodz/mgv
           </a>
         </p>
         <nav aria-label="Footer" className="flex gap-5">

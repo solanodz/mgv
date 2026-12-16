@@ -187,7 +187,7 @@ export default function ToolsReference() {
           body: (
             <P>
               No tool approves a film. You do, in your agent&apos;s window or with{" "}
-              <C>npx mgv approve &lt;name&gt;</C>. See{" "}
+              <C>npx @solanodz/mgv approve &lt;name&gt;</C>. See{" "}
               <To href="/docs/render">Draft and final video</To>.
             </P>
           ),

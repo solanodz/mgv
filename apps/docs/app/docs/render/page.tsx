@@ -60,7 +60,7 @@ export default function Render() {
                 film&apos;s name back.
               </P>
               <Block label="terminal" lang="sh" copy>
-                {"npx mgv approve <name>"}
+                {"npx @solanodz/mgv approve <name>"}
               </Block>
               <Note>
                 You approve a version. If the film changes after your yes, you are asked again.

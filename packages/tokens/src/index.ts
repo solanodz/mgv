@@ -1,4 +1,5 @@
 export { tokens } from "./generated/tokens.js";
+export { LOGO_GRID, LOGO_REST, logoLayers } from "./mark.js";
 import { brands as generated } from "./generated/brands.js";
 import type { BrandFonts, Palette } from "./brand.js";
 
