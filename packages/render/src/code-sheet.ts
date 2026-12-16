@@ -1,0 +1,524 @@
+// The Look page of a film written as code: stills from each of its beats, measured by the
+// host's inspector, and once they are clean the film as a draft. The same page a film written
+// as JSON gets; only the frames are chosen from the beats the code exports.
+import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  EVERY,
+  heldFindings,
+  looksOf,
+  nearest,
+  playCode,
+  strip,
+  type HeldFinding,
+} from "./code-play.js";
+import { lookPage } from "./look.js";
+import { copyFaces } from "./page.js";
+import { chromiumOptions, INSPECT_LOG, SCALE, type InspectReport, type Still } from "./sheet.js";
+import { proposalPage, type Proposal } from "./proposal.js";
+import { DRAFT_SCALE, renderVideo } from "./video.js";
+
+export type CodeBeat = { id: string; from: number; to: number };
+
+export type CodeSheetOptions = {
+  serveUrl: string;
+  /** The host's props: the compiled module's path and what its frames may show. */
+  props: {
+    code: string;
+    allowed: { base: string; fonts: string[]; buttons: string[] };
+    /** The person's track, under the bundle's public folder. */
+    music?: string;
+  };
+  name: string;
+  outDir: string;
+  draft?: boolean;
+  onDraftProgress?: (progress: number) => void;
+  read?: { label: string; text: string }[];
+  /** What happens in each beat, in words, by its id: shown next to it as it plays. */
+  told?: Record<string, string[]>;
+};
+
+/** What one look at the film showed. */
+export type Look = { frame: number; seen: { words: string; media: string[] } };
+
+export type CodeSheet = {
+  html: string;
+  dir: string;
+  stills: Still[];
+  draft: string | null;
+  beats: CodeBeat[];
+  seconds: number;
+  /** What holds wrong as the film plays, with the stretch it holds for. */
+  findings: HeldFinding[];
+  /** Looks whose measurements never came back. */
+  unmeasured: number;
+  looks: Look[];
+  /** The whole film as rows of small frames, one picture. */
+  film: string;
+  /** Each handoff, frame by frame, one picture. Null for a film of one beat. */
+  handoffs: string | null;
+};
+
+/** The frames to look at: each beat once it has settled, and each handoff on its way. */
+export function codeFrames(
+  beats: CodeBeat[],
+  total: number,
+  fps: number,
+): { frame: number; label: string; kind: string }[] {
+  const parts = Math.max(1, Math.round(total / (fps * 2)));
+  const list: CodeBeat[] =
+    beats.length > 0
+      ? beats
+      : Array.from({ length: parts }, (_, i) => ({
+          id: `${String(i * 2)}s`,
+          from: Math.round((i * total) / parts),
+          to: Math.round(((i + 1) * total) / parts),
+        }));
+  const frames: { frame: number; label: string; kind: string }[] = [];
+  list.forEach((b, i) => {
+    const length = b.to - b.from;
+    // Settled, and once more before it hands on: two looks at what the beat holds.
+    frames.push({ frame: Math.round(b.from + length * 0.55), label: b.id, kind: "hold" });
+    if (length > fps * 2)
+      frames.push({
+        frame: Math.round(b.to - fps * 0.4),
+        label: `${b.id}, before it hands on`,
+        kind: "hold",
+      });
+    const next = list[i + 1];
+    if (next) frames.push({ frame: b.to, label: `${b.id} into ${next.id}`, kind: "cut" });
+  });
+  return frames
+    .map((f) => ({ ...f, frame: Math.min(Math.max(0, f.frame), total - 1) }))
+    .sort((a, b) => a.frame - b.frame)
+    .filter((f, i, all) => i === 0 || f.frame !== all[i - 1]?.frame);
+}
+
+export async function codeSheet({
+  serveUrl,
+  props,
+  name,
+  outDir,
+  draft = false,
+  onDraftProgress,
+  read,
+  told = {},
+}: CodeSheetOptions): Promise<CodeSheet> {
+  const started = performance.now();
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
+  const stills: Still[] = [];
+  let size: { width: number; height: number; fps: number };
+  let total: number;
+  let beats: CodeBeat[];
+  const inputProps = { ...props, inspect: true };
+  let findings: HeldFinding[];
+  let looks: Look[];
+  let unmeasured: number;
+  let filmStrip: string;
+  let handoffs: string | null = null;
+  try {
+    const composition = await selectComposition({
+      serveUrl,
+      id: "Code",
+      inputProps,
+      chromiumOptions,
+      puppeteerInstance: browser,
+    });
+    beats = ((composition.props as { beats?: CodeBeat[] }).beats ?? []).filter(
+      (b) => b.to > b.from,
+    );
+    size = { width: composition.width, height: composition.height, fps: composition.fps };
+    total = composition.durationInFrames;
+
+    // Played through first: what holds wrong, wherever it is.
+    const dir = join(outDir, "looks");
+    const around = beats.slice(0, -1).map((b) => ({ at: b.to, frames: aroundOf(b.to, total) }));
+    const frames = [...new Set([...looksOf(total), ...around.flatMap((a) => a.frames)])].sort(
+      (a, b) => a - b,
+    );
+    const played = await playCode({ composition, serveUrl, inputProps, browser, frames, dir });
+    // Judged at an even pace: around a handoff two looks are too near to tell holding from moving.
+    const paced = new Set(looksOf(total));
+    findings = heldFindings(played.reports.filter((r) => paced.has(r.frame)));
+    unmeasured = played.missed;
+    looks = played.reports.flatMap((r) => (r.seen ? [{ frame: r.frame, seen: r.seen }] : []));
+    filmStrip = await strip(
+      (beats.length ? beats : [{ id: name, from: 0, to: total }]).map((b) => ({
+        title: `${b.id}, ${(b.from / size.fps).toFixed(1)} to ${(b.to / size.fps).toFixed(1)} s`,
+        frames: spread(b.from, b.to, 12).map((f) => nearest(frames, f)),
+      })),
+      { dir, fps: size.fps, out: join(outDir, "film.png"), columns: 6 },
+    );
+    if (around.length)
+      handoffs = await strip(
+        around.map((a, i) => ({
+          title: `${beats[i]?.id ?? ""} into ${beats[i + 1]?.id ?? ""}, at frame ${String(a.at)}`,
+          frames: a.frames,
+        })),
+        { dir, fps: size.fps, out: join(outDir, "handoffs.png"), columns: 6 },
+      );
+
+    // Then the frames to look at large: each beat settled, each handoff, and each finding.
+    const large = [
+      ...codeFrames(beats, total, size.fps),
+      ...findings.slice(0, 12).map((f) => ({
+        frame: f.at,
+        label: `${beats.find((b) => f.at >= b.from && f.at < b.to)?.id ?? "film"}: ${f.rule}`,
+        kind: "hold",
+      })),
+    ]
+      .sort((a, b) => a.frame - b.frame)
+      .filter((f, i, all) => i === 0 || f.frame !== all[i - 1]?.frame);
+    const outline = findings.map((f) => `${f.rule}:${f.item}`);
+    for (const { frame, label, kind } of large) {
+      const seen: { report: InspectReport | null } = { report: null };
+      const image = `frame-${String(frame).padStart(4, "0")}.png`;
+      await renderStill({
+        composition: { ...composition, props: { ...composition.props, outline } },
+        serveUrl,
+        inputProps: { ...inputProps, outline },
+        frame,
+        output: join(outDir, image),
+        scale: SCALE,
+        chromiumOptions,
+        puppeteerInstance: browser,
+        onBrowserLog: (log) => {
+          if (log.text.startsWith(INSPECT_LOG))
+            seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
+        },
+      });
+      stills.push({
+        frame,
+        label,
+        kind,
+        image,
+        report: seen.report && {
+          ...seen.report,
+          findings: seen.report.findings.filter((f) => outline.includes(`${f.rule}:${f.item}`)),
+        },
+      });
+    }
+  } finally {
+    await browser.close({ silent: true });
+  }
+
+  // Drafted with or without findings: whoever fixes them watches the film to tell what is wrong.
+  const film = draft ? "draft.mp4" : null;
+  if (film)
+    await renderVideo({
+      serveUrl,
+      input: props,
+      composition: "Code",
+      out: join(outDir, film),
+      draft: true,
+      ...(onDraftProgress && { onProgress: onDraftProgress }),
+    });
+  const faces = copyFaces(serveUrl, outDir);
+  const seconds = (performance.now() - started) / 1000;
+  writeFileSync(
+    join(outDir, "report.json"),
+    JSON.stringify({ film: name, seconds, stills, beats, draft: film, findings, looks }, null, 2),
+  );
+  writeFileSync(
+    join(outDir, "index.html"),
+    lookPage({
+      name,
+      concept: "",
+      summary: `${String(beats.length)} beats, written as code`,
+      madeIn: seconds,
+      ...size,
+      frames: total,
+      stills,
+      lint: [],
+      scenes: beats.map((b, index) => {
+        const next = beats[index + 1];
+        const half = Math.round(size.fps / 2);
+        return {
+          id: b.id,
+          index,
+          from: b.from,
+          to: b.to,
+          lines: told[b.id] ?? [],
+          handoff: next
+            ? {
+                kind: "Handoff",
+                from: Math.max(b.from, b.to - half),
+                to: Math.min(next.to, b.to + half),
+                line: `${b.id} into ${next.id}`,
+              }
+            : null,
+        };
+      }),
+      draft: film
+        ? {
+            file: film,
+            width: Math.round(size.width * DRAFT_SCALE),
+            height: Math.round(size.height * DRAFT_SCALE),
+          }
+        : null,
+      noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
+      faces,
+      ...(read?.length ? { read } : {}),
+    }),
+  );
+  return {
+    html: join(outDir, "index.html"),
+    dir: outDir,
+    stills,
+    draft: film ? join(outDir, film) : null,
+    beats,
+    seconds,
+    findings,
+    unmeasured: unmeasured + stills.filter((s) => s.report === null).length,
+    looks,
+    film: filmStrip,
+    handoffs,
+  };
+}
+
+/** Twelve frames from just before a handoff to once the next beat has settled. */
+const aroundOf = (at: number, total: number) =>
+  [...new Set(Array.from({ length: 12 }, (_, i) => at - 20 + i * 5))].filter(
+    (f) => f >= 0 && f < total,
+  );
+
+/** `n` frames evenly over a stretch. */
+const spread = (from: number, to: number, n: number) => {
+  const count = Math.min(n, Math.max(1, Math.floor((to - from) / EVERY)));
+  return Array.from({ length: count }, (_, i) =>
+    Math.round(from + ((to - 1 - from) * i) / Math.max(1, count - 1)),
+  );
+};
+
+// ── Sketches: the ways each beat could move, written as code ───────────────────
+
+export type CodeWayAsked = {
+  id: string;
+  title: string;
+  /** What moves in it, in plain words: what sets it apart from the beat's other ways. */
+  moves: string[];
+  /** The host's props for its compiled module. */
+  props: CodeSheetOptions["props"];
+};
+export type CodeBeatAsked = { id: string; role: string; shows: string; ways: CodeWayAsked[] };
+
+export type CodeSketchesOptions = {
+  serveUrl: string;
+  name: string;
+  outDir: string;
+  beats: CodeBeatAsked[];
+  message?: string;
+  read?: { label: string; text: string }[];
+  onProgress?: (done: number, of: number) => void;
+};
+
+export type CodeSketchesMade = Omit<Proposal, "sketches"> & {
+  sketches: (Proposal["sketches"][number] & {
+    findings: HeldFinding[];
+    unmeasured: number;
+    looks: Look[];
+    /** The sketch as rows of small frames, one picture. */
+    strip: string;
+  })[];
+};
+
+/** One code film played as a single picture of frames with their times, unmeasured. */
+export async function codeStrip({
+  serveUrl,
+  props,
+  title,
+  out,
+  dir,
+  count = 18,
+}: {
+  serveUrl: string;
+  props: CodeSheetOptions["props"];
+  title: string;
+  out: string;
+  dir: string;
+  count?: number;
+}): Promise<string> {
+  const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
+  try {
+    const composition = await selectComposition({
+      serveUrl,
+      id: "Code",
+      inputProps: props,
+      chromiumOptions,
+      puppeteerInstance: browser,
+    });
+    const frames = [...new Set(spread(0, composition.durationInFrames, count))];
+    await playCode({ composition, serveUrl, inputProps: props, browser, frames, dir });
+    return await strip([{ title, frames }], { dir, fps: composition.fps, out, columns: 6 });
+  } finally {
+    await browser.close({ silent: true });
+  }
+}
+
+/**
+ * Renders each sketch's frames, measured, and once none has a finding each sketch as a clip;
+ * writes the page the person picks from, one way per beat.
+ */
+export async function codeSketches({
+  serveUrl,
+  name,
+  outDir,
+  beats,
+  message = "",
+  read,
+  onProgress,
+}: CodeSketchesOptions): Promise<CodeSketchesMade> {
+  const started = performance.now();
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  const ways = beats.flatMap((b) => b.ways);
+  const stills = new Map<string, Still[]>();
+  const played = new Map<
+    string,
+    { findings: HeldFinding[]; unmeasured: number; looks: Look[]; strip: string }
+  >();
+  const sizes = new Map<string, { width: number; height: number; seconds: number }>();
+  const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
+  try {
+    for (const w of ways) {
+      const inputProps = { ...w.props, inspect: true };
+      const composition = await selectComposition({
+        serveUrl,
+        id: "Code",
+        inputProps,
+        chromiumOptions,
+        puppeteerInstance: browser,
+      });
+      sizes.set(w.id, {
+        width: composition.width,
+        height: composition.height,
+        seconds: composition.durationInFrames / composition.fps,
+      });
+      const beats = ((composition.props as { beats?: CodeBeat[] }).beats ?? []).filter(
+        (b) => b.to > b.from,
+      );
+      const dir = join(outDir, "looks", w.id);
+      const frames = looksOf(composition.durationInFrames);
+      const run = await playCode({ composition, serveUrl, inputProps, browser, frames, dir });
+      const found = heldFindings(run.reports);
+      const outline = found.map((f) => `${f.rule}:${f.item}`);
+      played.set(w.id, {
+        findings: found,
+        unmeasured: run.missed,
+        looks: run.reports.flatMap((r) => (r.seen ? [{ frame: r.frame, seen: r.seen }] : [])),
+        strip: await strip(
+          [
+            {
+              title: `${w.id}: ${w.title}`,
+              frames: spread(0, composition.durationInFrames, 18).map((f) => nearest(frames, f)),
+            },
+          ],
+          { dir, fps: composition.fps, out: join(outDir, `${w.id}-strip.png`), columns: 6 },
+        ),
+      });
+      const own: Still[] = [];
+      for (const { frame, label, kind } of codeFrames(
+        beats,
+        composition.durationInFrames,
+        composition.fps,
+      ).filter((f) => f.kind !== "cut")) {
+        const seen: { report: InspectReport | null } = { report: null };
+        const image = `${w.id}-${String(frame).padStart(4, "0")}.png`;
+        await renderStill({
+          composition: { ...composition, props: { ...composition.props, outline } },
+          serveUrl,
+          inputProps: { ...inputProps, outline },
+          frame,
+          output: join(outDir, image),
+          scale: SCALE,
+          chromiumOptions,
+          puppeteerInstance: browser,
+          onBrowserLog: (log) => {
+            if (log.text.startsWith(INSPECT_LOG))
+              seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
+          },
+        });
+        own.push({
+          frame,
+          label,
+          kind,
+          image,
+          report: seen.report && {
+            ...seen.report,
+            findings: seen.report.findings.filter((f) => outline.includes(`${f.rule}:${f.item}`)),
+          },
+        });
+      }
+      stills.set(w.id, own);
+    }
+  } finally {
+    await browser.close({ silent: true });
+  }
+
+  const clean = [...played.values()].every((p) => p.findings.length === 0 && p.unmeasured === 0);
+  const clips = new Map<string, string>();
+  if (clean) {
+    let done = 0;
+    for (const w of ways) {
+      const file = `${w.id}.mp4`;
+      await renderVideo({
+        serveUrl,
+        input: w.props,
+        composition: "Code",
+        out: join(outDir, file),
+        draft: true,
+      });
+      clips.set(w.id, file);
+      onProgress?.(++done, ways.length);
+    }
+  }
+
+  const faces = copyFaces(serveUrl, outDir);
+  const seconds = (performance.now() - started) / 1000;
+  writeFileSync(
+    join(outDir, "index.html"),
+    proposalPage({
+      name,
+      message,
+      madeIn: seconds,
+      faces,
+      beats: beats.map((b) => ({
+        id: b.id,
+        role: b.role,
+        shows: b.shows,
+        ways: b.ways.map((w) => {
+          const own = stills.get(w.id) ?? [];
+          const size = sizes.get(w.id) ?? { width: 1920, height: 1080, seconds: 0 };
+          return {
+            id: w.id,
+            title: w.title,
+            idea: w.moves.join(" "),
+            style: "motion graphics",
+            structure: "",
+            ...size,
+            scenes: [],
+            clip: clips.get(w.id) ?? null,
+            poster: own[0]?.image ?? null,
+            findings: (played.get(w.id)?.findings ?? []).map((f) => `${f.item} ${f.message}`),
+            motion: w.moves,
+          };
+        }),
+      })),
+      ...(read?.length ? { read } : {}),
+    }),
+  );
+  return {
+    html: join(outDir, "index.html"),
+    dir: outDir,
+    seconds,
+    sketches: ways.map((w) => ({
+      id: w.id,
+      stills: stills.get(w.id) ?? [],
+      clip: clips.has(w.id) ? join(outDir, `${w.id}.mp4`) : null,
+      ...(played.get(w.id) ?? { findings: [], unmeasured: 1, looks: [], strip: "" }),
+    })),
+  };
+}

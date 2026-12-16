@@ -1,0 +1,28 @@
+{
+  "format": "16:9",
+  "theme": "light",
+  "waive": {
+    "sentence-case": "Zod is a proper noun: the library that validates the scenes."
+  },
+  "backdrop": {
+    "variant": "grid"
+  },
+  "beats": [
+    {
+      "recipe": "statement",
+      "say": "Components that move on their own",
+      "detail": "For the web and for video, from the same code."
+    },
+    {
+      "recipe": "figure",
+      "value": 10,
+      "label": "components for web and video"
+    },
+    {
+      "recipe": "cta",
+      "cta": "Get started",
+      "url": "pnpm --filter @repo/studio studio"
+    }
+  ],
+  "brand": "sample"
+}

@@ -1,0 +1,38 @@
+{
+  "format": "16:9",
+  "theme": "dark",
+  "waive": { "sentence-case": "Zod is a proper noun: the library that validates the scenes." },
+  "backdrop": { "variant": "grid" },
+  "beats": [
+    { "recipe": "logo", "variant": "cascade" },
+    {
+      "recipe": "statement",
+      "say": "Components that move on their own",
+      "detail": "For the web and for video, from the same code."
+    },
+    {
+      "recipe": "list",
+      "items": ["Scenes in JSON", "Validated with Zod", "Render to MP4", "Ready for agents"],
+      "variant": "numbered"
+    },
+    { "recipe": "figure", "value": 10, "label": "components for web and video" },
+    {
+      "recipe": "cards",
+      "cards": [
+        {
+          "title": "Web",
+          "text": "Animated with Motion as it enters the screen.",
+          "icon": "globe"
+        },
+        { "title": "Video", "text": "Rendered frame by frame with Remotion.", "icon": "play" },
+        { "title": "Agents", "text": "JSON scenes validated with Zod.", "icon": "sparkle" }
+      ]
+    },
+    {
+      "recipe": "device",
+      "device": "laptop",
+      "say": "Preview in the browser, render in the terminal."
+    },
+    { "recipe": "cta", "cta": "Get started", "url": "pnpm --filter @repo/studio studio" }
+  ]
+}

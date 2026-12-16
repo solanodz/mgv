@@ -1,0 +1,557 @@
+// The MCP server: the tools an agent writes videos with. The CLI (src/cli.ts) runs it.
+import { readFileSync } from "node:fs";
+import { userInfo } from "node:os";
+import { AngleChoice, Angles } from "./angles.ts";
+import { MaterialChoice } from "./material.ts";
+import { Brief } from "./brief.ts";
+import { StoryChoice, Storyboards } from "./story.ts";
+import { getIdeas } from "./ideas.ts";
+import { Choice, Proposal, Redo } from "./proposal.ts";
+import { EndingChoice, Endings } from "./ending.ts";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { CRAFT } from "./craft.ts";
+import {
+  choose,
+  chooseAngle,
+  chooseMaterial,
+  showMaterial,
+  chooseStory,
+  proposeStory,
+  proposeAngles,
+  propose,
+  proposeEnding,
+  redoBeat,
+  chooseRedo,
+  chooseEnding,
+  waitForChoice,
+  renderStills,
+  extractReference,
+  getFilmSchema,
+  getReference,
+  renderVideo,
+  writeBrief,
+  writeFilm,
+  writeCodeFilm,
+  proposeSketches,
+  lookAtVideo,
+  chooseSketches,
+  CODE_FILM_SHAPE,
+  readComponent,
+  type Person,
+  type ToolContext,
+} from "./tools.ts";
+
+declare const PACKAGE_VERSION: string | undefined;
+
+/** What a client shows its agent about the server before any tool: the one way a film is made. */
+const INSTRUCTIONS = `mgv makes a promo film of a web page from that page's own material: its words, colors, faces, images, videos and components. Nothing else goes in, no templates and no stock parts.
+
+The flow, always in this order:
+1. extract_reference with the page's URL. Read its guide: it says how a film is written.
+2. Look at the board and the components' pictures it returns.
+3. Read the brand and propose_angles: two or three readings of what the film says, each one sentence (its message, to whom, what the viewer remembers) with the page's own words it stands on, different enough to be different films. It opens a page in front of the person: they pick one, rewrite its sentence if they want, and press Send. Call wait_for_choice with step "angle" right away; if they answer in the chat, record it with choose_angle. Nothing is drawn before they pick.
+4. write_brief, carrying the angle they picked: its message and audience as they are, what the viewer remembers first in attention, then the promise, the tone and the evidence from the page.
+5. show_material: everything the page has that a film can show (its components, the graphics and videos it moves, its pictures) on a page in front of the person, who picks what the film is made of and presses Send. Call wait_for_choice with step "material"; an answer in the chat goes to choose_material. Nothing they didn't pick goes in.
+6. propose_story: two storyboards of four to six beats that differ in what the viewer watches. Each beat is one thing the viewer watches, made of the material the person picked or the page's words, with its role (hook, product, proof, payoff) and the part of the angle it carries. The person picks one on its page and makes it theirs (moves beats, removes them, rewrites them) and presses Send: call wait_for_choice with step "story"; an answer in the chat goes to choose_story. Only the components the story puts on screen are animated after.
+7. get_film_craft: how a film is written here, as motion graphics in code. read_component for each component the story puts on screen, look_at_video for each video. Then propose_sketches: every beat of the person's story, in its order, in two or three ways that differ in what happens, each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. It compiles them, plays them, checks their frames, and opens one page in front of the person, each sketch playing.
+8. The person picks one sketch in every row, says what they would change, and presses Send: call wait_for_choice with step "sketches" right away. If they answer in the chat, record it with choose_sketches. Never choose for them.
+9. write_film_code: one film.tsx, the sketches they picked in their order, then the ending, each beat handing on to the next without a cut, and the changes they asked for. Fix what it refuses (compile errors come with their line) and write again.
+10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean it opens its Look page in front of the person.
+11. Tell the person in a few lines what the film does and ask what they would change. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
+12. Only when they ask for the final video: render_video. It asks them to approve, with Accept and Decline (you can't approve it), and renders in full quality.
+
+Ask the person whether they have a music track of their own, and which format they want (16:9 unless they say).`;
+
+const reply = (value: unknown) => ({
+  // Compact: an agent's client caps what it shows from one call, and indentation counts.
+  content: [{ type: "text" as const, text: JSON.stringify(value) }],
+});
+const name = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]{1,40}$/)
+  .describe("The video's name: lowercase letters, digits and dashes. The same name across tools.");
+
+/** How long a person has to look and answer before the gate falls back to its command. */
+const ANSWER_WITHIN = 30 * 60_000;
+
+/**
+ * The person at the client: asked through MCP elicitation, which the client shows to them and
+ * the model can't answer. A client that can't ask leaves the gate to its command.
+ */
+function personAt(server: McpServer): Person {
+  const client = () => server.server.getClientVersion()?.name ?? "their agent";
+  return {
+    get who() {
+      return `${userInfo().username} in ${client()}`;
+    },
+    async ask(message) {
+      if (!server.server.getClientCapabilities()?.elicitation) return "unreachable";
+      try {
+        const r = await server.server.elicitInput(
+          { message, requestedSchema: { type: "object", properties: {} } },
+          { timeout: ANSWER_WITHIN },
+        );
+        return r.action === "accept" ? "yes" : "no";
+      } catch {
+        return "unreachable";
+      }
+    },
+  };
+}
+
+export function createServer(ctx: ToolContext): McpServer {
+  const server = new McpServer(
+    {
+      name: "mgv",
+      // The package's version where it is built into one; the repo's own server has none.
+      version: typeof PACKAGE_VERSION === "string" ? PACKAGE_VERSION : "0.0.0",
+    },
+    { instructions: INSTRUCTIONS },
+  );
+  const person = personAt(server);
+
+  server.registerTool(
+    "extract_reference",
+    {
+      description:
+        "Start here with the page's URL. Extracts everything the landing page is made of (colors by area, its type scale and faces, corners, shadows, its motion: curves, durations, reveals and hovers; its images, icons, videos and logo; its own components as pictures and standalone HTML, each with what it can do) and returns a digest, a reading of what the page says and how it feels, a board to look at and how a film is written. Then write_brief.",
+      inputSchema: {
+        name: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("A name for the extraction, like the site's: the film's `reference`."),
+        url: z.url().describe("The landing page."),
+      },
+    },
+    async ({ name, url }) => reply(await extractReference(ctx, name, url)),
+  );
+
+  server.registerTool(
+    "get_reference",
+    {
+      description:
+        "The digest and guide of an extraction already made, by its name, without visiting the page again: for coming back to a film later.",
+      inputSchema: {
+        reference: z.string().optional().describe("The extraction's name."),
+        name: z.string().optional().describe("The same as reference."),
+      },
+    },
+    ({ reference, name }) => reply(getReference(ctx, reference ?? name ?? "")),
+  );
+
+  server.registerTool(
+    "propose_angles",
+    {
+      description:
+        "Right after reading the page, before anything is drawn: two or three readings of what the film says, each one sentence of yours (its message, to whom, the one thing the viewer remembers) with two or three of the page's own words it stands on. They must be different films, not one reading in other words. Quotes the page doesn't have are refused. Opens a page in front of the person to pick one, and rewrite its sentence if they want; then call wait_for_choice with step \"angle\". Proposing again replaces them and drops what was picked.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name, as given to extract_reference."),
+        angles: Angles,
+      },
+    },
+    async ({ reference, angles }) => reply(await proposeAngles(ctx, reference, angles)),
+  );
+
+  server.registerTool(
+    "choose_angle",
+    {
+      description:
+        "Records the angle the person picked in the chat, by its id, and their own sentence if they rewrote it. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Then write_brief, carrying it.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        choice: AngleChoice,
+      },
+    },
+    ({ reference, choice }) => reply(chooseAngle(ctx, reference, choice)),
+  );
+
+  server.registerTool(
+    "show_material",
+    {
+      description:
+        'After the brief, before the story: lays out everything the page has that a film can show (its components with HTML copies, the graphics and videos it moves, recorded as clips, its pictures) on a page in front of the person, who picks what the film is made of. You show it all; you never pick. Then call wait_for_choice with step "material". The story is told only with what they pick, and the page\'s own words.',
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+      },
+    },
+    async ({ reference }) => reply(await showMaterial(ctx, reference)),
+  );
+
+  server.registerTool(
+    "choose_material",
+    {
+      description:
+        "Records what the person picked for the film in the chat, by the ids show_material listed. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Then propose_story, with what they picked.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        choice: MaterialChoice,
+      },
+    },
+    ({ reference, choice }) => reply(chooseMaterial(ctx, reference, choice)),
+  );
+
+  server.registerTool(
+    "propose_story",
+    {
+      description:
+        "After the brief, before any motion: two storyboards of four to six beats that differ in what the viewer watches. Each beat says what the viewer watches in one line, its role (hook, product, proof, payoff), the part of the angle it carries, and the page's own material on screen: what the person picked with show_material (components, images, videos), all of it, and the page's words. A beat may hand on one of its components or moving graphics that the next beat shows too (handsOn): it stays on screen from one beat into the next, and the film carries it across. Material they didn't pick is refused; each storyboard lands what the viewer remembers and shows the product. Opens a page in front of the person to pick one and edit it; then call wait_for_choice with step \"story\". Proposing again replaces them and drops the proposal.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name, as given to extract_reference."),
+        stories: Storyboards,
+      },
+    },
+    async ({ reference, stories }) => reply(await proposeStory(ctx, reference, stories)),
+  );
+
+  server.registerTool(
+    "choose_story",
+    {
+      description:
+        "Records the storyboard the person picked in the chat and how they edited it: the beats they keep, in their order, with any line they rewrote. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Then propose, telling that story.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        choice: StoryChoice,
+      },
+    },
+    ({ reference, choice }) => reply(chooseStory(ctx, reference, choice)),
+  );
+
+  server.registerTool(
+    "write_brief",
+    {
+      description:
+        "Saves what you read in the page, after the person picked its angle: its message and audience are the angle's, and what the viewer remembers leads its attention. Then what it tells its visitor, to whom, what it promises, in what tone, with the page's own words as evidence, and what the film must make the viewer notice. Read it from the digest's reading, feel and content. Evidence that isn't the page's words is refused. Answers with how the brief's tones move, and comes back with every later answer. Nothing is proposed or written for a page without its brief. Writing it again replaces it.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name, as given to extract_reference."),
+        brief: Brief,
+      },
+    },
+    ({ reference, brief }) => reply(writeBrief(ctx, reference, brief)),
+  );
+
+  server.registerTool(
+    "propose_motion",
+    {
+      description:
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the person kept a story, shows how each of its beats could move: every beat, in its order, in two or three ways that differ in what happens, each a sketch of one scene, six seconds at most, made of that beat's own material, every component it puts on screen acting. Every sketch is checked like a film, its scenes are measured at rest, and once none has a finding each is rendered as a clip on one page, opened in front of the person to pick one way per beat. Returns the lines to tell the person and each sketch's stills to look at; then call wait_for_choice. Proposing again replaces the proposal and drops what was chosen from it.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name, as given to extract_reference."),
+        proposal: Proposal,
+      },
+    },
+    async ({ reference, proposal }) => reply(await propose(ctx, reference, proposal)),
+  );
+
+  server.registerTool(
+    "propose_ending",
+    {
+      description:
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the person picked how each beat moves, shows how the film goes from beat to beat and how it closes. For each beat but the last, two or three ways it hands off to the next: a two-scene sketch of the beat's end, its transition and the next beat's start, each another transition; when something of the page is on screen in both beats (or the story hands it on), at least one way carries it across with a morph from its box to its box. And two or three endings out of their story, each a one-scene sketch of six seconds at most, never on a button, and none the way the brand's last film ended. Each is checked like a film, measured at rest, rendered as a clip and shown on one page opened in front of the person, who picks one of each. Returns the lines to tell them and each sketch's stills; then call wait_for_choice with step \"ending\". Proposing again drops the ending picked.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        endings: Endings,
+      },
+    },
+    async ({ reference, endings }) => reply(await proposeEnding(ctx, reference, endings)),
+  );
+
+  server.registerTool(
+    "choose_ending",
+    {
+      description:
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Records the ending the person picked in the chat, by its id, and what they asked to change. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Returns the ending in full, sketch included: the film's last scene.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        choice: EndingChoice,
+      },
+    },
+    ({ reference, choice }) => reply(chooseEnding(ctx, reference, choice)),
+  );
+
+  server.registerTool(
+    "redo_beat",
+    {
+      description:
+        'Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the draft, when the person wants one beat of their story to move another way: two or three new ways for that beat alone, each a one-scene sketch of its material, none moving the way it moves now. Checked like a proposal\'s, rendered and shown on one page opened in front of the person, who picks one. Every other beat, and the ending, stay as they picked them. Then call wait_for_choice with step "redo".',
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        redo: Redo,
+      },
+    },
+    async ({ reference, redo }) => reply(await redoBeat(ctx, reference, redo)),
+  );
+
+  server.registerTool(
+    "choose_redo",
+    {
+      description:
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Records the new way the person picked in the chat for the beat being redone, by its id, and what they asked to change. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Returns every beat's way, the new one in full, to change that beat's scene from.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        choice: Choice,
+      },
+    },
+    ({ reference, choice }) => reply(chooseRedo(ctx, reference, choice)),
+  );
+
+  server.registerTool(
+    "choose",
+    {
+      description:
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Records what the person chose in the chat from propose_motion: the way they picked for each beat (by its id) and what they asked to change. Call it only with their answer, never with your own pick. Returns their story in full, each beat with its way and sketch, to write the film from. write_film refuses a film whose page has no choice recorded, that doesn't give each beat a scene, or where a component doesn't do the acts of the way picked for it.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        choice: Choice,
+      },
+    },
+    ({ reference, choice }) => reply(choose(ctx, reference, choice)),
+  );
+
+  server.registerTool(
+    "wait_for_choice",
+    {
+      description:
+        'Right after propose_angles (step "angle"), show_material (step "material"), propose_story (step "story"), propose_sketches (step "sketches"), propose_motion (step "film", the default), propose_ending (step "ending") or redo_beat (step "redo"): waits for the person to pick on the page and press Send. For a story it returns the storyboard as they kept it, to propose from. For sketches it returns the one they picked in every row and the ending, each with its source, to write the film from. For an angle it returns the one they picked, in their words if they rewrote it, to write the brief from. For the material it returns what they picked for the film, to tell the story with. For a film it returns the way they picked for each beat, in full, and what they asked to change, to propose the endings from. For an ending it returns the one they picked, the last scene of the film. For a beat redone it returns the way of every beat, with the new one. It comes from the page, sealed, so it is theirs. Returns at once if a choice is already recorded. After about ten minutes without one it returns waiting: call it again, or, if they answered in the chat, record that with choose.',
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        step: z
+          .enum(["angle", "material", "story", "sketches", "film", "ending", "redo"])
+          .default("film")
+          .describe(
+            'What the person is picking: "angle" after propose_angles, "material" after show_material, "story" after propose_story, "sketches" after propose_sketches, "film" after propose_motion, "ending" after propose_ending, "redo" after redo_beat.',
+          ),
+      },
+    },
+    async ({ reference, step }, extra) =>
+      reply(
+        await waitForChoice(ctx, reference, {
+          step,
+          signal: extra.signal,
+          onWait: (waited) => {
+            const token = extra._meta?.progressToken;
+            if (token === undefined) return;
+            // Each word of progress keeps the client's call alive while the person looks.
+            void extra
+              .sendNotification({
+                method: "notifications/progress",
+                params: {
+                  progressToken: token,
+                  progress: Math.round(waited / 1000),
+                  message: "Waiting for the person to send their choice from the page",
+                },
+              })
+              .catch(() => undefined);
+          },
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "read_component",
+    {
+      description:
+        "Reads one of the page's components from its HTML copy, to write its motion: every part with its box, its own words and what the copy says of it (states stacked in one place, parts the page keeps hidden or places absolutely, its carousel's transforms, paths drawable with stroke-dashoffset, parts the page animates). Read it before writing a \"script\" act: the motion that fits this component is in what it is already built to do.",
+      inputSchema: {
+        reference: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .describe("The extraction's name."),
+        component: z.string().describe("The component's name in the extraction: card-ax9."),
+      },
+    },
+    async ({ reference, component }) => reply(await readComponent(ctx, reference, component)),
+  );
+
+  server.registerTool(
+    "get_ideas",
+    {
+      description:
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Structures to build a film around and moves to tell it, each with when it serves, what of the page it needs and the fields that write it. Read it before proposing. Give ids (up to 4) to see their pictures: stills of each move, from our own landing.",
+      inputSchema: {
+        ids: z.array(z.string()).max(4).optional().describe("Ideas whose pictures to show."),
+      },
+    },
+    ({ ids }) => {
+      const r = getIdeas(ids);
+      const pictures = ids?.length
+        ? [...new Set(r.ideas.flatMap((i) => (i.picture ? [i.picture] : [])))].map((path) => ({
+            type: "image" as const,
+            data: readFileSync(path).toString("base64"),
+            mimeType: "image/jpeg",
+          }))
+        : [];
+      return { content: [...reply(r).content, ...pictures] };
+    },
+  );
+
+  server.registerTool(
+    "get_film_schema",
+    {
+      description:
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Every field a film may have, with what each does, as JSON Schema. Read it once before the first sketch. A sketch is a film of one or two scenes.",
+      inputSchema: {},
+    },
+    () => reply(getFilmSchema()),
+  );
+
+  server.registerTool(
+    "write_film",
+    {
+      description:
+        'Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Saves a film under a name. A film is {"kind": "film", "reference", "format": 16:9 | 9:16 | 1:1, "style": promo | editorial | kinetic | tour | terminal, "motion": {"ease", "enter"}, "scenes": [{"id", "duration", "fill", "camera", "children": [box | text | image | video | component | marquee], "transition": scroll | push | morph | grow | zoom | cover | iris | blinds | whip | deck}]}. Every color, corner, face, weight, curve, file, component and word is checked against the extraction, and refused if the page doesn\'t have it. The page needs its brief (write_brief) and the choice the person made from a proposal (propose, choose) first; the answer carries both, to read the film against. Then render_stills. Writing again drops the previous Look page and approval.',
+      inputSchema: {
+        name,
+        film: z.record(z.string(), z.unknown()).describe("The film."),
+      },
+    },
+    ({ name, film }) => reply(writeFilm(ctx, name, film)),
+  );
+
+  server.registerTool(
+    "look_at_video",
+    {
+      description:
+        "Plays one of the page's videos as a single picture of its frames with their times. Before a sketch uses a video: what it shows, when, and where a button appears in it (a film shows none, and no check reads inside a video), to choose the stretch that plays.",
+      inputSchema: {
+        reference: z.string().describe("The extraction's name."),
+        src: z.string().describe('The video as the extraction names it: "videos/abc.webm".'),
+      },
+    },
+    async ({ reference, src }) => reply(await lookAtVideo(ctx, reference, src)),
+  );
+
+  server.registerTool(
+    "get_film_craft",
+    {
+      description:
+        "How a film is written here, before any sketch: motion graphics in code, made of the page's own material. The file's shape, what mgv:brand and mgv:kit give, the craft (type as the lead, components redrawn to act, shapes and color, no cuts, rhythm), what the frames are checked for, and a worked example made by hand.",
+      inputSchema: {},
+    },
+    () => ({ content: [{ type: "text" as const, text: CRAFT }] }),
+  );
+
+  server.registerTool(
+    "propose_sketches",
+    {
+      description:
+        "After the person kept a story: every beat of it, in its order, in two or three ways, and two or three endings, each a small film.tsx of three to eight seconds (" +
+        CODE_FILM_SHAPE +
+        ') made of the beat\'s own material and ending the way it hands on. Each is compiled, played and measured: compile errors come back with their line, findings with their frame, and a sketch must show what the person put in its beat. Once all are clean, one page opens in front of the person, each sketch playing, to pick one per row. Then wait_for_choice with step "sketches".',
+      inputSchema: {
+        reference: z.string().describe("The extraction's name."),
+        sketches: z
+          .record(z.string(), z.unknown())
+          .describe(
+            '{"beats": [{"beat": "<story beat id>", "ways": [{"id", "title", "moves": ["what moves, in plain words"], "code": "<film.tsx>"}]}], "endings": [{"id", "title", "moves", "code"}]}',
+          ),
+      },
+    },
+    async ({ reference, sketches }) => reply(await proposeSketches(ctx, reference, sketches)),
+  );
+
+  server.registerTool(
+    "choose_sketches",
+    {
+      description:
+        "Records what the person picked from the sketches when they answered in the chat: one sketch for every beat and one ending, by id, and what they asked to change. Returns each picked sketch's source, to write the film from.",
+      inputSchema: {
+        reference: z.string().describe("The extraction's name."),
+        choice: z
+          .record(z.string(), z.unknown())
+          .describe('{"ways": ["<sketch id>", …], "changes"?: "their words"}'),
+      },
+    },
+    ({ reference, choice }) => reply(chooseSketches(ctx, reference, choice)),
+  );
+
+  server.registerTool(
+    "write_film_code",
+    {
+      description:
+        "Saves a film written as code: one TSX file, as a person who knows Remotion would write it from the page's material. " +
+        CODE_FILM_SHAPE +
+        " It is compiled on its own; a compile error or a refused import comes back with film.tsx:line. Then render_stills plays it and measures its frames. Writing again drops the previous Look page and approval.",
+      inputSchema: {
+        name,
+        reference: z.string().describe("The extraction the film is made from."),
+        code: z.string().describe("The whole of film.tsx."),
+        music: z
+          .string()
+          .optional()
+          .describe(
+            "A track the person gave you, by its full path: their own music or one they licensed. It plays under the film, faded in and out. Never choose or download music yourself.",
+          ),
+      },
+    },
+    async ({ name, reference, code, music }) =>
+      reply(await writeCodeFilm(ctx, name, reference, code, music)),
+  );
+
+  server.registerTool(
+    "render_stills",
+    {
+      description:
+        "Renders the Look page of the saved film: the film is played and measured every few frames for words cut, lines on top of each other, ink that doesn't read, buttons and material that isn't the page's, and only what holds is a finding. Renders the whole film as a draft, in low quality, and once there are no findings opens the page in front of the person: the film playing, each beat and handoff looping next to what it does. Returns the page's path, the draft's, the film and its handoffs as pictures of small frames (film, handoffs: look at both), each still's image and the findings.",
+      inputSchema: { name },
+    },
+    async ({ name }) => reply(await renderStills(ctx, name)),
+  );
+
+  server.registerTool(
+    "render_video",
+    {
+      description:
+        "Renders the final video, in full quality, to MP4. Call it only when the person asks for the final video, after they have watched the draft on the Look page that render_stills makes: until then they may still want changes. Refused while the film has errors, or while its Look page is missing, stale or has findings. It asks the person to approve in your interface (you can't answer it), and renders if they do. With check: true, only answers what is in the way, without asking.",
+      inputSchema: {
+        name,
+        check: z.boolean().default(false).describe("Only report whether it would render."),
+      },
+    },
+    async ({ name, check }) => reply(await renderVideo(ctx, name, check, person)),
+  );
+
+  return server;
+}

@@ -1,0 +1,38 @@
+// The installed command: npx mgv [setup | mcp | approve <name>]
+// Everything a person makes lives in one folder, MGV_HOME or ~/.mgv:
+// videos/, brands/ and the render bundle, copied there from the package once per version.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { main } from "./cli.ts";
+import { bundleCopy, createContext } from "./context.ts";
+
+declare const PACKAGE_VERSION: string;
+
+// mgv was good-taste-videos: whoever used it then keeps their folder, and their films in it.
+const own = join(homedir(), ".mgv");
+const before = join(homedir(), ".good-taste-videos");
+const home =
+  process.env.MGV_HOME ??
+  process.env.GOOD_TASTE_VIDEOS_HOME ??
+  (!existsSync(own) && existsSync(before) ? before : own);
+// Remotion keeps its browser next to the nearest package.json up from the working folder. An
+// agent starts this from anywhere (the person's own project), so the tool works from its own
+// folder: setup and every later run find the same browser, and nothing lands in the project.
+const browserHome = join(home, "browser");
+mkdirSync(browserHome, { recursive: true });
+writeFileSync(join(browserHome, "package.json"), '{ "private": true }\n');
+process.chdir(browserHome);
+const ctx = createContext({
+  workDir: join(home, "videos"),
+  brandsDir: join(home, "brands"),
+  command: (args) => `npx mgv ${args}`,
+  filmsOnly: true,
+  bundle: bundleCopy(
+    fileURLToPath(new URL("./render", import.meta.url)),
+    join(home, "render", PACKAGE_VERSION),
+  ),
+});
+const code = await main(ctx, process.argv.slice(2));
+if (process.argv[2] && process.argv[2] !== "mcp") process.exit(code);

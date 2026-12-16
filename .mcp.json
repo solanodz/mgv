@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "mgv": {
+      "command": "node",
+      "args": ["apps/agent/scripts/mcp.ts"]
+    }
+  }
+}

@@ -1,0 +1,346 @@
+import { INSPECT_LOG as fromVideo } from "@repo/video";
+import { describe, expect, it } from "vitest";
+import { weightRange } from "../src/font-axes.js";
+import { codeFrames, heldFindings, INSPECT_LOG } from "../src/index.js";
+import { looksOf } from "../src/code-play.js";
+import { anglesPage } from "../src/angles.js";
+import { storyPage } from "../src/story.js";
+import { lookPage, type LookInput } from "../src/look.js";
+import { proposalPage, type ProposalPageInput } from "../src/proposal.js";
+
+describe("render", () => {
+  it("listens for the prefix the bundle's inspector logs with", () => {
+    expect(INSPECT_LOG).toBe(fromVideo);
+  });
+});
+
+describe("font axes", () => {
+  // A font file with one table, fvar, holding a weight axis from 300 to 800.
+  const font = (tag: string) => {
+    const fvar = Buffer.alloc(36);
+    fvar.writeUInt16BE(1, 0);
+    fvar.writeUInt16BE(16, 4);
+    fvar.writeUInt16BE(1, 8);
+    fvar.writeUInt16BE(20, 10);
+    fvar.write(tag, 16, "latin1");
+    fvar.writeInt32BE(300 * 65536, 20);
+    fvar.writeInt32BE(400 * 65536, 24);
+    fvar.writeInt32BE(800 * 65536, 28);
+    const head = Buffer.alloc(28);
+    head.writeUInt32BE(0x00010000, 0);
+    head.writeUInt16BE(1, 4);
+    head.write("fvar", 12, "latin1");
+    head.writeUInt32BE(28, 20);
+    head.writeUInt32BE(fvar.length, 24);
+    return Buffer.concat([head, fvar]);
+  };
+
+  it("reads the weights a variable font covers", () => {
+    expect(weightRange(font("wght"))).toEqual([300, 800]);
+  });
+
+  it("finds none in a font without a weight axis", () => {
+    expect(weightRange(font("wdth"))).toBeNull();
+    expect(weightRange(Buffer.from("not a font"))).toBeNull();
+  });
+});
+
+describe("the Look page", () => {
+  const input: LookInput = {
+    name: "promo",
+    concept: "A deploy goes from queued to deployed",
+    summary: "2 scenes from example",
+    madeIn: 12,
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    frames: 180,
+    stills: [
+      { frame: 60, label: "one at rest", kind: "rest", image: "frame-0060.png", report: null },
+      { frame: 99, label: "one grows", kind: "cut", image: "frame-0099.png", report: null },
+    ],
+    lint: [],
+    scenes: [
+      {
+        id: "one",
+        index: 0,
+        from: 0,
+        to: 78,
+        lines: ['"Region: Earth" enters.'],
+        handoff: { kind: "grow", from: 78, to: 120, line: "The box grows <into> the next." },
+      },
+      { id: "two", index: 1, from: 78, to: 180, lines: ['"Queued" enters.'], handoff: null },
+    ],
+    draft: { file: "draft.mp4", width: 960, height: 540 },
+    noDraft: "No draft video yet.",
+    faces: false,
+  };
+
+  it("loops each scene and each handoff over its own stretch of the draft", () => {
+    const html = lookPage(input);
+    const ranges = [...html.matchAll(/data-from="([\d.]+)" data-to="([\d.]+)"/g)].map((m) => [
+      Number(m[1]),
+      Number(m[2]),
+    ]);
+    // Scene one, its handoff with air on both sides, scene two.
+    expect(ranges).toEqual([
+      [0, 2.6],
+      [2.2, 4.4],
+      [2.6, 6],
+    ]);
+    expect(html).toContain("The box grows &lt;into&gt; the next.");
+    expect(html).toContain("only when you ask for it");
+  });
+
+  it("shows what was read in the page, when the film has a brief", () => {
+    expect(lookPage(input)).not.toContain('class="read"');
+    const html = lookPage({
+      ...input,
+      read: [
+        { label: "It says", text: "One link books the <call>." },
+        { label: "Its tone", text: "precise, fast" },
+      ],
+    });
+    expect(html).toContain("<dt>It says</dt><dd>One link books the &lt;call&gt;.</dd>");
+    expect(html).toContain("<dt>Its tone</dt><dd>precise, fast</dd>");
+  });
+
+  it("without a draft, shows the frames and says why nothing moves", () => {
+    const html = lookPage({ ...input, draft: null });
+    expect(html).not.toContain("<video");
+    expect(html).toContain("No draft video yet.");
+    expect(html).toContain('src="frame-0060.png"');
+  });
+});
+
+describe("the proposal page", () => {
+  const shown = (id: string, title: string) => ({
+    id,
+    title,
+    idea: "A blank page becomes a <report>.",
+    style: "kinetic",
+    structure: "before-after",
+    width: 1920,
+    height: 1080,
+    seconds: 5.2,
+    scenes: [
+      {
+        id: "moment",
+        index: 0,
+        from: 0,
+        to: 156,
+        lines: ['"Reports" enters, word by word.'],
+        handoff: null,
+      },
+    ],
+    clip: `${id}.mp4`,
+    poster: `${id}-0040.png`,
+    findings: [],
+  });
+  const input: ProposalPageInput = {
+    name: "example",
+    message: "A report stops being a weekly chore.",
+    madeIn: 61.4,
+    faces: false,
+    beats: [
+      {
+        id: "blank",
+        role: "hook",
+        shows: "The page is blank",
+        ways: [
+          shown("quiet-build", "Words land one by one"),
+          shown("the-number", "One number fills it"),
+        ],
+      },
+      {
+        id: "writes",
+        role: "product",
+        shows: "The report writes itself",
+        ways: [
+          { ...shown("row-arrives", "A row gets added"), motion: ["card-ax1: add"] },
+          { ...shown("rows-reorder", "The rows change places"), motion: ["card-ax1: move"] },
+          { ...shown("form-fills", "The form fills itself"), width: 1080, height: 1920 },
+        ],
+      },
+    ],
+    read: [{ label: "It says", text: "The report writes itself." }],
+  };
+
+  it("plays every way of every beat, grouped by beat, to pick one way each", () => {
+    const html = proposalPage(input);
+    const groups = html.split('<section class="group"').slice(1);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toContain("<h3>1 · hook</h3><h2>The page is blank</h2>");
+    expect(groups[0]).toContain("2 ways: pick one.");
+    expect(groups[1]).toContain("3 ways: pick one.");
+    expect(groups[1]).toContain('<article class="component tall" id="form-fills">');
+    expect(html).toContain('style="aspect-ratio: 1080 / 1920"');
+    // The sketch loops by itself, muted, from its own file.
+    expect(html).toContain(
+      '<video loop muted playsinline preload="metadata" poster="the-number-0040.png" src="the-number.mp4"',
+    );
+    expect(html).toContain("A blank page becomes a &lt;report&gt;.");
+    expect(html).toContain("2 beats in 5 ways");
+    // One way per beat, picked in its group, and sent back from the page.
+    expect(groups[1]).toContain('<input type="radio" name="b:writes" value="rows-reorder"');
+    expect(html).not.toContain('value="" checked');
+    expect(html).toContain('<form id="choice" novalidate>');
+    expect(html).toContain('fetch("choice"');
+    expect(html).toContain("ways: p.ways.map");
+    expect(html).toContain("<dt>It says</dt><dd>The report writes itself.</dd>");
+  });
+
+  it("shows the endings as one choice, the last thing picked before the film", () => {
+    const ending = input.beats[0];
+    if (!ending) throw new Error("no beat");
+    const html = proposalPage({
+      ...input,
+      step: "ending",
+      beats: [{ ...ending, id: "ending", role: "ending", shows: "How the film closes" }],
+    });
+    expect(html).toContain("2 endings: pick one.");
+    expect(html).toContain("How your film ends.");
+    expect(html).toContain('<input type="radio" name="b:ending" value="quiet-build"');
+    expect(html).not.toContain("2 beats in");
+  });
+
+  it("with findings, shows the stills and what to fix instead of asking for a choice", () => {
+    const html = proposalPage({
+      ...input,
+      beats: input.beats.map((b, i) => ({
+        ...b,
+        ways: b.ways.map((w, j) => ({
+          ...w,
+          clip: null,
+          findings: i === 0 && j === 0 ? ["Text past the safe area"] : [],
+        })),
+      })),
+    });
+    expect(html).not.toContain("<video");
+    expect(html).toContain('<img loading="lazy" src="quiet-build-0040.png"');
+    expect(html).toContain("1 finding to fix before these are shown.");
+    // Nothing to pick until every sketch is clean.
+    expect(html).not.toContain('<form id="choice"');
+    expect(html).toContain("<li>Text past the safe area</li>");
+  });
+});
+
+describe("the angle page", () => {
+  const angle = (id: string, message: string) => ({
+    id,
+    message,
+    audience: "Developers",
+    remember: "The headline landing whole",
+    evidence: ["Start building", "Region: <Earth>"],
+  });
+  it("shows each reading with its words, to pick one and send it", () => {
+    const html = anglesPage({
+      name: "example",
+      faces: false,
+      angles: [
+        angle("one", "It says one thing."),
+        { ...angle("two", "It says another."), ask: "Sign up" },
+      ],
+    });
+    expect(html).toContain("What should the film say?");
+    expect(html.match(/type="radio" name="angle"/g)).toHaveLength(2);
+    expect(html).toContain('data-message="It says another."');
+    expect(html).toContain("It asks them to");
+    expect(html).toContain("“Region: &lt;Earth&gt;”");
+    expect(html).toContain('fetch("choice"');
+  });
+});
+
+describe("the story page", () => {
+  it("shows each storyboard beat by beat, with the page's material, to edit and send", () => {
+    const beat = (id: string) => ({
+      id,
+      role: "product",
+      shows: `The ${id} acts`,
+      carries: "its message",
+      material: [
+        {
+          kind: "component" as const,
+          label: "card-ax1",
+          picture: "material/components-card-ax1.png",
+        },
+        { kind: "words" as const, label: "Region: <Earth>" },
+        { kind: "image" as const, label: "images/missing.png" },
+      ],
+    });
+    const html = storyPage({
+      name: "example",
+      angle: "The film says one thing.",
+      faces: false,
+      stories: [
+        { id: "a", title: "First", beats: ["one", "two", "three", "four"].map(beat) },
+        { id: "b", title: "Second", beats: ["one", "two", "three", "four"].map(beat) },
+      ],
+    });
+    expect(html.match(/type="radio" name="story"/g)).toHaveLength(2);
+    expect(html.match(/class="beat"/g)).toHaveLength(8);
+    expect(html).toContain('src="material/components-card-ax1.png"');
+    expect(html).toContain("“Region: &lt;Earth&gt;”");
+    expect(html).toContain('class="m none"');
+    expect(html).toContain("The film says one thing.");
+    expect(html).toContain('data-do="up"');
+    expect(html).toContain('fetch("choice"');
+  });
+});
+
+describe("the frames of a film written as code", () => {
+  it("looks at each beat settled, before it hands on, and at each handoff", () => {
+    const frames = codeFrames(
+      [
+        { id: "claim", from: 0, to: 120 },
+        { id: "card", from: 120, to: 150 },
+      ],
+      150,
+      30,
+    );
+    expect(frames).toEqual([
+      { frame: 66, label: "claim", kind: "hold" },
+      { frame: 108, label: "claim, before it hands on", kind: "hold" },
+      { frame: 120, label: "claim into card", kind: "cut" },
+      { frame: 137, label: "card", kind: "hold" },
+    ]);
+  });
+
+  it("looks every two seconds when the film names no beats", () => {
+    expect(codeFrames([], 120, 30).map((f) => f.frame)).toEqual([33, 60, 93]);
+  });
+});
+
+describe("a code film played through", () => {
+  const at = (frame: number, rule: string, x: number, item = '"Save both."') => ({
+    frame,
+    findings: [{ rule, item, message: "is cut.", box: { x, y: 0, w: 100, h: 40 } }],
+    underCamera: [],
+  });
+  const nothing = (frame: number) => ({ frame, findings: [], underCamera: [] });
+
+  it("is looked at every few frames, and on its last", () => {
+    expect(looksOf(20)).toEqual([0, 6, 12, 18, 19]);
+  });
+
+  it("keeps a cut that holds still, once, with its stretch", () => {
+    expect(
+      heldFindings([nothing(0), at(6, "cut", 0), at(12, "cut", 2), at(18, "cut", 2)]),
+    ).toMatchObject([{ rule: "cut", from: 6, to: 18, at: 12 }]);
+  });
+
+  it("lets words leave the frame, and a highlight cross them", () => {
+    expect(heldFindings([at(0, "cut", 0), at(6, "cut", 60), at(12, "cut", 160)])).toEqual([]);
+    expect(heldFindings([nothing(0), at(6, "ink", 0), nothing(12)])).toEqual([]);
+  });
+
+  it("keeps two lines crossing for longer than a moment, even as they move", () => {
+    expect(heldFindings([at(0, "overlap", 0), at(6, "overlap", 60)])).toMatchObject([
+      { rule: "overlap", from: 0, to: 6 },
+    ]);
+  });
+
+  it("keeps a button however briefly it shows", () => {
+    expect(heldFindings([nothing(0), at(6, "button", 0), nothing(12)])).toHaveLength(1);
+  });
+});

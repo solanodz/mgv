@@ -1,0 +1,39 @@
+{
+  "name": "@repo/render",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Node side of the video: contact sheets, renders, fonts and reading a reference page, from a Remotion bundle built beforehand.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@remotion/renderer": "4.0.547",
+    "@repo/schema": "workspace:*",
+    "@repo/tokens": "workspace:*",
+    "puppeteer-core": "25.19.0"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@repo/video": "workspace:*",
+    "@types/node": "22.20.5",
+    "eslint": "10.15.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

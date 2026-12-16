@@ -1,0 +1,125 @@
+// Builds the installable package in pkg/ and packs it: pnpm --filter @repo/agent package
+// - pkg/cli.js: the CLI and server, with every @repo package bundled in.
+// - pkg/render/: the studio, bundled once by Remotion, with the open fonts in its public/.
+// - pkg/package.json: what npm installs next to it (the renderer, the browser driver, esbuild, MCP, zod).
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { bundle } from "@remotion/bundler";
+import { build } from "esbuild";
+
+const VERSION = "0.3.0";
+const agent = join(dirname(fileURLToPath(import.meta.url)), "..");
+const root = join(agent, "..", "..");
+const studio = join(root, "apps", "studio");
+const pkg = join(agent, "pkg");
+// Build workspace packages first so the bundle and CLI never pack stale dist/ outputs.
+execFileSync("pnpm", ["--filter", "./packages/*", "build"], { cwd: root, stdio: "inherit" });
+rmSync(pkg, { recursive: true, force: true });
+mkdirSync(pkg, { recursive: true });
+
+// What npm installs, at the versions this repo is tested with.
+const own = JSON.parse(readFileSync(join(agent, "package.json"), "utf8")) as {
+  dependencies: Record<string, string>;
+};
+const render = JSON.parse(
+  readFileSync(join(root, "packages", "render", "package.json"), "utf8"),
+) as { dependencies: Record<string, string> };
+const external = {
+  "@modelcontextprotocol/sdk": own.dependencies["@modelcontextprotocol/sdk"],
+  "@remotion/renderer": render.dependencies["@remotion/renderer"],
+  // Compiles the films. It runs its own binary, so it can't be bundled into cli.js.
+  esbuild: own.dependencies.esbuild,
+  "puppeteer-core": render.dependencies["puppeteer-core"],
+  zod: own.dependencies.zod,
+};
+
+// 1. The render bundle. Only the open fonts ship; Satoshi and brand faces are fetched on first use.
+const pub = join(pkg, ".public");
+mkdirSync(join(pub, "fonts"), { recursive: true });
+const require = createRequire(join(studio, "package.json"));
+for (const [name, file] of [
+  ["@fontsource/funnel-display", "funnel-display-latin-700-normal.woff2"],
+  ["@fontsource/geist-mono", "geist-mono-latin-400-normal.woff2"],
+] as const) {
+  copyFileSync(
+    join(dirname(require.resolve(`${name}/package.json`)), "files", file),
+    join(pub, "fonts", file),
+  );
+}
+// The film's sound effects (CC0, see their README) ship with it.
+cpSync(join(studio, "public", "sfx"), join(pub, "sfx"), { recursive: true });
+await bundle({
+  entryPoint: join(studio, "src", "index.ts"),
+  outDir: join(pkg, "render"),
+  publicDir: pub,
+  enableCaching: false,
+});
+// The source maps stay, for the renderer to point at the failing line, but without the source
+// itself: the package ships the built code, not the repo's.
+for (const file of readdirSync(join(pkg, "render"), { recursive: true, encoding: "utf8" })) {
+  if (!file.endsWith(".map")) continue;
+  const map = JSON.parse(readFileSync(join(pkg, "render", file), "utf8")) as Record<
+    string,
+    unknown
+  >;
+  delete map.sourcesContent;
+  writeFileSync(join(pkg, "render", file), JSON.stringify(map));
+}
+rmSync(pub, { recursive: true });
+
+// 2. The CLI.
+await build({
+  entryPoints: [join(agent, "src", "installed.ts")],
+  outfile: join(pkg, "cli.js"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  external: Object.keys(external),
+  banner: {
+    js: "#!/usr/bin/env node\nimport { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
+  },
+  define: { PACKAGE_VERSION: JSON.stringify(VERSION) },
+  minify: true,
+  legalComments: "none",
+  logLevel: "warning",
+});
+
+// The ideas catalogue's pictures, stills of our own landing, sit next to the tool.
+cpSync(join(agent, "ideas"), join(pkg, "ideas"), { recursive: true });
+
+// 3. The manifest and a README, then the tarball.
+writeFileSync(
+  join(pkg, "package.json"),
+  JSON.stringify(
+    {
+      name: "mgv",
+      version: VERSION,
+      description:
+        "Motion graphics films made from your own web page, through your agent: an MCP server that reads the page, checks every film against rules and renders only after a person approves.",
+      type: "module",
+      bin: { mgv: "cli.js" },
+      files: ["cli.js", "render", "ideas", "LICENSE.md"],
+      engines: { node: ">=22.6" },
+      dependencies: external,
+      license: "MIT",
+    },
+    null,
+    2,
+  ) + "\n",
+);
+writeFileSync(join(pkg, "README.md"), readFileSync(join(agent, "package", "README.md"), "utf8"));
+writeFileSync(join(pkg, "LICENSE.md"), readFileSync(join(root, "LICENSE"), "utf8"));
+execFileSync("npm", ["pack", "--pack-destination", agent], { cwd: pkg, stdio: "inherit" });
+console.log(`Packed ${join(agent, `mgv-${VERSION}.tgz`)}`);

@@ -1,0 +1,163 @@
+{
+  "format": "16:9",
+  "theme": "dark",
+  "waive": {
+    "sentence-case": "Zod is a proper noun: the library that validates the scenes."
+  },
+  "shots": [
+    {
+      "name": "Logo",
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "LogoReveal",
+          "props": {
+            "variant": "cascade"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Promise",
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "TitleReveal",
+          "props": {
+            "text": "Components that move on their own"
+          }
+        },
+        {
+          "component": "Subtitle",
+          "position": "bottom",
+          "props": {
+            "text": "For the web and for video, from the same code.",
+            "variant": "caption"
+          }
+        }
+      ]
+    },
+    {
+      "name": "How it works",
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "FeatureList",
+          "props": {
+            "items": ["Scenes in JSON", "Validated with Zod", "Render to MP4", "Ready for agents"],
+            "variant": "numbered"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Proof",
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "Counter",
+          "props": {
+            "value": 10,
+            "label": "components for web and video"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Three outputs",
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "CardGrid",
+          "props": {
+            "cards": [
+              {
+                "title": "Web",
+                "text": "Animated with Motion as it enters the screen.",
+                "icon": "globe"
+              },
+              {
+                "title": "Video",
+                "text": "Rendered frame by frame with Remotion.",
+                "icon": "play"
+              },
+              {
+                "title": "Agents",
+                "text": "JSON scenes validated with Zod.",
+                "icon": "sparkle"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preview",
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "DeviceMockup",
+          "props": {
+            "device": "laptop"
+          }
+        },
+        {
+          "component": "Subtitle",
+          "position": "top",
+          "props": {
+            "text": "Preview in the browser, render in the terminal.",
+            "variant": "caption"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Closing",
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "CTA",
+          "props": {
+            "label": "Get started",
+            "url": "pnpm --filter @repo/studio studio"
+          }
+        }
+      ]
+    }
+  ]
+}

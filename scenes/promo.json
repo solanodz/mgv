@@ -1,0 +1,80 @@
+{
+  "format": "16:9",
+  "fps": 30,
+  "theme": "dark",
+  "timeline": [
+    {
+      "component": "Background",
+      "from": 0,
+      "duration": 750,
+      "transitionOut": "none",
+      "props": { "variant": "grid" }
+    },
+    { "component": "LogoReveal", "from": 0, "duration": 60, "props": { "variant": "cascade" } },
+    {
+      "component": "TitleReveal",
+      "from": 60,
+      "duration": 90,
+      "props": { "text": "Components that move on their own" }
+    },
+    {
+      "component": "Subtitle",
+      "from": 90,
+      "duration": 60,
+      "position": "bottom",
+      "props": { "text": "For the web and for video, from the same code.", "variant": "caption" }
+    },
+    {
+      "component": "FeatureList",
+      "from": 150,
+      "duration": 120,
+      "props": {
+        "items": ["Scenes in JSON", "Validated with Zod", "Render to MP4", "Ready for agents"],
+        "variant": "numbered"
+      }
+    },
+    {
+      "component": "Counter",
+      "from": 270,
+      "duration": 90,
+      "transitionIn": "fade",
+      "props": { "value": 10, "label": "components for web and video" }
+    },
+    {
+      "component": "CardGrid",
+      "from": 360,
+      "duration": 135,
+      "transitionOut": "wipe",
+      "props": {
+        "cards": [
+          {
+            "title": "Web",
+            "text": "Animated with Motion as it enters the screen.",
+            "icon": "globe"
+          },
+          { "title": "Video", "text": "Rendered frame by frame with Remotion.", "icon": "play" },
+          { "title": "Agents", "text": "JSON scenes validated with Zod.", "icon": "sparkle" }
+        ]
+      }
+    },
+    { "component": "DeviceMockup", "from": 495, "duration": 120, "props": { "device": "laptop" } },
+    {
+      "component": "Subtitle",
+      "from": 525,
+      "duration": 90,
+      "position": "top",
+      "props": {
+        "text": "Preview in the browser, render in the terminal.",
+        "variant": "caption"
+      }
+    },
+    {
+      "component": "CTA",
+      "from": 615,
+      "duration": 135,
+      "transitionIn": "slide-up",
+      "transitionOut": "none",
+      "props": { "label": "Get started", "url": "pnpm --filter @repo/studio studio" }
+    }
+  ]
+}

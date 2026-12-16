@@ -1,0 +1,438 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { allowedFor, brandModule, compileFilm } from "../src/code.ts";
+import {
+  checkSketches,
+  chosenSketches,
+  ENDING,
+  saveSketches,
+  saveSketchesChoice,
+  shows,
+  type SketchBeat,
+} from "../src/sketches.ts";
+import {
+  chooseSketches,
+  renderStills,
+  paths,
+  renderBlockers,
+  writeCodeFilm,
+  type ToolContext,
+} from "../src/tools.ts";
+
+const FILM = `import { AbsoluteFill } from "remotion";
+import { Rise } from "mgv:kit";
+import { colors, asset } from "mgv:brand";
+export const meta = { durationInFrames: 60, fps: 30, width: 1920, height: 1080 };
+export const beats = [{ id: "claim", from: 0, to: 60 }];
+export default function Film() {
+  return (
+    <AbsoluteFill style={{ background: colors.ground }}>
+      <Rise text="Save both." from={0} />
+      <img src={asset("logo.svg")} />
+    </AbsoluteFill>
+  );
+}
+`;
+
+function setup() {
+  const workDir = mkdtempSync(join(tmpdir(), "gtv-code-"));
+  const ref = join(workDir, ".references", "acme");
+  mkdirSync(join(ref, "videos"), { recursive: true });
+  writeFileSync(join(ref, "videos", "a.webm"), "");
+  writeFileSync(
+    join(ref, "dna.json"),
+    JSON.stringify({
+      url: "https://acme.test",
+      measured: {
+        bg: "#ffffff",
+        ink: "#0c0a08",
+        accent: { color: "#e4f222", from: 'button "Get started"' },
+        heading: { family: "Acme Sans, Arial" },
+        text: "Acme Sans, Arial",
+      },
+      content: {},
+      type: [],
+      media: { images: [], svgs: [], videos: [] },
+      fonts: [
+        { family: "Acme Sans", weight: "400", style: "normal", file: "fonts/acme-400.woff2" },
+      ],
+      components: [
+        { id: "ax1", kind: "button", text: "Book a demo", html: null, png: null },
+        {
+          id: "ax2",
+          kind: "card",
+          text: "Receipt added for $44.76 at Target. Your transaction is complete!",
+          html: "components/card-ax2.html",
+          png: "components/card-ax2.png",
+        },
+      ],
+    }),
+  );
+  const ctx = { workDir, command: (a: string) => a } as unknown as ToolContext;
+  return { workDir, ref, ctx };
+}
+
+const STORY: SketchBeat[] = [
+  {
+    id: "the-claim",
+    role: "hook",
+    shows: "The claim lands",
+    material: [{ kind: "words", quote: "Save both." }],
+  },
+  {
+    id: "the-receipt",
+    role: "product",
+    shows: "The receipt arrives",
+    material: [{ kind: "component", name: "card-ax2" }],
+  },
+];
+const way = (id: string, title: string) => ({
+  id,
+  title,
+  moves: ["The words rise out of their line"],
+  code: FILM,
+});
+const SKETCHES = {
+  beats: [
+    {
+      beat: "the-claim",
+      ways: [way("claim-rises", "The claim rises"), way("claim-floods", "The highlight floods")],
+    },
+    {
+      beat: "the-receipt",
+      ways: [way("receipt-pops", "The bubble pops in"), way("receipt-deals", "The card is dealt")],
+    },
+  ],
+  endings: [way("end-name", "The claim with the name"), way("end-rest", "The card at rest")],
+};
+
+/** Sketches proposed and picked, as the person would on the page. */
+async function picked(workDir: string, ref: string) {
+  const r = await checkSketches(workDir, "acme", ref, SKETCHES, STORY);
+  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  saveSketches(workDir, "acme", { id: "acme-story", title: "Acme", beats: [] }, STORY, r.ways);
+  const c = saveSketchesChoice(
+    workDir,
+    "acme",
+    { ways: ["claim-floods", "receipt-deals", "end-name"] },
+    "page",
+  );
+  if (!c.ok) throw new Error(JSON.stringify(c.errors));
+}
+
+describe("sketches written as code", () => {
+  it("follow the person's story, every beat in its order", async () => {
+    const { workDir, ref } = setup();
+    const r = await checkSketches(
+      workDir,
+      "acme",
+      ref,
+      { ...SKETCHES, beats: [...SKETCHES.beats].reverse() },
+      STORY,
+    );
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors[0]?.message).toContain("the-claim, the-receipt");
+  });
+
+  it("each do something else in a row, under a name of their own", async () => {
+    const { workDir, ref } = setup();
+    const twin = {
+      ...SKETCHES,
+      beats: [
+        {
+          beat: "the-claim",
+          ways: [way("claim-rises", "The claim rises"), way("claim-rises", "The claim rises")],
+        },
+        SKETCHES.beats[1],
+      ],
+    };
+    const r = await checkSketches(workDir, "acme", ref, twin, STORY);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.map((e) => e.message).join()).toContain("names two sketches");
+    expect(r.errors.map((e) => e.message).join()).toContain("has the title of");
+  });
+
+  it("each compile, and say where they don't", async () => {
+    const { workDir, ref } = setup();
+    const broken = {
+      ...SKETCHES,
+      endings: [
+        way("end-name", "The claim with the name"),
+        { ...way("end-rest", "The card at rest"), code: `import x from "three";\nx();\n${FILM}` },
+      ],
+    };
+    const r = await checkSketches(workDir, "acme", ref, broken, STORY);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors).toEqual([
+      {
+        path: "endings.1.code",
+        message: expect.stringMatching(/^end-rest\.tsx:1:\d+: A film may import only/) as string,
+      },
+    ]);
+  });
+
+  it("are picked one in every row, the ending too, and the page's pick is sealed", async () => {
+    const { workDir, ref } = setup();
+    const r = await checkSketches(workDir, "acme", ref, SKETCHES, STORY);
+    if (!r.ok) throw new Error("not ok");
+    saveSketches(workDir, "acme", { id: "acme-story", title: "Acme", beats: [] }, STORY, r.ways);
+    expect(
+      saveSketchesChoice(workDir, "acme", { ways: ["claim-floods", "receipt-deals"] }),
+    ).toMatchObject({
+      ok: false,
+      errors: [{ message: expect.stringContaining(`"${ENDING}"`) as string }],
+    });
+    expect(
+      saveSketchesChoice(workDir, "acme", { ways: ["claim-floods", "claim-rises", "end-name"] }),
+    ).toMatchObject({
+      ok: false,
+    });
+    // Sent in any order, kept in the story's.
+    expect(
+      saveSketchesChoice(
+        workDir,
+        "acme",
+        { ways: ["end-name", "receipt-deals", "claim-floods"] },
+        "page",
+      ).ok,
+    ).toBe(true);
+    const c = chosenSketches(workDir, "acme");
+    expect(c?.by).toBe("page");
+    expect(c?.picked.map((w) => w.id)).toEqual(["claim-floods", "receipt-deals", "end-name"]);
+  });
+
+  it("show their beat's material: its file, its words, or a component redrawn by its words", () => {
+    const { ref } = setup();
+    const card = { kind: "component", name: "card-ax2" } as const;
+    expect(shows(ref, card, [{ words: "", media: ["components/card-ax2.png"] }])).toBe(true);
+    expect(shows(ref, card, [{ words: "", media: ["components/card-ax2"] }])).toBe(true);
+    expect(
+      shows(ref, card, [{ words: "Receipt added. Your transaction is complete!", media: [] }]),
+    ).toBe(true);
+    expect(shows(ref, card, [{ words: "Save both.", media: [] }])).toBe(false);
+    expect(
+      shows(ref, { kind: "video", src: "videos/a.webm" }, [
+        { words: "", media: ["videos/a.webm"] },
+      ]),
+    ).toBe(true);
+    expect(
+      shows(ref, { kind: "words", quote: "Time is money. Save both." }, [
+        { words: "Time is money.", media: [] },
+        { words: "Save both.", media: [] },
+      ]),
+    ).toBe(true);
+    expect(
+      shows(ref, { kind: "words", quote: "Time is money. Save both." }, [
+        { words: "Save both.", media: [] },
+      ]),
+    ).toBe(false);
+  });
+});
+
+describe("a film written as code", () => {
+  it("compiles to one module that takes React, Remotion and the kit from the host", async () => {
+    const { workDir, ref } = setup();
+    const entry = join(workDir, "film.tsx");
+    writeFileSync(entry, FILM);
+    const r = await compileFilm(entry, ref, "acme");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.code).toContain("__gtvHost");
+    expect(r.code).toContain('"films/" + reference');
+    // Nothing of React or Remotion itself is copied in: the host lends them.
+    expect(r.code.length).toBeLessThan(20_000);
+  });
+
+  // An import nothing uses is dropped by TypeScript before it is resolved: harmless.
+  it("still compiles a film that imports by the names from before the tool was mgv", async () => {
+    const { ref } = setup();
+    const entry = join(mkdtempSync(join(tmpdir(), "mgv-old-")), "film.tsx");
+    writeFileSync(entry, FILM.replaceAll("mgv:", "gtv:"));
+    expect(await compileFilm(entry, ref, "acme")).toMatchObject({ ok: true });
+  });
+
+  it("refuses an import the host doesn't lend, with where it is", async () => {
+    const { workDir, ref } = setup();
+    const entry = join(workDir, "film.tsx");
+    writeFileSync(entry, `import fs from "node:fs";\nfs.readFileSync("/etc/passwd");\n${FILM}`);
+    const r = await compileFilm(entry, ref, "acme");
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors[0]?.at).toBe("film.tsx:1:16");
+    expect(r.errors[0]?.message).toContain('not "node:fs"');
+  });
+
+  it("says a syntax error by its line", async () => {
+    const { workDir, ref } = setup();
+    const entry = join(workDir, "film.tsx");
+    writeFileSync(entry, FILM.replace("</AbsoluteFill>", "</Absolute>"));
+    const r = await compileFilm(entry, ref, "acme");
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors[0]?.at).toMatch(/^film\.tsx:\d+:\d+$/);
+  });
+
+  it("gets the page's brand: its colors, faces and files", () => {
+    const { ref } = setup();
+    const m = brandModule(ref, "acme");
+    expect(m).toContain('"ground": "#ffffff"');
+    expect(m).toContain('"accent": "#e4f222"');
+    expect(m).toContain('"heading": "Acme Sans"');
+    expect(m).toContain('"a.webm"');
+    expect(m).toContain("new FontFace");
+  });
+
+  it("loads the page's faces even when it never names the brand", async () => {
+    const { workDir, ref } = setup();
+    const file = join(workDir, "plain.tsx");
+    writeFileSync(
+      file,
+      `export const meta = { durationInFrames: 30 };\nexport default function F() { return <p>Hi</p>; }`,
+    );
+    const r = await compileFilm(file, ref, "acme");
+    expect(r.ok && r.code).toContain("acme-400.woff2");
+  });
+
+  it("may show only the page's faces and never its buttons' words", () => {
+    const { ref } = setup();
+    expect(allowedFor(ref, "acme")).toEqual({
+      base: "/films/acme/",
+      fonts: ["Acme Sans"],
+      buttons: ["Book a demo", "Get started"],
+    });
+  });
+
+  it("is written only from the sketches the person picked", async () => {
+    const { ctx } = setup();
+    expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM)).toMatchObject({
+      error: expect.stringContaining("hasn't picked how") as string,
+    });
+  });
+
+  it("is saved with its compiled module, and old ones go", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    const first = await writeCodeFilm(ctx, "acme-film", "acme", FILM);
+    expect(first).toMatchObject({ saved: true });
+    await writeCodeFilm(ctx, "acme-film", "acme", FILM.replace("Save both.", "Save time."));
+    const p = paths(ctx, "acme-film");
+    const modules = readdirSync(p.dir).filter((f) => /^film-[0-9a-f]+\.js$/.test(f));
+    expect(modules).toHaveLength(1);
+    const saved = JSON.parse(readFileSync(p.storyboard, "utf8")) as Record<string, unknown>;
+    expect(saved).toMatchObject({ kind: "code", reference: "acme", source: "film.tsx" });
+    expect(saved.code).toBe(modules[0]);
+    expect(readFileSync(join(p.dir, "film.tsx"), "utf8")).toContain("Save time.");
+    // Not looked at yet: nothing renders before its stills are clean.
+    expect(renderBlockers(ctx, "acme-film", false)).toEqual([
+      "No Look page for this version of the film: render_stills first.",
+    ]);
+  });
+
+  it("says when the person picked again, before and after it is written", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    const publicDir = mkdtempSync(join(tmpdir(), "gtv-public-"));
+    ctx.publicDir = () => Promise.resolve(publicDir);
+    // A film that plays clean and shows what its beats hold.
+    const look = (frame: number, words: string, media: string[] = []) => ({
+      frame,
+      seen: { words, media },
+    });
+    const card = ["components/card-ax2"];
+    const looks = [
+      look(0, "Save both."),
+      look(12, "", card),
+      look(18, "", card),
+      look(24, "", card),
+    ];
+    const beats = [
+      { id: "the-claim", from: 0, to: 10 },
+      { id: "the-receipt", from: 10, to: 30 },
+      { id: "ending", from: 30, to: 40 },
+    ];
+    let flash = false;
+    ctx.renderStills = () =>
+      Promise.resolve({
+        sheet: "index.html",
+        stills: [],
+        findings: [],
+        unmeasured: 0,
+        beats,
+        looks: flash ? looks.slice(0, 2) : looks,
+      });
+    await writeCodeFilm(ctx, "acme-film", "acme", FILM);
+    const clean = await renderStills(ctx, "acme-film");
+    expect(clean).toMatchObject({ findings: [], chosen: expect.any(Array) as unknown[] });
+    // What each look saw is for the checks, not for the agent to read.
+    expect(clean).not.toHaveProperty("looks");
+    flash = true;
+    expect(await renderStills(ctx, "acme-film")).toMatchObject({
+      findings: [{ label: "the-receipt", rule: "story" }],
+    });
+    flash = false;
+
+    saveSketchesChoice(
+      workDir,
+      "acme",
+      { ways: ["claim-rises", "receipt-deals", "end-name"] },
+      "page",
+    );
+    expect(await renderStills(ctx, "acme-film")).toMatchObject({
+      findings: [{ label: "picks", message: expect.stringContaining("claim-rises") as string }],
+    });
+    expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM)).toMatchObject({
+      changed: expect.stringContaining("the-claim is now claim-rises, not claim-floods") as string,
+    });
+    expect(await renderStills(ctx, "acme-film")).toMatchObject({ findings: [] });
+    // Said in the chat over what came from the page: the agent is told what it replaces.
+    expect(
+      chooseSketches(ctx, "acme", { ways: ["claim-floods", "receipt-deals", "end-name"] }),
+    ).toMatchObject({ replaced: expect.stringContaining("on the page") as string });
+  });
+
+  it("takes the person's track, and only a file that is there", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, "/nowhere/track.mp3")).toMatchObject(
+      { error: expect.stringContaining("No track") as string },
+    );
+    const track = join(workDir, "track.mp3");
+    writeFileSync(track, "");
+    expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, track)).toMatchObject({
+      saved: true,
+    });
+    expect(readFileSync(paths(ctx, "acme-film").storyboard, "utf8")).toContain("track.mp3");
+  });
+
+  it("is refused when it doesn't compile, and nothing is saved", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    const r = await writeCodeFilm(
+      ctx,
+      "acme-bad",
+      "acme",
+      `import x from "lodash";\nx();\n${FILM}`,
+    );
+    expect(r).toMatchObject({ error: expect.stringContaining("doesn't compile") as string });
+    expect(existsSync(paths(ctx, "acme-bad").storyboard)).toBe(false);
+  });
+
+  it("is refused without an extraction", async () => {
+    const { ctx } = setup();
+    expect(await writeCodeFilm(ctx, "acme-film", "nobody", FILM)).toMatchObject({
+      error: expect.stringContaining("no extraction") as string,
+    });
+  });
+});

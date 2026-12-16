@@ -1,0 +1,94 @@
+# mgv
+
+Motion graphics films made from your own web page, through your agent. Every word, color, face and picture
+in the film comes from the page; rules check every film; and nothing renders until you approve it.
+
+## Set it up
+
+Needs Node 22.6 or later. First, once, install the browser the tool renders with (about 140 MB;
+an agent's tool call can't wait for it):
+
+```sh
+npx -y mgv setup
+```
+
+Then add it to your agent as an MCP server.
+
+**Claude Code**: run `claude mcp add mgv -- npx -y mgv`, or put this in
+`.mcp.json`. **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`.cursor/mcp.json`)
+take the same:
+
+```json
+{ "mcpServers": { "mgv": { "command": "npx", "args": ["-y", "mgv"] } } }
+```
+
+**VS Code** (`.vscode/mcp.json`):
+
+```json
+{
+  "servers": {
+    "mgv": { "type": "stdio", "command": "npx", "args": ["-y", "mgv"] }
+  }
+}
+```
+
+**Codex** (`~/.codex/config.toml`). Reading a page takes a few minutes, longer than Codex waits for
+a tool by default:
+
+```toml
+[mcp_servers.mgv]
+command = "npx"
+args = ["-y", "mgv"]
+tool_timeout_sec = 900
+```
+
+Then ask your agent: "Make a 30 second motion graphics film from https://your-site.com". Reading
+the page takes a few minutes; the sketches and the draft, about a minute each or more.
+
+## Your part
+
+The agent does the work and you make the decisions. Each one opens as a page in your browser: pick,
+press Send, and it goes straight back to your agent. You can also just answer in the chat.
+
+1. **What it says.** Two or three readings of your page, each in one sentence. Pick one, or rewrite it.
+2. **What it's made of.** Everything your page has that a film can show: its components, videos and
+   pictures. Nothing you leave out goes in.
+3. **Its story.** Two storyboards, beat by beat. Pick one, then move, remove or rewrite its beats.
+4. **How each beat moves.** Every beat sketched in two or three ways, and the ways it could end, all
+   playing. Pick one in each row and say what you would change.
+
+Then the agent writes the film as code from the sketches you picked. The film is played and measured
+every few frames, and what breaks a rule (words cut, ink that doesn't read, material that isn't your
+page's) goes back to the agent to fix. Once it is clean, a draft opens on its Look page. Ask for
+changes as often as you like; each one is a new draft.
+
+The final video, in full quality, renders only when you ask for it, and one step there is yours:
+approving it. Your agent asks you in its own window, where the model can't answer for you. If
+your agent can't ask, run it yourself in a terminal, after looking:
+
+```sh
+npx mgv approve <name>   # after watching the draft on its Look page
+```
+
+It asks you to type the name back. If the film changes after your yes, you are asked again.
+
+## Where things live
+
+- `~/.mgv` (or `MGV_HOME`): videos, page extractions and the render bundle.
+- `~/.config/mgv/seal.key` (or `MGV_SEAL_KEY`): the key your approvals are
+  sealed with. An approval written by hand, without it, doesn't count.
+
+Only public http(s) pages are read. To read your own site on localhost while you build it, add
+`"env": { "MGV_ALLOW_LOCAL": "1" }` to the server in your MCP config.
+
+## Rendering and Remotion
+
+Films are rendered with [Remotion](https://www.remotion.dev), which this package installs as a
+dependency. Remotion has its own license: it is free for individuals and small teams, and some
+companies need a company license. Check [remotion.dev/license](https://www.remotion.dev/license)
+for whether that applies to you.
+
+## License
+
+[MIT](LICENSE.md). It covers mgv's own code. Remotion and the other packages keep their licenses, and
+a page's words, pictures and marks stay their owner's: make films of pages you have the right to use.

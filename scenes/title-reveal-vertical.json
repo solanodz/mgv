@@ -1,0 +1,13 @@
+{
+  "format": "9:16",
+  "fps": 30,
+  "theme": "light",
+  "timeline": [
+    {
+      "component": "TitleReveal",
+      "from": 0,
+      "duration": 90,
+      "props": { "text": "Ideas that move on their own", "tone": "accent" }
+    }
+  ]
+}

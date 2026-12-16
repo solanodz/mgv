@@ -1,0 +1,211 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { Doc } from "../_parts/doc";
+import { C, Defs, P, To } from "../_parts/ui";
+
+export const metadata: Metadata = {
+  title: "MCP tools",
+  description: "Every tool mgv gives an agent: what it takes and what it returns.",
+};
+
+type Tool = { name: string; takes: readonly string[]; does: ReactNode; returns: ReactNode };
+
+const reading: Tool[] = [
+  {
+    name: "extract_reference",
+    takes: ["name", "url"],
+    does: "Takes everything the page is made of. The start of every film.",
+    returns: "The digest, the board to look at, and a guide to reading it.",
+  },
+  {
+    name: "get_reference",
+    takes: ["reference"],
+    does: "Brings back a page already read, without opening it again.",
+    returns: "The same digest and guide, with what was picked so far.",
+  },
+  {
+    name: "read_component",
+    takes: ["reference", "component"],
+    does: "Reads one component part by part, before its motion is written.",
+    returns: "Each part with its box, its words and what it is built to do.",
+  },
+  {
+    name: "look_at_video",
+    takes: ["reference", "src"],
+    does: "Plays one of the page's videos as a picture of its frames.",
+    returns: "The picture, each frame with its time.",
+  },
+];
+
+const deciding: Tool[] = [
+  {
+    name: "propose_angles",
+    takes: ["reference", "angles"],
+    does: "Checks two or three readings of what the film says and opens them for you.",
+    returns: "The page's address and the lines to tell you, or the errors.",
+  },
+  {
+    name: "write_brief",
+    takes: ["reference", "brief"],
+    does: "Saves what the agent understood of the brand, carrying the reading you picked.",
+    returns: "The brief and how each of its tones moves, or the errors.",
+  },
+  {
+    name: "show_material",
+    takes: ["reference"],
+    does: "Opens everything the page has that a film can show.",
+    returns: "The page's address and each piece by its id.",
+  },
+  {
+    name: "propose_story",
+    takes: ["reference", "stories"],
+    does: "Checks two storyboards and opens them for you to pick one and edit it.",
+    returns: "The page's address, or the errors.",
+  },
+  {
+    name: "propose_sketches",
+    takes: ["reference", "sketches"],
+    does: "Compiles, plays and measures every sketch, and opens them all playing once they are clean.",
+    returns: "The page's address and each sketch as a picture of its frames, or the findings.",
+  },
+  {
+    name: "wait_for_choice",
+    takes: ["reference", "step"],
+    does: (
+      <>
+        Waits for you to press Send. <C>step</C> says on which page: <C>angle</C>, <C>material</C>,{" "}
+        <C>story</C> or <C>sketches</C>.
+      </>
+    ),
+    returns:
+      "What you picked, in full. After about ten minutes without an answer it says it is still waiting, and is called again.",
+  },
+  {
+    name: "choose_angle, choose_material, choose_story, choose_sketches",
+    takes: ["reference", "choice"],
+    does: "Record what you answered in the chat instead of on the page. Only ever with your answer.",
+    returns: "The same as if you had picked on the page.",
+  },
+];
+
+const filming: Tool[] = [
+  {
+    name: "get_film_craft",
+    takes: [],
+    does: "How a film is written: the file, what it can import, the craft, the sounds and what is checked.",
+    returns: "The guide, with a worked example for an invented page.",
+  },
+  {
+    name: "write_film_code",
+    takes: ["name", "reference", "code", "music"],
+    does: "Compiles and saves the film. Refused until you picked its sketches.",
+    returns: "Where it was saved and what you picked, or each error with its line.",
+  },
+  {
+    name: "render_stills",
+    takes: ["name"],
+    does: "Plays the film, measures it and renders the draft. Opens the Look page once it is clean.",
+    returns: "The findings, the draft, and the film and its handoffs as pictures of their frames.",
+  },
+  {
+    name: "render_video",
+    takes: ["name", "check"],
+    does: "Asks you to approve and renders the final video. Called only when you ask for it.",
+    returns: "The file, or what is in the way.",
+  },
+];
+
+/** Films made before 0.2 were JSON, not code: the tools that still open them. */
+const json: Tool[] = [
+  {
+    name: "propose_motion, choose",
+    takes: ["reference"],
+    does: "Sketch how each beat moves, as one-scene JSON films, and record your pick.",
+    returns: "The sketches, or your story with the way picked for each beat.",
+  },
+  {
+    name: "propose_ending, choose_ending",
+    takes: ["reference"],
+    does: "Sketch the handoffs and the endings, and record your pick.",
+    returns: "The sketches, or the film's last scene.",
+  },
+  {
+    name: "redo_beat, choose_redo",
+    takes: ["reference"],
+    does: "Sketch new ways for one beat after the draft, and record your pick.",
+    returns: "The sketches, or every beat's way with the new one.",
+  },
+  {
+    name: "get_ideas, get_film_schema, write_film",
+    takes: [],
+    does: "Structures and moves to choose from, every field a JSON film has, and saving one.",
+    returns: "The catalogue, the schema, or the errors of the film.",
+  },
+];
+
+function Tools({ list }: { list: Tool[] }) {
+  return (
+    <Defs
+      items={list.map(
+        (t) =>
+          [
+            t.name,
+            <span key={t.name} className="flex flex-col gap-1">
+              <span className="text-text">{t.does}</span>
+              {t.takes.length > 0 && (
+                <span>
+                  Takes{" "}
+                  {t.takes.map((x, i) => (
+                    <span key={x}>
+                      {i > 0 && ", "}
+                      <C>{x}</C>
+                    </span>
+                  ))}
+                </span>
+              )}
+              <span>Returns: {t.returns}</span>
+            </span>,
+          ] as const,
+      )}
+    />
+  );
+}
+
+export default function ToolsReference() {
+  return (
+    <Doc
+      href="/docs/tools"
+      title="MCP tools"
+      lead="What your agent can call, in the order a film uses it. You never call these yourself. Most answers end with next: what the agent should do now."
+      parts={[
+        { id: "reading", title: "Reading the page", body: <Tools list={reading} /> },
+        { id: "deciding", title: "Asking you", body: <Tools list={deciding} /> },
+        { id: "filming", title: "Making the film", body: <Tools list={filming} /> },
+        {
+          id: "people",
+          title: "Only for people",
+          body: (
+            <P>
+              No tool approves a film. You do, in your agent&apos;s window or with{" "}
+              <C>npx mgv approve &lt;name&gt;</C>. See{" "}
+              <To href="/docs/render">Draft and final video</To>.
+            </P>
+          ),
+        },
+        {
+          id: "json",
+          title: "Films written as JSON",
+          body: (
+            <>
+              <P>
+                Films used to be a JSON document of scenes instead of code. These tools are still
+                there for films already made that way. A new film doesn&apos;t use them.
+              </P>
+              <Tools list={json} />
+            </>
+          ),
+        },
+      ]}
+    />
+  );
+}

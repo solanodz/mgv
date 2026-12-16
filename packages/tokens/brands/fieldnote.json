@@ -1,0 +1,10 @@
+{
+  "color": "#ff6b35",
+  "palette": { "light": { "bg": "#fffaf3", "text": "#14213d" } },
+  "fonts": {
+    "heading": { "family": "Instrument Serif", "weight": 400 },
+    "text": { "family": "Inter" }
+  },
+  "radius": 20,
+  "note": "A sample client with a look of its own: warm paper, navy ink, an orange accent, a serif for titles. Made up, to prove a full brand."
+}

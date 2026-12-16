@@ -1,0 +1,59 @@
+import { renderMedia, selectComposition } from "@remotion/renderer";
+
+export type VideoOptions = {
+  /** A Remotion bundle: a folder from `bundle()` or a URL. */
+  serveUrl: string;
+  /** The scene or storyboard, as written. */
+  input: Record<string, unknown>;
+  /** The MP4 to write. */
+  out: string;
+  /** More input props for the bundle, such as runtime brands. */
+  extra?: Record<string, unknown>;
+  onProgress?: (progress: number) => void;
+  /**
+   * A draft: the whole film at half size and heavy compression, several times faster to make.
+   * Enough to watch it move and ask for changes; not what is delivered.
+   */
+  draft?: boolean;
+  /** The composition, when the input doesn't say: "Code" for a film written as code. */
+  composition?: string;
+};
+
+/** Half the frame each way: a quarter of the pixels to draw and to encode. */
+export const DRAFT_SCALE = 0.5;
+
+/** Renders the scene to an H.264 MP4: in full quality, or as a draft. */
+export async function renderVideo({
+  serveUrl,
+  input,
+  out,
+  extra = {},
+  onProgress,
+  draft = false,
+  composition: id_,
+}: VideoOptions): Promise<void> {
+  const inputProps = { ...input, ...extra };
+  const id = id_ ?? (input.kind === "film" ? "Film" : "Scene");
+  const composition = await selectComposition({ serveUrl, id, inputProps });
+  await renderMedia({
+    composition,
+    serveUrl,
+    inputProps,
+    codec: "h264",
+    outputLocation: out,
+    ...(draft && {
+      scale: DRAFT_SCALE,
+      crf: 30,
+      x264Preset: "veryfast" as const,
+      jpegQuality: 70,
+      // A key frame every third of a second: the Look page loops stretches of it, and a seek
+      // lands at once.
+      gopSize: 10,
+    }),
+    ...(onProgress && {
+      onProgress: (p: { progress: number }) => {
+        onProgress(p.progress);
+      },
+    }),
+  });
+}

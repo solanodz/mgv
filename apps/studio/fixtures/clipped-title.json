@@ -1,0 +1,12 @@
+{
+  "format": "9:16",
+  "theme": "dark",
+  "shots": [
+    {
+      "duration": 90,
+      "items": [
+        { "component": "TitleReveal", "props": { "text": "Internationalization included" } }
+      ]
+    }
+  ]
+}

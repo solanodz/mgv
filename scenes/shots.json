@@ -1,0 +1,196 @@
+{
+  "format": "16:9",
+  "theme": "dark",
+  "waive": {
+    "support-after-lead": "The badge is the hook: the camera and the cursor go to it before the title lands.",
+    "explicit-cut": "Kept from the original cut, to confirm: the stat slides in like the next page of the same deck."
+  },
+  "shots": [
+    {
+      "name": "Opening",
+      "duration": 120,
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "Badge",
+          "id": "new",
+          "position": "top",
+          "props": {
+            "label": "New",
+            "icon": "sparkle"
+          }
+        },
+        {
+          "component": "TitleReveal",
+          "props": {
+            "text": "Scenes with a camera"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 34,
+          "duration": 16,
+          "target": "new"
+        },
+        {
+          "at": 80,
+          "duration": 18,
+          "ease": "smooth"
+        }
+      ],
+      "cursor": [
+        {
+          "at": 44,
+          "duration": 18,
+          "target": "new",
+          "click": true
+        },
+        {
+          "at": 84,
+          "duration": 26,
+          "focus": {
+            "x": 0.96,
+            "y": 0.55
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stat",
+      "duration": 120,
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "grid"
+          }
+        },
+        {
+          "component": "Counter",
+          "id": "stat",
+          "props": {
+            "value": 41,
+            "label": "projects shipped in 2024"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 46,
+          "duration": 16,
+          "target": "stat",
+          "zoom": 1.35
+        },
+        {
+          "at": 62,
+          "duration": 56,
+          "target": "stat",
+          "zoom": 1.42,
+          "ease": "linear"
+        }
+      ],
+      "cut": "push",
+      "cursor": [
+        {
+          "at": 24,
+          "duration": 22,
+          "focus": {
+            "x": 0.8,
+            "y": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prompt",
+      "duration": 200,
+      "items": [
+        {
+          "component": "PromptInput",
+          "id": "prompt",
+          "pace": 0.65,
+          "props": {
+            "prompt": "A 20-second promo with a zoom on the button",
+            "placeholder": "Describe your scene"
+          }
+        },
+        {
+          "component": "Loader",
+          "id": "loader",
+          "from": 100,
+          "position": "bottom",
+          "props": {
+            "kind": "dither",
+            "size": "lg"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 4,
+          "duration": 14,
+          "target": "prompt",
+          "zoom": 2.6,
+          "follow": true
+        },
+        {
+          "at": 80,
+          "duration": 18,
+          "target": "prompt",
+          "zoom": 1.35,
+          "ease": "smooth"
+        },
+        {
+          "at": 104,
+          "duration": 22,
+          "target": "loader",
+          "zoom": 3,
+          "ease": "smooth"
+        },
+        {
+          "at": 126,
+          "duration": 44,
+          "target": "loader",
+          "zoom": 1000,
+          "ease": "smooth"
+        }
+      ],
+      "cursor": [
+        {
+          "at": 64,
+          "duration": 22,
+          "target": "prompt",
+          "click": true,
+          "hide": true
+        }
+      ]
+    },
+    {
+      "name": "Closing",
+      "duration": 110,
+      "cutFrames": 30,
+      "items": [
+        {
+          "component": "LogoReveal",
+          "props": {
+            "variant": "iris"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 0,
+          "duration": 110,
+          "zoom": 1.05,
+          "ease": "linear"
+        }
+      ]
+    }
+  ]
+}

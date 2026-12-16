@@ -1,0 +1,97 @@
+import type { Metadata } from "next";
+import { Doc } from "../_parts/doc";
+import { Block, C, List, Note, P } from "../_parts/ui";
+
+export const metadata: Metadata = {
+  title: "Draft and final video",
+  description: "The Look page, asking for changes, the approval and the final render.",
+};
+
+export default function Render() {
+  return (
+    <Doc
+      href="/docs/render"
+      title="Draft and final video"
+      lead="You watch the film as a draft and ask for changes until it is right. The final video renders only when you ask for it and approve that exact version."
+      parts={[
+        {
+          id: "look",
+          title: "The Look page",
+          body: (
+            <>
+              <P>Once a film has no findings, its Look page opens in your browser. It has:</P>
+              <List
+                items={[
+                  "The whole film, playing in draft quality, with its sound.",
+                  "Each beat looping by itself, next to what happens in it.",
+                  "Each handoff looping by itself, from one beat into the next.",
+                  "What the agent understood of your brand, to watch the film against.",
+                ]}
+              />
+              <P>The draft is half the size each way. It is for watching, not for posting.</P>
+            </>
+          ),
+        },
+        {
+          id: "changes",
+          title: "Asking for changes",
+          body: (
+            <>
+              <P>
+                Tell the agent in the chat, as often as you like. Each change is a new draft,
+                measured again from the start. When you want a beat to move another way, it is
+                sketched again and you pick.
+              </P>
+            </>
+          ),
+        },
+        {
+          id: "approval",
+          title: "Approving",
+          body: (
+            <>
+              <P>
+                Ask for the final video and <C>render_video</C> asks you to approve, in your
+                agent&apos;s own window, with Accept and Decline. The model can&apos;t answer it.
+                You have 30 minutes, and a no comes back as a question: what should change?
+              </P>
+              <P>
+                If your agent has no way to ask, run this after watching. It asks you to type the
+                film&apos;s name back.
+              </P>
+              <Block label="terminal" lang="sh" copy>
+                {"npx mgv approve <name>"}
+              </Block>
+              <Note>
+                You approve a version. If the film changes after your yes, you are asked again.
+              </Note>
+            </>
+          ),
+        },
+        {
+          id: "final",
+          title: "The final render",
+          body: (
+            <>
+              <P>
+                An H.264 MP4 in full quality, in the film&apos;s own folder. It won&apos;t render
+                while:
+              </P>
+              <List
+                items={[
+                  "The film changed since its Look page was made.",
+                  "The Look page has findings, or frames that couldn't be measured.",
+                  "Nobody approved this version.",
+                ]}
+              />
+              <P>
+                With <C>check: true</C>, <C>render_video</C> only says what is in the way, without
+                asking you anything.
+              </P>
+            </>
+          ),
+        },
+      ]}
+    />
+  );
+}

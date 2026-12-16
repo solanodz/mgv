@@ -1,0 +1,9 @@
+dist
+coverage
+.turbo
+pnpm-lock.yaml
+packages/tokens/src/generated
+.changeset/*.md
+apps/agent/pkg
+apps/agent/work
+.claude

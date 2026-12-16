@@ -1,0 +1,109 @@
+@import "tailwindcss";
+@import "@repo/tokens/tokens.css";
+@import "@repo/tokens/theme.css";
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Range slider: thin track with a knob, the same in light and dark. */
+input[type="range"] {
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--border-strong);
+}
+input[type="range"]::-moz-range-track {
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--border-strong);
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background: var(--text);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--text);
+}
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Landing: one strong color, the terminal's red, kept to a few details. */
+@theme inline {
+  --color-pop: var(--code-property);
+}
+
+/* Landing glow: white light in dark mode; in light mode the same grain, kept to a soft gray. */
+[data-theme="light"] .glow {
+  opacity: 0.35;
+}
+
+/* Landing: the film carousel moves by one full set of films, so it loops without a seam. */
+@keyframes film-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.film-carousel:hover > ul {
+  animation-play-state: paused;
+}
+
+/* The layers of taste fill whole shapes with the logo's three colors, so in light mode they
+   take the bright values instead of the deep ones made for text. */
+:root {
+  --layer-page: var(--code-function);
+  --layer-rules: var(--code-property);
+  --layer-person: var(--success);
+  /* Ink on the person's green: it is a light green in both themes. */
+  --on-layer-person: #0e0e0c;
+}
+[data-theme="light"] {
+  --layer-page: #7fc0f7;
+  --layer-rules: #f48a9a;
+  --layer-person: #5fe08f;
+}
+
+/* The mark behind the Start band. On a dark page the full colors held faint, so they stay dark
+   but keep their hue; on a light page pale pastels held strong, so they show at all. */
+.logo-backdrop {
+  opacity: 0.16;
+  --layer-page: #3d9cf5;
+  --layer-rules: #f5506b;
+  --layer-person: #22d36a;
+}
+[data-theme="light"] .logo-backdrop {
+  opacity: 0.7;
+  --layer-page: #cfe7fd;
+  --layer-rules: #fbd3da;
+  --layer-person: #c3f5d5;
+}
+
+/* Where the circles of taste overlap their colors add up to light, in both themes: the group
+   is isolated, so they blend only with each other and never with the card under them. */
+.taste-blend {
+  isolation: isolate;
+}
+.taste-blend circle {
+  mix-blend-mode: screen;
+}

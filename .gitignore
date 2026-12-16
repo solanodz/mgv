@@ -1,0 +1,25 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+packages/tokens/src/generated/
+apps/studio/out/
+apps/studio/public/fonts/
+apps/studio/public/references/
+# Films being worked on: other brands' pictures and videos.
+apps/studio/public/films/
+apps/studio/demo-props.json
+.next/
+next-env.d.ts
+apps/agent/work/
+
+# Real brands used only to test the tool, kept on this machine.
+packages/tokens/brands/cloudflare.json
+packages/tokens/brands/resend.json
+apps/studio/src/experiments/

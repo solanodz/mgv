@@ -1,0 +1,13 @@
+{
+  "format": "16:9",
+  "fps": 30,
+  "theme": "dark",
+  "timeline": [
+    {
+      "component": "TitleReveal",
+      "from": 0,
+      "duration": 90,
+      "props": { "text": "Custom software" }
+    }
+  ]
+}

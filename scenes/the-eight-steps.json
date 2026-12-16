@@ -1,0 +1,413 @@
+{
+  "format": "16:9",
+  "theme": "dark",
+  "shots": [
+    {
+      "name": "Logo",
+      "duration": 90,
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "aurora"
+          }
+        },
+        {
+          "component": "LogoReveal",
+          "props": {
+            "variant": "cascade"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 0,
+          "duration": 90,
+          "zoom": 1.03,
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "name": "Promise",
+      "theme": "light",
+      "duration": 120,
+      "items": [
+        {
+          "component": "TitleReveal",
+          "id": "title",
+          "props": {
+            "text": "Taste, built into the workflow"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 60,
+          "duration": 40,
+          "target": "title",
+          "zoom": 1.25,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "Same rules",
+      "theme": "light",
+      "items": [
+        {
+          "component": "Highlight",
+          "props": {
+            "text": "Eight changes, the same rules",
+            "highlight": "same rules",
+            "variant": "marker"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rules as code",
+      "duration": 150,
+      "items": [
+        {
+          "component": "Timeline",
+          "id": "steps",
+          "props": {
+            "variant": "horizontal",
+            "items": [
+              {
+                "date": "Step 1",
+                "title": "Guide rewritten"
+              },
+              {
+                "date": "Step 2",
+                "title": "Closed vocabulary"
+              },
+              {
+                "date": "Step 3",
+                "title": "Scene lint"
+              },
+              {
+                "date": "Step 4",
+                "title": "Contact sheet"
+              }
+            ]
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 0,
+          "duration": 1,
+          "zoom": 1.9,
+          "focus": {
+            "x": 0.2,
+            "y": 0.5
+          }
+        },
+        {
+          "at": 60,
+          "duration": 80,
+          "zoom": 1.9,
+          "focus": {
+            "x": 0.78,
+            "y": 0.5
+          },
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "Lint",
+      "duration": 165,
+      "items": [
+        {
+          "component": "Terminal",
+          "id": "terminal",
+          "props": {
+            "variant": "bare",
+            "lines": [
+              {
+                "kind": "command",
+                "text": "pnpm check-scenes"
+              },
+              {
+                "kind": "success",
+                "text": "promo.storyboard.json"
+              },
+              {
+                "kind": "output",
+                "text": "promo.json: 2 errors, reading time"
+              },
+              {
+                "kind": "output",
+                "text": "5 of 7 scenes pass"
+              }
+            ]
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 75,
+          "duration": 60,
+          "target": "terminal",
+          "zoom": 1.4,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "Contact sheet",
+      "theme": "light",
+      "duration": 105,
+      "items": [
+        {
+          "component": "DeviceMockup",
+          "id": "laptop",
+          "props": {
+            "device": "laptop",
+            "src": "stills/contact-sheet.mp4",
+            "alt": "Contact sheet of this video"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 40,
+          "duration": 50,
+          "zoom": 5.62,
+          "focus": {
+            "x": 0.6907,
+            "y": 0.5256
+          },
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "Less to write",
+      "duration": 150,
+      "cut": "fade",
+      "cutFrames": 12,
+      "items": [
+        {
+          "component": "Timeline",
+          "id": "steps",
+          "props": {
+            "variant": "horizontal",
+            "items": [
+              {
+                "date": "Step 5",
+                "title": "Timing from reading"
+              },
+              {
+                "date": "Step 6",
+                "title": "Storyboards"
+              },
+              {
+                "date": "Step 7",
+                "title": "Brand kit"
+              },
+              {
+                "date": "Step 8",
+                "title": "Tools for agents"
+              }
+            ]
+          },
+          "pace": 0.6,
+          "seek": 38
+        }
+      ],
+      "camera": [
+        {
+          "at": 90,
+          "duration": 40,
+          "zoom": 1.7,
+          "focus": {
+            "x": 0.8,
+            "y": 0.5
+          },
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "Storyboard",
+      "duration": 180,
+      "items": [
+        {
+          "component": "CodeBlock",
+          "id": "code",
+          "props": {
+            "filename": "promo.storyboard.json",
+            "language": "json",
+            "code": "{\n  \"format\": \"16:9\",\n  \"brand\": \"sample\",\n  \"beats\": [\n    { \"recipe\": \"statement\", \"say\": \"Ship it\" },\n    { \"recipe\": \"figure\", \"value\": 672 },\n    { \"recipe\": \"cta\", \"cta\": \"Get started\" }\n  ]\n}"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 90,
+          "duration": 72,
+          "target": "code",
+          "zoom": 1.3,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "Brand kit",
+      "theme": "light",
+      "duration": 120,
+      "items": [
+        {
+          "component": "Background",
+          "props": {
+            "variant": "dots"
+          }
+        },
+        {
+          "component": "Counter",
+          "id": "stat",
+          "source": "packages/tokens/test/brand.test.ts, December 10",
+          "props": {
+            "value": 672,
+            "label": "client colors tested in both themes"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 46,
+          "duration": 56,
+          "target": "stat",
+          "zoom": 1.4,
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "Prompt",
+      "duration": 200,
+      "items": [
+        {
+          "component": "PromptInput",
+          "id": "prompt",
+          "pace": 0.65,
+          "props": {
+            "prompt": "A video about the eight steps",
+            "placeholder": "Describe your video"
+          }
+        },
+        {
+          "component": "Loader",
+          "id": "loader",
+          "from": 100,
+          "position": "bottom",
+          "props": {
+            "kind": "dither",
+            "size": "lg"
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 4,
+          "duration": 14,
+          "target": "prompt",
+          "zoom": 2.2,
+          "follow": true
+        },
+        {
+          "at": 96,
+          "duration": 24,
+          "target": "loader",
+          "zoom": 2.2,
+          "ease": "smooth"
+        },
+        {
+          "at": 122,
+          "duration": 48,
+          "target": "loader",
+          "zoom": 1000,
+          "ease": "smooth"
+        }
+      ],
+      "cursor": [
+        {
+          "at": 64,
+          "duration": 22,
+          "target": "prompt",
+          "click": true,
+          "hide": true
+        }
+      ]
+    },
+    {
+      "name": "Agent",
+      "duration": 150,
+      "items": [
+        {
+          "component": "TaskList",
+          "id": "tasks",
+          "props": {
+            "title": "Agent",
+            "variant": "plain",
+            "tasks": [
+              "List the recipes",
+              "Write the storyboard",
+              "Render the stills",
+              "Wait for a person",
+              "Render the video"
+            ]
+          }
+        }
+      ],
+      "camera": [
+        {
+          "at": 0,
+          "duration": 150,
+          "zoom": 1.08,
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "name": "Closing",
+      "theme": "light",
+      "duration": 140,
+      "items": [
+        {
+          "component": "ShaderBackground",
+          "props": {
+            "variant": "grain",
+            "palette": "color",
+            "intensity": 0.8
+          }
+        },
+        {
+          "component": "CTA",
+          "id": "cta",
+          "props": {
+            "label": "Read the thesis",
+            "url": "docs/taste-in-the-workflow.md"
+          },
+          "position": "top"
+        }
+      ],
+      "camera": [
+        {
+          "at": 64,
+          "duration": 24,
+          "target": "cta",
+          "zoom": 1.3,
+          "ease": "smooth"
+        }
+      ]
+    }
+  ],
+  "waive": {
+    "explicit-cut": "A short fade out of the laptop: the camera lands on the card that shows the next shot, so the shot comes out of that card."
+  }
+}
