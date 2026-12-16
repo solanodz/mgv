@@ -1,7 +1,9 @@
 "use client";
+import { useInView } from "motion/react";
 import { useRef, type ReactNode } from "react";
 import { acme, BEATS, Film, Reframed } from "./motion";
 import { Bleed } from "./bleed";
+import { FlowLine } from "./flow-lines";
 import { Logo } from "./logo";
 import { heading, tile } from "./ui";
 import { useClock } from "./use-clock";
@@ -15,30 +17,28 @@ function Card({
   text,
   lit,
   label,
-  className = "",
   children,
 }: {
   title: string;
   text: string;
   lit: number[];
   label: string;
-  className?: string;
   children: ReactNode;
 }) {
   return (
-    <li className={`${tile} relative flex min-w-0 flex-col overflow-hidden ${className}`}>
+    <div className={`${tile} relative flex h-full min-w-0 flex-col overflow-hidden`}>
       <div className="flex flex-col gap-3 p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
-          <Logo size={28} moving lit={lit} />
+          <Logo size={28} lit={lit} />
           <span className="font-mono text-body text-muted">{label}</span>
         </div>
         <div className="flex flex-col gap-1.5">
-          <h3 className={`${heading} text-[22px] leading-tight text-text`}>{title}</h3>
+          <h3 className={`${heading} text-[22px] leading-tight text-balance text-text`}>{title}</h3>
           <p className="max-w-md text-body text-pretty text-muted">{text}</p>
         </div>
       </div>
       <div className="mt-auto">{children}</div>
-    </li>
+    </div>
   );
 }
 
@@ -46,16 +46,16 @@ function Card({
 const parts: { tag: string; top: number; node: ReactNode }[] = [
   {
     tag: "words",
-    top: 16,
+    top: 17,
     node: (
-      <p className={`${heading} text-[22px] leading-tight text-text`}>
+      <p className={`${heading} text-[18px] leading-tight text-text sm:text-[22px]`}>
         {acme.line[0]} {acme.line[1]}
       </p>
     ),
   },
   {
     tag: "type",
-    top: 40,
+    top: 35,
     node: (
       <div className="flex flex-col gap-1.5">
         <span className="h-1.5 w-32 rounded-full sm:w-56 bg-border-strong" />
@@ -65,7 +65,7 @@ const parts: { tag: string; top: number; node: ReactNode }[] = [
   },
   {
     tag: "colors",
-    top: 58,
+    top: 48.5,
     node: (
       <div className="flex gap-1.5">
         {["#6fb7f5", "#f7f6f2", "#0e0e0c"].map((c) => (
@@ -79,10 +79,26 @@ const parts: { tag: string; top: number; node: ReactNode }[] = [
     ),
   },
   {
-    tag: "components",
-    top: 76,
+    tag: "pictures",
+    top: 62,
     node: (
-      <span className="flex w-44 items-center justify-between rounded-[8px] bg-text px-3 py-1.5 text-small text-bg">
+      <div className="flex gap-1.5">
+        {Object.values(acme.photos).map((src) => (
+          <span
+            key={src}
+            className="size-9 rounded-[6px] bg-cover"
+            // The chair stands right of the middle in its wide picture; the others are square.
+            style={{ backgroundImage: `url(${src})`, backgroundPosition: "88% 50%" }}
+          />
+        ))}
+      </div>
+    ),
+  },
+  {
+    tag: "components",
+    top: 82,
+    node: (
+      <span className="flex w-44 items-center justify-between rounded-[8px] bg-text px-3 py-1.5 text-small whitespace-nowrap text-bg max-[360px]:w-28 max-[360px]:px-2 max-[360px]:text-[10px]">
         {acme.card.name} <span className={heading}>$4,200</span>
       </span>
     ),
@@ -98,21 +114,17 @@ function Reading() {
   const at = t === null ? READ_MS : t % (READ_MS + READ_HOLD);
   const line = Math.min(100, (at / READ_MS) * 100);
   return (
-    <div ref={root} className="px-5 pb-5 sm:px-6 sm:pb-6" aria-hidden="true">
-      <div className="relative h-60 overflow-hidden rounded-[12px] border border-border bg-bg">
+    <div ref={root} className="px-5 pb-5 select-none sm:px-6 sm:pb-6" aria-hidden="true">
+      <div className="relative flex h-80 flex-col justify-between overflow-hidden rounded-[12px] border border-border bg-bg pt-12 pb-4 sm:h-72">
         <span className="absolute top-3 left-3 rounded-full border border-border px-2.5 py-0.5 font-mono text-[11px] text-subtle">
           {acme.url}
         </span>
         {parts.map((p) => {
           const read = line >= p.top;
           return (
-            <div
-              key={p.tag}
-              className="absolute right-4 left-4 flex items-center justify-between gap-4"
-              style={{ top: `${String(p.top)}%` }}
-            >
+            <div key={p.tag} className="flex items-center justify-between gap-4 px-4">
               <div
-                className="rounded-[8px] p-1 transition-[box-shadow] duration-300 ease-out"
+                className="min-w-0 rounded-[8px] p-1 transition-[box-shadow] duration-300 ease-out"
                 style={{
                   boxShadow: read ? "0 0 0 1.5px var(--layer-page)" : "0 0 0 1.5px transparent",
                 }}
@@ -122,7 +134,7 @@ function Reading() {
               <span
                 className="font-mono text-small transition-[opacity,transform] duration-300 ease-out"
                 style={{
-                  color: "var(--layer-page)",
+                  color: "var(--code-function)",
                   opacity: read ? 1 : 0,
                   transform: read ? "none" : "translateX(-6px)",
                 }}
@@ -133,14 +145,12 @@ function Reading() {
           );
         })}
         {line < 100 ? (
-          <span
-            className="absolute inset-x-0 h-px"
-            style={{
-              top: `${String(line)}%`,
-              background: "var(--layer-page)",
-              boxShadow: "0 0 12px var(--layer-page)",
-            }}
-          />
+          <span className="absolute inset-0" style={{ transform: `translateY(${String(line)}%)` }}>
+            <span
+              className="block h-px"
+              style={{ background: "var(--layer-page)", boxShadow: "0 0 12px var(--layer-page)" }}
+            />
+          </span>
         ) : null}
       </div>
     </div>
@@ -251,7 +261,7 @@ function Approval() {
   return (
     <div
       ref={root}
-      className="grid gap-2 px-5 pb-5 sm:grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,5fr)] sm:px-6 sm:pb-6"
+      className="grid gap-2 px-5 pb-5 select-none sm:grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,5fr)] sm:px-6 sm:pb-6"
       aria-hidden="true"
     >
       <Stage label="the draft" on>
@@ -288,11 +298,11 @@ function Approval() {
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-border">
           <div
-            className="h-full rounded-full"
-            style={{ width: `${String(progress * 100)}%`, background: "var(--layer-person)" }}
+            className="h-full origin-left rounded-full"
+            style={{ transform: `scaleX(${String(progress)})`, background: "var(--layer-person)" }}
           />
         </div>
-        <span className="font-mono text-[11px] text-muted">
+        <span className="font-mono text-[11px] text-muted tabular-nums">
           {progress > 0 && progress < 1
             ? `rendering ${String(Math.round(progress * 360))}/360`
             : progress >= 1
@@ -319,46 +329,56 @@ function Approval() {
   );
 }
 
-/** What the tool does, from a URL to a film: the logo fills in as each layer joins. */
+/** The four steps, in order: what each adds, and the tool doing it. */
+const steps = [
+  {
+    lit: [0],
+    label: "the page",
+    title: "It takes your page apart",
+    text: "Your words, type, colors, components, pictures and videos, kept as your page has them. The film is made of these.",
+    demo: <Reading />,
+  },
+  {
+    lit: [0, 2],
+    label: "+ a person",
+    title: "You direct, your agent writes",
+    text: "You pick the story and how each beat moves. Your agent writes it as code, with no template under it.",
+    demo: <Script />,
+  },
+  {
+    lit: [0, 1, 2],
+    label: "+ the rules",
+    title: "The whole film is measured",
+    text: "It's played and measured every few frames. What's wrong goes back to your agent with how to fix it.",
+    demo: <Checks />,
+  },
+  {
+    lit: [0, 1, 2],
+    label: "your film",
+    title: "You approve, it renders",
+    text: "You watch it as a draft and ask for changes. On your yes, and only then, the final MP4 with sound in 16:9, 1:1 or 9:16.",
+    demo: <Approval />,
+  },
+];
+
+/**
+ * What the tool does, from a URL to a film: the logo fills in as each layer joins, and the line
+ * from each step to the next carries the colors gathered so far. All three reach the film.
+ */
 export function HowItWorks() {
+  const root = useRef<HTMLOListElement>(null);
+  const on = useInView(root, { once: true, amount: 0.25 });
   return (
-    <ul className="grid gap-3 sm:gap-4 lg:grid-cols-6">
-      <Card
-        className="lg:col-span-4"
-        lit={[0]}
-        label="the page"
-        title="It takes your page apart"
-        text="Your words, type, colors, components, pictures and videos, kept as your page has them. The film is made of these."
-      >
-        <Reading />
-      </Card>
-      <Card
-        className="lg:col-span-2"
-        lit={[0, 2]}
-        label="+ a person"
-        title="You direct, your agent writes"
-        text="You pick the story and how each beat moves. Your agent writes it as code, with no template under it."
-      >
-        <Script />
-      </Card>
-      <Card
-        className="lg:col-span-2"
-        lit={[0, 1, 2]}
-        label="+ the rules"
-        title="The whole film is measured"
-        text="It's played and measured every few frames. What's wrong goes back to your agent with how to fix it."
-      >
-        <Checks />
-      </Card>
-      <Card
-        className="lg:col-span-4"
-        lit={[0, 1, 2]}
-        label="your film"
-        title="You approve, it renders"
-        text="You watch it as a draft and ask for changes. On your yes, and only then, the final MP4 with sound in 16:9, 1:1 or 9:16."
-      >
-        <Approval />
-      </Card>
-    </ul>
+    <ol ref={root} className="grid gap-12 lg:grid-cols-6">
+      {steps.map(({ demo, ...step }, i) => (
+        <li
+          key={step.label}
+          className={`relative min-w-0 ${i === 0 || i === 3 ? "lg:col-span-4" : "lg:col-span-2"}`}
+        >
+          <Card {...step}>{demo}</Card>
+          {i === 0 || i === 1 || i === 2 ? <FlowLine i={i} on={on} /> : null}
+        </li>
+      ))}
+    </ol>
   );
 }

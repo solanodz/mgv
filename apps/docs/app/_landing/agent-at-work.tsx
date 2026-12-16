@@ -1,8 +1,9 @@
 "use client";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { Bleed } from "./bleed";
 import { BEATS, Film } from "./motion";
-import { heading, tile } from "./ui";
+import { tile } from "./ui";
+import { useReduced } from "./use-reduced";
 
 /** Agents it runs in. Marks from Simple Icons (CC0), drawn in the page's ink. */
 const agents: { name: string; mark: string | null }[] = [
@@ -71,10 +72,11 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 
 /** A request in your words, and your agent's answer: its tool calls, then the draft. */
 function Chat() {
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
+  // With reduced motion it is simply there: it still has to leave the hidden state it was sent in.
   const show = (delay: number) =>
     reduce
-      ? {}
+      ? { animate: { opacity: 1, y: 0, filter: "blur(0px)" }, transition: { duration: 0 } }
       : {
           initial: { opacity: 0, y: 6, filter: "blur(3px)" },
           whileInView: { opacity: 1, y: 0, filter: "blur(0px)" },
@@ -136,10 +138,7 @@ function Chat() {
 export function AgentAtWork() {
   return (
     <div className={`${tile} flex min-w-0 flex-col gap-6 overflow-hidden pt-5 sm:pt-6`}>
-      <div className="flex flex-col gap-3 px-5 sm:px-6">
-        <h3 className={`${heading} text-[22px] leading-tight text-text`}>
-          In the agent you already use
-        </h3>
+      <div className="px-5 sm:px-6">
         <Agents />
       </div>
       <Bleed className="mt-auto h-80">

@@ -95,5 +95,6 @@ CI runs both.
 [MIT](LICENSE), for the code in this repository. It doesn't cover:
 
 - **The example films** in `apps/docs/public/films`. They were made as demos from each brand's public pages. The brands' names, marks, words and pictures belong to them, and mgv is not affiliated with or endorsed by them. The same goes for the agents' logos in `apps/docs/public/agents`.
+- **The pictures** in `apps/docs/public/acme`, under the [Unsplash License](https://unsplash.com/license), with their backgrounds extended: [chair](https://unsplash.com/photos/9xnnEpX6HAA) by Jake Nackos, [lamp](https://unsplash.com/photos/MSUXmdgq8nc) by ObjectType RAW and [vase](https://unsplash.com/photos/K54IPnU6FAM) by Yordan Stoyanov.
 - **The sound effects** in `apps/studio/public/sfx`, from SFX Kit by Wyzowl: [CC0](apps/studio/public/sfx/LICENSE).
 - **[Remotion](https://www.remotion.dev)**, which renders the films. It is free for individuals and small teams; some companies need [a license](https://www.remotion.dev/license).

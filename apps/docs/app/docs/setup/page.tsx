@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Doc } from "../_parts/doc";
+import { ask } from "../../_landing/ask";
 import { Block, C, List, Note, P, To } from "../_parts/ui";
 
 export const metadata: Metadata = {
@@ -82,11 +83,14 @@ tool_timeout_sec = 900`}
           body: (
             <>
               <Block label="To your agent" copy>
-                {"Make a 30 second motion graphics film from https://your-site.com"}
+                {`${ask.before}your-site.com${ask.after}`}
               </Block>
-              <P>Two things are worth saying up front, and the agent asks if you don&apos;t:</P>
+              <P>
+                It asks you three things first. Say them in the same message if you already know:
+              </P>
               <List
                 items={[
+                  "How long it should be. Around 30 seconds is a good start.",
                   "The format: 16:9 unless you say otherwise.",
                   "Whether you have a music track. Without one, the film has sound effects only.",
                 ]}

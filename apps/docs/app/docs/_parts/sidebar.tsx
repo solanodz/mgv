@@ -17,7 +17,7 @@ function Pages({ at }: { at: string }) {
                 <Link
                   href={p.href}
                   aria-current={at === p.href ? "page" : undefined}
-                  className={`flex h-9 items-center rounded-full px-3 text-label whitespace-nowrap transition-colors duration-(--duration-fast) ease-out max-lg:h-11 ${
+                  className={`flex h-9 items-center rounded-full px-3 active:bg-surface-raised text-label whitespace-nowrap transition-colors duration-(--duration-fast) ease-out max-lg:h-11 ${
                     at === p.href
                       ? "bg-surface-raised text-text"
                       : "text-muted hover:bg-surface hover:text-text"

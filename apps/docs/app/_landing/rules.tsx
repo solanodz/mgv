@@ -130,7 +130,7 @@ export function Rules() {
       <Bleed className="mt-6 h-80 sm:mt-8 lg:h-auto">
         <div
           className="flex min-h-96 flex-col gap-4 rounded-tl-[12px] border-t border-l border-border bg-bg p-6 font-mono text-[15px] leading-relaxed"
-          aria-live="polite"
+          aria-live={picked === null ? "off" : "polite"}
         >
           <p className="text-text">
             <span className="text-code-function">▸ </span>
@@ -138,9 +138,7 @@ export function Rules() {
           </p>
           {rule.refusals.slice(0, shown).map(([path, message]) => (
             <p key={path} className="flex max-w-[min(26rem,62vw)] flex-col gap-0.5">
-              <span className="whitespace-nowrap" style={{ color: "var(--layer-rules)" }}>
-                ✗ {path}
-              </span>
+              <span className="whitespace-nowrap text-code-property">✗ {path}</span>
               <span className="whitespace-normal text-muted">{message}</span>
             </p>
           ))}

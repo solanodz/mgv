@@ -42,8 +42,13 @@ args = ["-y", "mgv"]
 tool_timeout_sec = 900
 ```
 
-Then ask your agent: "Make a 30 second motion graphics film from https://your-site.com". Reading
-the page takes a few minutes; the sketches and the draft, about a minute each or more.
+Then tell your agent:
+
+> Use mgv to make a motion graphics film from https://your-site.com. Before you start, ask me how
+> long it should be, in which format, and if I have music. Show me the options at each step and wait
+> for me to pick. Render the final only when I say so.
+
+Reading the page takes a few minutes; the sketches and the draft, about a minute each or more.
 
 ## Your part
 

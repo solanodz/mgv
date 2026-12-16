@@ -1,15 +1,16 @@
 "use client";
 import { loaderTiming } from "@repo/core";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { LOGO_GRID, LOGO_REST, logoLayers } from "./logo-cells";
 import { heading } from "./ui";
 import { useClock } from "./use-clock";
+import { useReduced } from "./use-reduced";
 
 /**
  * Taste as three circles that overlap: a film is made only where the page's material, the
  * rules and a person all agree. Each wears one of the logo's three terminal colors. Pointing
- * at a circle shows only what that one does.
+ * at a circle shows only what that one does; the arrow keys go through the same places.
  */
 const layers = [
   {
@@ -86,10 +87,18 @@ const center = {
   text: "Your page's own material, checked against every rule, approved by you after watching it. Take away any one and it is a different tool. This is the only place a film gets made.",
 };
 
+/** Every place in the drawing, for the keyboard: none, each circle, each overlap, the middle. */
+const places = [
+  { in: [], name: "All three, side by side" },
+  ...layers.map((l, i) => ({ in: [i], name: l.name })),
+  ...Object.entries(pairs).map(([k, p]) => ({ in: k.split("-").map(Number), name: p.title })),
+  { in: [0, 1, 2], name: center.title },
+];
+
 export function TasteLayers() {
   // The circles the pointer is in, in order; empty when it is outside all of them.
   const [inside, setInside] = useState<number[]>([]);
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const key = inside.join("-");
   const one = inside.length === 1 ? inside[0] : undefined;
   const pair = inside.length === 2 ? pairs[key] : undefined;
@@ -107,31 +116,60 @@ export function TasteLayers() {
 
   return (
     <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16">
-      <svg
-        viewBox="0 0 300 290"
-        className="mx-auto w-full max-w-[420px]"
-        role="img"
-        aria-label="Three overlapping circles: the page's material, the rules and a person. The film is where all three meet."
-        onMouseMove={track}
-        onMouseLeave={() => {
-          setInside([]);
-        }}
-      >
-        <g className="taste-blend">
-          {layers.map((l, i) => (
-            <circle
-              key={l.name}
-              cx={l.cx}
-              cy={l.cy}
-              r={R}
-              fill={l.color}
-              className="cursor-pointer transition-opacity duration-200 ease-out"
-              opacity={inside.length === 0 || inside.includes(i) ? 1 : 0.3}
-            />
+      <div className="relative mx-auto w-full max-w-[420px] rounded-[24px] outline-offset-8 has-focus-visible:outline-2 has-focus-visible:outline-text">
+        <fieldset
+          className="peer sr-only"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setInside([]);
+          }}
+        >
+          <legend>What each part does, and what is missing without it</legend>
+          {places.map((p) => (
+            <label key={p.name}>
+              <input
+                type="radio"
+                name="taste"
+                checked={p.in.join("-") === key}
+                onChange={() => {
+                  setInside(p.in);
+                }}
+              />
+              {p.name}
+            </label>
           ))}
-        </g>
-        <Meet on={inside} />
-      </svg>
+        </fieldset>
+        <p
+          aria-hidden="true"
+          className="absolute inset-x-0 top-full pt-4 text-center text-small text-muted opacity-0 peer-has-focus-visible:opacity-100"
+        >
+          Use the arrow keys
+        </p>
+        <svg
+          viewBox="0 0 300 290"
+          className="w-full"
+          role="img"
+          aria-label="Three overlapping circles: the page's material, the rules and a person. The film is where all three meet."
+          onMouseMove={track}
+          onMouseLeave={() => {
+            setInside([]);
+          }}
+        >
+          <g className="taste-blend">
+            {layers.map((l, i) => (
+              <circle
+                key={l.name}
+                cx={l.cx}
+                cy={l.cy}
+                r={R}
+                fill={l.color}
+                className="transition-opacity duration-200 ease-out"
+                opacity={inside.length === 0 || inside.includes(i) ? 1 : 0.3}
+              />
+            ))}
+          </g>
+          <Meet on={inside} />
+        </svg>
+      </div>
       <div className="min-h-[520px] content-center" aria-live="polite">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
@@ -147,7 +185,7 @@ export function TasteLayers() {
                 title={pair.title}
                 text={pair.text}
                 foot={
-                  <p className="flex items-center gap-3 font-mono text-[17px] text-text">
+                  <p className="flex items-center gap-3 font-mono text-body text-text">
                     <span
                       aria-hidden="true"
                       className="size-3.5 shrink-0 rounded-full ring-1 ring-border-strong"
@@ -168,16 +206,20 @@ export function TasteLayers() {
                   >
                     <span
                       aria-hidden="true"
-                      className="mt-3.5 size-4 shrink-0 rounded-full"
+                      className="mt-2 size-4 shrink-0 sm:mt-3 rounded-full"
                       style={{ background: l.color }}
                     />
                     <div className="flex flex-col gap-2">
-                      <h3 className={`${heading} text-[34px] leading-tight text-text`}>{l.name}</h3>
-                      <p className="text-[20px] leading-relaxed text-pretty text-muted">{l.text}</p>
+                      <h3
+                        className={`${heading} text-[26px] leading-tight tracking-[-0.02em] text-text sm:text-[32px]`}
+                      >
+                        {l.name}
+                      </h3>
+                      <p className="text-body-lg text-pretty text-muted">{l.text}</p>
                       {one !== undefined ? (
                         <ul className="flex flex-col gap-2 pt-2">
                           {l.points.map((p) => (
-                            <li key={p} className="flex gap-3 text-[20px] leading-snug text-text">
+                            <li key={p} className="flex gap-3 text-body-lg text-text">
                               <span aria-hidden="true" className="text-subtle">
                                 —
                               </span>
@@ -186,7 +228,7 @@ export function TasteLayers() {
                           ))}
                         </ul>
                       ) : null}
-                      <p className="pt-1 font-mono text-[17px] text-text">{l.stat}</p>
+                      <p className="pt-1 font-mono text-body text-text">{l.stat}</p>
                     </div>
                   </li>
                 ))}
@@ -218,8 +260,12 @@ function Story({
           <span key={c} className="size-5 rounded-full ring-2 ring-bg" style={{ background: c }} />
         ))}
       </div>
-      <h3 className={`${heading} text-[34px] leading-tight text-text`}>{title}</h3>
-      <p className="max-w-2xl text-[20px] leading-relaxed text-pretty text-muted">{text}</p>
+      <h3
+        className={`${heading} text-[26px] leading-tight tracking-[-0.02em] text-text sm:text-[32px]`}
+      >
+        {title}
+      </h3>
+      <p className="max-w-2xl text-body-lg text-pretty text-muted">{text}</p>
       {foot}
     </div>
   );

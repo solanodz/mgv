@@ -63,4 +63,6 @@ export const films: Film[] = [
 ];
 
 export const filmSrc = (f: Film) => `/films/${f.slug}.mp4`;
-export const filmPoster = (f: Film) => `/films/${f.slug}.jpg`;
+/** The same film small and without sound, for where it only plays in the background. */
+export const filmLoop = (f: Film) => `/films/loop/${f.slug}.mp4`;
+export const filmPoster = (f: Film) => `/films/${f.slug}.webp`;

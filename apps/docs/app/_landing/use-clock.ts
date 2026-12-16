@@ -1,20 +1,21 @@
 "use client";
-import { useInView, useReducedMotion } from "motion/react";
+import { useInView } from "motion/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { useReduced } from "./use-reduced";
 
 /**
  * Milliseconds elapsed while `ref` is on screen: one clock several items can share.
  * It pauses off screen and resumes where it was. With reduced motion it returns `null`
- * and the caller shows a finished state.
+ * and the caller shows a finished state. While `on` is false it doesn't tick at all.
  */
-export function useClock(ref: RefObject<Element | null>): number | null {
+export function useClock(ref: RefObject<Element | null>, on = true): number | null {
   const visible = useInView(ref);
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const [t, setT] = useState(0);
   const elapsed = useRef(0);
 
   useEffect(() => {
-    if (!visible || reduce) return;
+    if (!on || !visible || reduce) return;
     const start = performance.now() - elapsed.current;
     let raf = 0;
     const tick = (now: number) => {
@@ -26,7 +27,7 @@ export function useClock(ref: RefObject<Element | null>): number | null {
     return () => {
       cancelAnimationFrame(raf);
     };
-  }, [visible, reduce]);
+  }, [on, visible, reduce]);
 
   return reduce ? null : t;
 }

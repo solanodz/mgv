@@ -41,7 +41,7 @@ export function Doc({
   const after = pages[at + 1];
   return (
     <div className="grid min-w-0 gap-x-12 xl:grid-cols-[minmax(0,1fr)_176px] xl:gap-x-16">
-      <main className="flex max-w-[720px] min-w-0 flex-col gap-14">
+      <main id="main" className="flex max-w-[720px] min-w-0 flex-col gap-14">
         <div className="flex flex-col gap-8">
           <header className="flex flex-col gap-4">
             <h1 className="font-display text-[36px] leading-[1.05] font-bold tracking-[-0.03em] text-balance text-text sm:text-[48px]">

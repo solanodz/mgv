@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Logo } from "./logo";
 
 /** Page column: wider than the docs, with the same side padding at every width. */
 export const column = "mx-auto w-full max-w-[1200px] px-4 sm:px-8";
@@ -33,7 +32,7 @@ export function Action({
       className={`inline-flex h-11 items-center gap-2 rounded-full px-5 text-label whitespace-nowrap transition-[transform,background-color,border-color] duration-(--duration-fast) ease-out active:scale-[0.97] ${
         variant === "solid"
           ? "bg-accent text-on-accent"
-          : "border border-border-strong text-text hover:bg-surface-raised"
+          : "border border-border-strong bg-bg text-text hover:bg-surface-raised"
       }`}
     >
       {children}
@@ -57,25 +56,16 @@ export function SectionHead({
   title,
   children,
   aside,
-  layer,
 }: {
   title: ReactNode;
   children: ReactNode;
   aside?: ReactNode;
-  /** The layer of taste this section is about: our mark with only that part lit, and its name. */
-  layer?: { lit: number[]; label: string };
 }) {
   return (
     <header className="flex flex-col gap-5">
-      {layer ? (
-        <div className="flex items-center gap-2.5">
-          <Logo size={28} moving lit={layer.lit} />
-          <span className="font-mono text-body text-muted">{layer.label}</span>
-        </div>
-      ) : null}
       <Statement>{title}</Statement>
       <div className="flex flex-col items-start gap-4">
-        <p className="max-w-md text-body text-pretty text-muted">{children}</p>
+        <p className="max-w-md text-body text-balance text-muted">{children}</p>
         {aside}
       </div>
     </header>

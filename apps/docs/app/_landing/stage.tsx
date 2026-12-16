@@ -8,7 +8,7 @@ import { useClock } from "./use-clock";
 const craft = [
   {
     name: "Type leads",
-    text: "Your own lines, set big in your own faces. Each one has its way of arriving.",
+    text: "Your own lines, set big in your own faces. Your pictures open inside them.",
     from: BEATS.type,
     to: BEATS.color,
   },
@@ -26,7 +26,7 @@ const craft = [
   },
   {
     name: "Nothing cuts",
-    text: "The end of one beat becomes the start of the next, all the way through.",
+    text: "The chair starts in the headline, lands on its invoice and becomes the last scene.",
     from: BEATS.carry,
     to: BEATS.end,
   },
@@ -61,7 +61,7 @@ export function Stage() {
         role="img"
         aria-label={
           moving
-            ? "A short motion graphics film of a made-up page. Its headline rises, a bar under the last word floods the frame, an invoice is dealt in and gets paid, and the card becomes the last scene."
+            ? "A short motion graphics film of a made-up page. Its headline rises with pictures opening inside it, a bar under the last word floods the frame, the pictures land on three invoices that get paid, and the picture of a red chair grows into the last scene."
             : "The same made-up page as a slideshow: a screenshot of the page, a screenshot of an invoice and the page's address, each zooming in slowly and fading to the next."
         }
         className="aspect-video w-full overflow-hidden rounded-[16px] border border-border sm:rounded-[28px]"
@@ -89,7 +89,7 @@ export function Stage() {
                 setKind(k.id);
                 playFrom(0);
               }}
-              className={`relative rounded-full text-label whitespace-nowrap transition-[color,transform] duration-150 ease-out active:scale-[0.97] ${kind === k.id ? "text-on-accent" : "text-muted hover:text-text"}`}
+              className={`hit rounded-full text-label whitespace-nowrap transition-[color,transform] duration-150 ease-out active:scale-[0.97] ${kind === k.id ? "text-on-accent" : "text-muted hover:text-text"}`}
             >
               {k.name}
             </button>

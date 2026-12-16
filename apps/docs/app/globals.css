@@ -2,6 +2,95 @@
 @import "@repo/tokens/tokens.css";
 @import "@repo/tokens/theme.css";
 
+/* Until each face arrives its place is held by a system one at the same size, so nothing moves
+   when it swaps in. The numbers come from the faces' own metrics against Arial and Courier New. */
+@font-face {
+  font-family: "Satoshi Fallback";
+  src: local("Arial");
+  size-adjust: 98.63%;
+  ascent-override: 102.4%;
+  descent-override: 24.33%;
+  line-gap-override: 10.14%;
+}
+@font-face {
+  font-family: "Funnel Display Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 101.65%;
+  ascent-override: 98.38%;
+  descent-override: 24.59%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Courier New");
+  size-adjust: 99.98%;
+  ascent-override: 100.52%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+}
+:root {
+  --font-display: "Funnel Display", "Funnel Display Fallback", ui-sans-serif, sans-serif;
+  --font-sans: Satoshi, "Satoshi Fallback", ui-sans-serif, sans-serif;
+  --font-mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* Every control has its own pressed state, so the browser's gray flash is not needed. */
+    -webkit-tap-highlight-color: transparent;
+  }
+  a,
+  button,
+  summary {
+    touch-action: manipulation;
+  }
+  button,
+  summary {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* A control drawn smaller than a finger takes taps over 44px, without changing how it looks. */
+@utility hit {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+}
+
+/* The hero's entrance. With reduced motion it only fades. */
+.hero-in {
+  animation: hero-in 700ms var(--ease-out) backwards;
+}
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.3em);
+    filter: blur(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-in {
+    animation-name: hero-fade;
+  }
+}
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--text);
@@ -65,8 +154,10 @@ input[type="range"]:focus-visible {
     transform: translateX(-50%);
   }
 }
-.film-carousel:hover > ul {
-  animation-play-state: paused;
+@media (hover: hover) and (pointer: fine) {
+  .film-carousel:hover > ul {
+    animation-play-state: paused;
+  }
 }
 
 /* The layers of taste fill whole shapes with the logo's three colors, so in light mode they
@@ -82,21 +173,6 @@ input[type="range"]:focus-visible {
   --layer-page: #7fc0f7;
   --layer-rules: #f48a9a;
   --layer-person: #5fe08f;
-}
-
-/* The mark behind the Start band. On a dark page the full colors held faint, so they stay dark
-   but keep their hue; on a light page pale pastels held strong, so they show at all. */
-.logo-backdrop {
-  opacity: 0.16;
-  --layer-page: #3d9cf5;
-  --layer-rules: #f5506b;
-  --layer-person: #22d36a;
-}
-[data-theme="light"] .logo-backdrop {
-  opacity: 0.7;
-  --layer-page: #cfe7fd;
-  --layer-rules: #fbd3da;
-  --layer-person: #c3f5d5;
 }
 
 /* Where the circles of taste overlap their colors add up to light, in both themes: the group

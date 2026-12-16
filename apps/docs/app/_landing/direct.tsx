@@ -136,15 +136,15 @@ const pieces: { name: string; keep: boolean; node: ReactNode }[] = [
     ),
   },
   {
-    name: "The colors",
+    name: "The pictures",
     keep: true,
     node: (
-      <div className="flex -space-x-2">
-        {["#6fb7f5", "#f7f6f2", "#0e0e0c"].map((c) => (
+      <div className="flex gap-1.5">
+        {Object.values(acme.photos).map((src) => (
           <span
-            key={c}
-            className="size-9 rounded-full border border-border-strong"
-            style={{ background: c }}
+            key={src}
+            className="size-14 rounded-[8px] bg-cover bg-center"
+            style={{ backgroundImage: `url(${src})` }}
           />
         ))}
       </div>
@@ -196,14 +196,13 @@ function Story({ t }: { t: number }) {
         return (
           <li
             key={b.role}
-            className="absolute inset-x-0 flex items-center gap-4 rounded-[14px] bg-surface px-4 sm:px-5"
+            className="absolute inset-x-0 top-0 flex items-center gap-4 rounded-[14px] bg-surface px-4 sm:px-5"
             style={{
               ...ring(held && t > 1300),
               height: ROW - 12,
-              top: (slot[i] ?? i) * ROW,
               zIndex: held ? 1 : 0,
               opacity: k,
-              transform: `translateY(${String((1 - k) * 14)}px) scale(${String(1 + (held ? 0.02 * lift : 0))})`,
+              transform: `translateY(${String((slot[i] ?? i) * ROW + (1 - k) * 14)}px) scale(${String(1 + (held ? 0.02 * lift : 0))})`,
             }}
           >
             <span className="w-16 shrink-0 font-mono text-small text-subtle">{b.role}</span>
@@ -376,7 +375,7 @@ export function Direct() {
           );
         })}
       </ul>
-      <div className="flex h-[33rem] flex-col justify-center overflow-hidden border-border bg-bg p-4 max-lg:border-t sm:h-[35rem] sm:p-8 lg:h-[33rem] lg:border-l">
+      <div className="flex h-[33rem] flex-col justify-center overflow-hidden select-none border-border bg-bg p-4 max-lg:border-t sm:h-[35rem] sm:p-8 lg:h-[33rem] lg:border-l">
         <Panel t={local} />
       </div>
     </div>

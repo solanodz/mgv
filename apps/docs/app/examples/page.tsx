@@ -14,7 +14,7 @@ export default function Examples() {
   return (
     <div className="overflow-x-clip">
       <Nav />
-      <main className={`${column} flex flex-col gap-12 pt-32 pb-24 sm:pt-40`}>
+      <main id="main" className={`${column} flex flex-col gap-12 pt-32 pb-24 sm:pt-40`}>
         <header className="flex max-w-2xl flex-col gap-5">
           <h1 className="font-display text-[40px] leading-[1] font-bold tracking-[-0.035em] text-balance text-subtle sm:text-[56px]">
             <span className="text-text">Examples.</span> Each one made from a brand&apos;s own site.
@@ -34,7 +34,7 @@ export default function Examples() {
                 poster={filmPoster(f)}
                 controls
                 playsInline
-                preload="metadata"
+                preload="none"
                 className="aspect-video w-full bg-bg object-cover"
               />
               <div className="flex items-end justify-between gap-4 p-5 sm:p-6">
@@ -42,7 +42,7 @@ export default function Examples() {
                   <h2 className={`${heading} text-[22px] leading-tight text-text`}>{f.brand}</h2>
                   <p className="text-body text-muted">Made from {f.page}</p>
                 </div>
-                <p className="shrink-0 font-mono text-small text-subtle">
+                <p className="shrink-0 font-mono text-small text-subtle tabular-nums">
                   {f.seconds} s{f.sound ? "" : " · no sound"}
                 </p>
               </div>

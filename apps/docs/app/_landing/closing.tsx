@@ -42,13 +42,13 @@ export function Footer() {
   return (
     <footer className="overflow-clip border-t border-border">
       <div
-        className={`${column} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-8 text-small text-subtle`}
+        className={`${column} flex flex-wrap items-center justify-between gap-x-6 gap-y-6 py-8 text-small text-subtle`}
       >
         <p>
           Free and open source.{" "}
           <a
             href="https://www.npmjs.com/package/mgv"
-            className="font-mono transition-colors duration-(--duration-fast) ease-out hover:text-text"
+            className="hit font-mono transition-colors duration-(--duration-fast) ease-out hover:text-text"
           >
             npm i mgv
           </a>
@@ -58,7 +58,7 @@ export function Footer() {
             <Link
               key={href}
               href={href}
-              className="transition-colors duration-(--duration-fast) ease-out hover:text-text"
+              className="hit transition-colors duration-(--duration-fast) ease-out hover:text-text"
             >
               {label}
             </Link>

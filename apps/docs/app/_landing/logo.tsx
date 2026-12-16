@@ -31,7 +31,7 @@ export function Logo({
   className?: string;
 }) {
   const root = useRef<SVGSVGElement>(null);
-  const t = useClock(root);
+  const t = useClock(root, moving);
   const angle =
     moving && t !== null ? LOGO_REST + ((t % TURN_MS) / TURN_MS) * Math.PI * 2 : LOGO_REST;
   const cells = logoLayers(angle);

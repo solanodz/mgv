@@ -15,6 +15,9 @@ const subscribe = (cb: () => void) => {
 
 const apply = (t: Theme) => {
   document.documentElement.dataset.theme = t;
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg"));
   try {
     localStorage.setItem("theme", t);
   } catch {
@@ -67,7 +70,7 @@ export function ThemeSwitch() {
       onClick={() => {
         apply(next);
       }}
-      className="flex size-9 items-center justify-center rounded-full text-muted transition-[transform,color,background-color] duration-(--duration-fast) ease-out hover:bg-surface-raised hover:text-text active:scale-[0.97]"
+      className="hit flex size-9 items-center justify-center rounded-full text-muted transition-[transform,color,background-color] duration-(--duration-fast) ease-out hover:bg-surface-raised hover:text-text active:scale-[0.97]"
     >
       <svg
         width="16"

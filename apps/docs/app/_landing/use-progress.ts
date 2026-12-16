@@ -1,6 +1,7 @@
 "use client";
-import { useInView, useReducedMotion } from "motion/react";
+import { useInView } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useReduced } from "./use-reduced";
 
 type Options = {
   /** Duration of one pass in ms. */
@@ -18,7 +19,7 @@ type Options = {
  */
 export function useProgress(ref: RefObject<Element | null>, { ms, cyclic = false, hold }: Options) {
   const visible = useInView(ref, { margin: "0px 0px -10% 0px" });
-  const reduce = useReducedMotion();
+  const reduce = useReduced();
   const [progress, setProgress] = useState(cyclic ? 0 : 1);
   const [playing, setPlaying] = useState(true);
   const [asked, setAsked] = useState(false);
