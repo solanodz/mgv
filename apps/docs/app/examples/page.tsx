@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Footer } from "../_landing/closing";
-import { films, filmPoster, filmSrc, notAffiliated } from "../_landing/films";
+import { films, notAffiliated } from "../_landing/films";
 import { Nav } from "../_landing/nav";
 import { Action, Arrow, column, heading, tile } from "../_landing/ui";
+import { FilmPlayer } from "./film-player";
 
 export const metadata: Metadata = {
   title: "Examples",
@@ -28,15 +29,12 @@ export default function Examples() {
         </header>
         <ul className="grid gap-4 sm:gap-6 lg:grid-cols-2">
           {films.map((f) => (
-            <li key={f.slug} className={`${tile} flex min-w-0 flex-col overflow-hidden`}>
-              <video
-                src={filmSrc(f)}
-                poster={filmPoster(f)}
-                controls
-                playsInline
-                preload="none"
-                className="aspect-video w-full bg-bg object-cover"
-              />
+            <li
+              key={f.slug}
+              id={f.slug}
+              className={`${tile} scroll-mt-28 flex min-w-0 flex-col overflow-hidden`}
+            >
+              <FilmPlayer film={f} />
               <div className="flex items-end justify-between gap-4 p-5 sm:p-6">
                 <div className="flex flex-col gap-1">
                   <h2 className={`${heading} text-[22px] leading-tight text-text`}>{f.brand}</h2>

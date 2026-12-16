@@ -145,17 +145,86 @@ input[type="range"]:focus-visible {
   opacity: 0.35;
 }
 
-/* Landing: the film carousel moves by one full set of films, so it loops without a seam. */
-@keyframes film-drift {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
+/* Landing: the films ride the whole rim of a wheel, so it turns forever without a seam and no film
+   is ever swapped for a copy in view. The degrees between cards always divide a full turn. */
+.film-arc {
+  /* The card, the room it takes on the rim, and the degrees between one card and the next. The
+     wheel's radius follows from them. The room is less than the card, so each one laps the next. */
+  --card: 230px;
+  --pitch: 203px;
+  --deg: 11.25;
+  --turn: 144s;
+  --radius: calc(var(--pitch) * 57.2958 / var(--deg));
+  /* As tall as the cards at its ends, which hang lowest. What comes next moves up into the arc. */
+  height: 264px;
+  margin-top: -32px;
+  max-width: 1600px;
+  margin-bottom: -60px;
+}
+@media (min-width: 640px) {
+  .film-arc {
+    --card: 400px;
+    --pitch: 354px;
+    --deg: 9;
+    --turn: 180s;
+    height: 490px;
+    margin-bottom: -150px;
   }
 }
-@media (hover: hover) and (pointer: fine) {
-  .film-carousel:hover > ul {
+.film-arc {
+  /* A finger going sideways turns the wheel; going up or down it still scrolls the page. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.film-arc[data-dragging] {
+  cursor: grabbing;
+}
+.film-wheel {
+  position: absolute;
+  /* Room above the cards for their shadow. */
+  top: calc(40px + var(--card) * 9 / 16);
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform-origin: 0 var(--radius);
+  animation: film-turn var(--turn) linear infinite;
+}
+.film-wheel > li {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--card) / -2);
+  width: var(--card);
+  transform-origin: 50% calc(100% + var(--radius));
+  transform: rotate(calc(var(--at) * var(--deg) * 1deg));
+}
+/* On a phone the rim holds four rounds of the eight films; wider, all five. */
+@media (max-width: 639.98px) {
+  .film-wheel > li:nth-child(n + 33) {
+    display: none;
+  }
+}
+/* Each card laps the one before it, all the way round. No single order can do that for a closed
+   ring, so there is one place where it breaks, and `use-wheel.ts` keeps it at the bottom. */
+.film-wheel:not([data-far]) > li:nth-child(-n + 16) {
+  z-index: 1;
+}
+@media (min-width: 640px) {
+  .film-wheel:not([data-far]) > li:nth-child(-n + 20) {
+    z-index: 1;
+  }
+}
+/* The film being pointed at comes out from under its neighbor. */
+.film-wheel > li:is(:hover, :focus-within):is(:hover, :focus-within) {
+  z-index: 2;
+}
+@keyframes film-turn {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .film-wheel {
     animation-play-state: paused;
   }
 }
