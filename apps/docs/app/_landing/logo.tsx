@@ -20,6 +20,8 @@ export function Logo({
   moving = false,
   lit,
   gap = 2,
+  angle: turned = LOGO_REST,
+  swell,
   className = "",
 }: {
   size?: number;
@@ -28,12 +30,15 @@ export function Logo({
   lit?: number[];
   /** Space between squares, out of each cell's 10. */
   gap?: number;
+  /** Where the light comes from while the mark is not `moving`. */
+  angle?: number;
+  /** How much the cell at (x, y) grows into the space around it, 0 to 1. */
+  swell?: ((x: number, y: number) => number) | undefined;
   className?: string;
 }) {
   const root = useRef<SVGSVGElement>(null);
   const t = useClock(root, moving);
-  const angle =
-    moving && t !== null ? LOGO_REST + ((t % TURN_MS) / TURN_MS) * Math.PI * 2 : LOGO_REST;
+  const angle = moving && t !== null ? LOGO_REST + ((t % TURN_MS) / TURN_MS) * Math.PI * 2 : turned;
   const cells = logoLayers(angle);
   const cell = 10;
   const box = cell * LOGO_GRID;
@@ -44,20 +49,25 @@ export function Logo({
       width={size}
       height={size}
       viewBox={`0 0 ${String(box)} ${String(box)}`}
-      shapeRendering="crispEdges"
+      shapeRendering={swell ? undefined : "crispEdges"}
       className={`block shrink-0 ${className}`}
     >
-      {cells.map((layer, i) => (
-        <rect
-          key={i}
-          x={(i % LOGO_GRID) * cell + gap / 2}
-          y={Math.floor(i / LOGO_GRID) * cell + gap / 2}
-          width={cell - gap}
-          height={cell - gap}
-          fill={!lit || lit.includes(layer) ? fill[layer] : "var(--text)"}
-          opacity={!lit || lit.includes(layer) ? 1 : 0.1}
-        />
-      ))}
+      {cells.map((layer, i) => {
+        const x = i % LOGO_GRID;
+        const y = Math.floor(i / LOGO_GRID);
+        const space = gap * (1 - (swell?.(x, y) ?? 0));
+        return (
+          <rect
+            key={i}
+            x={x * cell + space / 2}
+            y={y * cell + space / 2}
+            width={cell - space}
+            height={cell - space}
+            fill={!lit || lit.includes(layer) ? fill[layer] : "var(--text)"}
+            opacity={!lit || lit.includes(layer) ? 1 : 0.1}
+          />
+        );
+      })}
     </svg>
   );
 }

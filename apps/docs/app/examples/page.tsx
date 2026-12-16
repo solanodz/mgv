@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Footer } from "../_landing/closing";
+import { Footer } from "../_landing/footer";
 import { films, notAffiliated } from "../_landing/films";
 import { Nav } from "../_landing/nav";
 import { Action, Arrow, column, heading, tile } from "../_landing/ui";

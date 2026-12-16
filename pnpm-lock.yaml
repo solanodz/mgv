@@ -93,9 +93,6 @@ importers:
       '@repo/video':
         specifier: workspace:*
         version: link:../../packages/video
-      '@repo/web':
-        specifier: workspace:*
-        version: link:../../packages/web
       motion:
         specifier: 14.14.0
         version: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

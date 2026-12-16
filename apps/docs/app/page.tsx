@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Agent } from "./_landing/agent";
-import { Closing, Footer } from "./_landing/closing";
+import { Footer } from "./_landing/footer";
 import { Hero } from "./_landing/hero";
 import { Install } from "./_landing/install";
 import { HowItWorks } from "./_landing/how-it-works";
@@ -77,8 +77,6 @@ export default function Page() {
         </Section>
 
         <Install />
-
-        <Closing />
       </main>
       <Footer />
     </div>

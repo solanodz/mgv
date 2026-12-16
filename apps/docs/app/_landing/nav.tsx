@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Logo } from "./logo";
+import { LiveLogo } from "./live-logo";
 import { ThemeSwitch } from "./theme-toggle";
 
 /** The links, and whether each fits on a phone: the pill has no room for all four there. */
@@ -20,7 +20,8 @@ export function Nav() {
           aria-label="mgv, home"
           className="hit flex h-9 items-center gap-2 rounded-full pr-3 pl-2.5 max-[360px]:pr-1.5 text-label whitespace-nowrap text-text"
         >
-          <Logo size={24} />
+          {/* Over the link's tap area, which would keep the pointer from it. */}
+          <LiveLogo size={24} className="relative z-1 size-6" />
           <span className="max-sm:hidden">mgv</span>
         </Link>
         <nav aria-label="Main" className="flex items-center">

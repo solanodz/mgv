@@ -34,6 +34,18 @@
   --font-mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, monospace;
 }
 
+/* The site's second and third inks sit closer to the first than the library's do: in lines this
+   large, a paler gray reads as a separate color and draws the eye to itself. */
+:root,
+[data-theme="dark"] {
+  --muted: #c6c5bd;
+  --subtle: #b0afa6;
+}
+[data-theme="light"] {
+  --muted: #43423d;
+  --subtle: #53524c;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
@@ -138,11 +150,6 @@ input[type="range"]:focus-visible {
 /* Landing: one strong color, the terminal's red, kept to a few details. */
 @theme inline {
   --color-pop: var(--code-property);
-}
-
-/* Landing glow: white light in dark mode; in light mode the same grain, kept to a soft gray. */
-[data-theme="light"] .glow {
-  opacity: 0.35;
 }
 
 /* Landing: the films ride the whole rim of a wheel, so it turns forever without a seam and no film

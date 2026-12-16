@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Footer } from "../_landing/closing";
+import { Footer } from "../_landing/footer";
 import { Nav } from "../_landing/nav";
 import { Sidebar } from "./_parts/sidebar";
 
