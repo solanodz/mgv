@@ -103,6 +103,72 @@
   }
 }
 
+/* The film over the page. The dialog is the whole screen, so a press beside the film lands on it
+   and closes it. It opens from a little smaller and leaves faster than it came. */
+.film-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  background: transparent;
+  place-items: center;
+  opacity: 0;
+  transition:
+    opacity 160ms ease-out,
+    display 160ms allow-discrete,
+    overlay 160ms allow-discrete;
+  & > div {
+    /* As wide as the page's column, or as the screen's height lets a 16:9 film be. */
+    width: min(100%, 1200px, calc((100dvh - 7.5rem) * 16 / 9));
+    transform: scale(0.96);
+    transition: transform 160ms var(--ease-out);
+  }
+  &::backdrop {
+    background: rgb(14 14 12 / 0);
+    transition:
+      background-color 160ms ease-out,
+      display 160ms allow-discrete,
+      overlay 160ms allow-discrete;
+  }
+  &[open] {
+    display: grid;
+    opacity: 1;
+    transition-duration: 240ms;
+    @starting-style {
+      opacity: 0;
+    }
+    & > div {
+      transform: none;
+      transition-duration: 320ms;
+      @starting-style {
+        transform: scale(0.96);
+      }
+    }
+    &::backdrop {
+      background: rgb(14 14 12 / 0.94);
+      transition-duration: 240ms;
+      @starting-style {
+        background: rgb(14 14 12 / 0);
+      }
+    }
+  }
+}
+html:has(.film-dialog[open]) {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .film-dialog > div,
+  .film-dialog[open] > div {
+    transform: none;
+    transition: none;
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--text);

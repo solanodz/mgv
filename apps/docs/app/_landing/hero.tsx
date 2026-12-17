@@ -2,6 +2,7 @@ import { FilmStrip } from "./film-strip";
 import { notAffiliated } from "./films";
 import { pageWords } from "./product";
 import { Action, Arrow, column } from "./ui";
+import { WatchFilm } from "./watch-film";
 
 const HIGHLIGHT = 2; // "Motion graphics"
 
@@ -11,7 +12,7 @@ const HIGHLIGHT = 2; // "Motion graphics"
  */
 const enter = (i: number) => ({ animationDelay: `${String(i * 50)}ms` });
 
-/** One screen: the claim, two ways in, and the example films underneath. */
+/** One screen: the claim, the way in, this page as a film, and the example films underneath. */
 export function Hero() {
   const words = pageWords.title.split(" ");
   return (
@@ -40,9 +41,7 @@ export function Hero() {
           <Action href="#start">
             {pageWords.action} <Arrow />
           </Action>
-          <Action href="#how" variant="ghost">
-            How it works
-          </Action>
+          <WatchFilm />
         </div>
       </div>
       <div className="relative mt-20 pb-6 sm:mt-28">

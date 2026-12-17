@@ -25,18 +25,19 @@ export function Action({
   variant?: "solid" | "ghost";
 }) {
   return (
-    <Link
-      href={href}
-      className={`inline-flex h-11 items-center gap-2 rounded-full px-5 text-label whitespace-nowrap transition-[transform,background-color,border-color] duration-(--duration-fast) ease-out active:scale-[0.97] ${
-        variant === "solid"
-          ? "bg-accent text-on-accent"
-          : "border border-border-strong bg-bg text-text hover:bg-surface-raised"
-      }`}
-    >
+    <Link href={href} className={pill(variant)}>
       {children}
     </Link>
   );
 }
+
+/** How a pill is drawn, for the ones that are buttons instead of links. */
+export const pill = (variant: "solid" | "ghost") =>
+  `inline-flex h-11 items-center gap-2 rounded-full px-5 text-label whitespace-nowrap transition-[transform,background-color,border-color] duration-(--duration-fast) ease-out active:scale-[0.97] ${
+    variant === "solid"
+      ? "bg-accent text-on-accent"
+      : "border border-border-strong bg-bg text-text hover:bg-surface-raised"
+  }`;
 
 export function PlayIcon({ playing }: { playing: boolean }) {
   return (
