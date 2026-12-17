@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
-import { Blocks } from "./blocks";
+import { Dots } from "./dots";
 import { BEATS, Film, Slideshow } from "./motion";
 import { heading, title } from "./ui";
 import { useClock } from "./use-clock";
@@ -93,11 +93,11 @@ export function Stage() {
           </Kind>
         </h2>
         {/* It says which of the two is on: one plays, the other is a still. */}
-        <Blocks
+        <Dots
           shape={moving ? "play" : "pause"}
           // Each beat of the film is felt in it.
           pulse={moving ? take * craft.length + beat + 1 : 0}
-          className="-my-6 w-28 max-sm:hidden lg:w-36"
+          className="-my-2 w-24 max-sm:hidden lg:w-28"
         />
       </div>
       <div

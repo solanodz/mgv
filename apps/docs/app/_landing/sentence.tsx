@@ -6,6 +6,8 @@ import { useClock } from "./use-clock";
 const ON_COLOR = "#0e0e0c";
 /** The person's green, deep enough for a white tick to read on it. */
 const CHECK = "#1fae5b";
+/** The page's blue, deep enough for white letters to read on it. */
+const PAGE = "#2b7fdb";
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const inOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 const between = (t: number, from: number, to: number) => clamp((t - from) / (to - from));
@@ -24,26 +26,39 @@ const apart = [
   [0.07, -0.08, 4],
   [0.16, 0.09, -4],
 ] as const;
-/** "page", cut from one block into its pieces, and whole again. */
+/**
+ * "page", cut from one block into its pieces, and whole again. The letters sit closer than their
+ * own widths, so every piece of the block is drawn first and the letters go over all of them:
+ * no piece covers the letter before it.
+ */
 function Page({ at }: Word) {
   const k = at === null ? 0 : inOut(between(at, 250, 850)) - inOut(between(at, 2150, 2700));
+  const layer = (block: boolean) =>
+    Array.from("page").map((letter, i) => {
+      const [x, y, turn] = apart[i] ?? [0, 0, 0];
+      return (
+        <span
+          key={letter + String(i)}
+          className={`relative ${i === 0 ? "pl-[0.14em]" : ""} ${i === 3 ? "pr-[0.18em]" : ""}`}
+          style={{
+            transform: `translate(${String(x * k)}em, ${String(y * k)}em) rotate(${String(turn * k)}deg)`,
+          }}
+        >
+          {block ? (
+            // Each piece reaches under the next one, as far as its letter does.
+            <span
+              className={`absolute top-[0.08em] -bottom-[0.2em] left-0 ${i === 0 ? "rounded-l-[0.16em]" : ""} ${i === 3 ? "right-0 rounded-r-[0.16em]" : "-right-[0.06em]"}`}
+              style={{ background: PAGE }}
+            />
+          ) : null}
+          <span className={block ? "invisible" : "relative"}>{letter}</span>
+        </span>
+      );
+    });
   return (
-    <span className="mx-[0.06em] inline-flex leading-none" style={{ color: ON_COLOR }}>
-      {Array.from("page").map((letter, i) => {
-        const [x, y, turn] = apart[i] ?? [0, 0, 0];
-        return (
-          <span
-            key={letter + String(i)}
-            className={`-mr-px pt-[0.04em] pb-[0.16em] ${i === 0 ? "rounded-l-[0.16em] pl-[0.12em]" : ""} ${i === 3 ? "rounded-r-[0.16em] pr-[0.14em]" : ""}`}
-            style={{
-              background: "var(--layer-page)",
-              transform: `translate(${String(x * k)}em, ${String(y * k)}em) rotate(${String(turn * k)}deg)`,
-            }}
-          >
-            {letter}
-          </span>
-        );
-      })}
+    <span className="relative mx-[0.06em] inline-flex leading-none" style={{ color: "#ffffff" }}>
+      <span className="absolute inset-0 flex">{layer(true)}</span>
+      {layer(false)}
     </span>
   );
 }
