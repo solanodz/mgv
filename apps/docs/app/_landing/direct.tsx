@@ -1,19 +1,22 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
-import { Film, Way, WAY_MS, ways, acme } from "./motion";
+import { Blocks } from "./blocks";
+import { acme, BEATS, Film, Reframed, Way, WAY_MS, ways } from "./motion";
 import { heading, tile } from "./ui";
 import { useClock } from "./use-clock";
 
-/** Between two things appearing in a panel, and how long a decided one is left to look at. */
-const STEP = 260;
-const arrive = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+const inOut = (x: number) => {
+  const k = clamp(x);
+  return k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+};
 
 /** The mark of what the person picked, in their color. */
 function Picked({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className="grid size-5 shrink-0 place-items-center rounded-full border transition-[background-color,border-color] duration-200 ease-out"
+      className="grid size-6 shrink-0 place-items-center rounded-full border transition-[background-color,border-color] duration-200 ease-out"
       style={{
         background: on ? "var(--layer-person)" : "transparent",
         borderColor: on ? "var(--layer-person)" : "var(--border-strong)",
@@ -22,7 +25,7 @@ function Picked({ on }: { on: boolean }) {
     >
       <svg
         viewBox="0 0 24 24"
-        className={`size-3 transition-opacity duration-200 ease-out ${on ? "opacity-100" : "opacity-0"}`}
+        className={`size-3.5 transition-opacity duration-200 ease-out ${on ? "opacity-100" : "opacity-0"}`}
         fill="none"
         stroke="currentColor"
         strokeWidth="3.5"
@@ -39,32 +42,22 @@ const ring = (on: boolean) => ({
   boxShadow: on ? "0 0 0 2px var(--layer-person)" : "0 0 0 1px var(--border)",
 });
 
-/** One option of a panel, in its place and arriving with the others. */
+/** One thing to pick, and whether it was picked or left. */
 function Option({
-  t,
-  i,
   on,
   dim,
   className = "",
   children,
 }: {
-  t: number;
-  i: number;
   on: boolean;
-  /** Something else was picked. */
   dim: boolean;
   className?: string;
   children: ReactNode;
 }) {
-  const k = arrive((t - i * 90) / 450);
   return (
     <li
-      className={`rounded-[14px] bg-surface transition-[box-shadow,filter] duration-200 ease-out ${className}`}
-      style={{
-        ...ring(on),
-        opacity: k * (dim ? 0.45 : 1),
-        transform: `translateY(${String((1 - k) * 14)}px)`,
-      }}
+      className={`rounded-[16px] bg-bg transition-[box-shadow,opacity] duration-200 ease-out ${className}`}
+      style={{ ...ring(on), opacity: dim ? 0.45 : 1 }}
     >
       {children}
     </li>
@@ -77,19 +70,17 @@ const angles = [
   "You never write a payment reminder again.",
 ];
 function Says({ t }: { t: number }) {
-  const picked = t > 1700;
+  const picked = t > 1000;
   return (
     <ul className="flex flex-col gap-3">
       {angles.map((a, i) => (
         <Option
           key={a}
-          t={t}
-          i={i}
           on={picked && i === 1}
           dim={picked && i !== 1}
-          className="flex items-center justify-between gap-5 p-4 sm:p-5"
+          className="flex items-center justify-between gap-5 p-4 sm:px-6 sm:py-5"
         >
-          <span className={`${heading} text-[18px] leading-snug text-text sm:text-[22px]`}>
+          <span className={`${heading} text-[19px] leading-snug text-text sm:text-[26px]`}>
             {a}
           </span>
           <Picked on={picked && i === 1} />
@@ -102,29 +93,29 @@ function Says({ t }: { t: number }) {
 const bars = [0.35, 0.55, 0.45, 0.7, 0.62, 0.9];
 const pieces: { name: string; keep: boolean; node: ReactNode }[] = [
   {
-    name: "The headline",
+    name: "Headline",
     keep: true,
     node: (
-      <p className={`${heading} text-[17px] leading-[1.05] text-text`}>
+      <p className={`${heading} text-[20px] leading-[1.05] text-text`}>
         {acme.line[0]} {acme.line[1]}
       </p>
     ),
   },
   {
-    name: "The invoice",
+    name: "Invoice",
     keep: true,
     node: (
-      <div className="w-full max-w-36 rounded-[8px] bg-text p-2.5 text-bg">
-        <p className="text-[10px]">{acme.card.name}</p>
-        <p className={`${heading} text-[20px] leading-tight`}>$4,200</p>
+      <div className="w-full max-w-60 rounded-[10px] bg-text p-3 text-bg">
+        <p className="text-[11px]">{acme.card.name}</p>
+        <p className={`${heading} text-[24px] leading-tight`}>$4,200</p>
       </div>
     ),
   },
   {
-    name: "The cash chart",
+    name: "Cash chart",
     keep: false,
     node: (
-      <div className="flex h-14 items-end gap-1.5">
+      <div className="flex h-16 items-end gap-1.5">
         {bars.map((h, i) => (
           <span
             key={i}
@@ -136,15 +127,15 @@ const pieces: { name: string; keep: boolean; node: ReactNode }[] = [
     ),
   },
   {
-    name: "The pictures",
+    name: "Pictures",
     keep: true,
     node: (
-      <div className="flex gap-1.5">
+      <div className="grid w-full max-w-60 grid-cols-3 gap-1.5">
         {Object.values(acme.photos).map((src) => (
           <span
             key={src}
-            className="size-14 rounded-[8px] bg-cover bg-center"
-            style={{ backgroundImage: `url(${src})` }}
+            className="aspect-square rounded-[10px] bg-cover"
+            style={{ backgroundImage: `url(${src})`, backgroundPosition: "88% 50%" }}
           />
         ))}
       </div>
@@ -155,15 +146,13 @@ function MadeOf({ t }: { t: number }) {
   return (
     <ul className="grid grid-cols-2 gap-3">
       {pieces.map((x, i) => {
-        const on = x.keep && t > 1100 + i * STEP;
+        const on = x.keep && t > 700 + i * 260;
         return (
           <Option
             key={x.name}
-            t={t}
-            i={i}
             on={on}
-            dim={!x.keep && t > 1100 + pieces.length * STEP}
-            className="flex min-w-0 flex-col gap-3 p-4"
+            dim={!x.keep && t > 700 + pieces.length * 260}
+            className="flex min-w-0 flex-col justify-between gap-3 p-3 sm:p-4"
           >
             <div className="flex h-20 items-center">{x.node}</div>
             <div className="flex items-center justify-between gap-2 text-small text-muted">
@@ -178,112 +167,142 @@ function MadeOf({ t }: { t: number }) {
 }
 
 const beats = [
-  { role: "hook", shows: "The headline, word by word" },
-  { role: "proof", shows: "Paid, as large as the frame" },
-  { role: "product", shows: "An invoice gets sent, then reminds, then gets paid" },
+  { role: "hook", shows: "The headline, word by word", frame: BEATS.color - 500 },
+  { role: "proof", shows: "Paid, as large as the frame", frame: BEATS.end - 900 },
+  { role: "product", shows: "An invoice gets sent and paid", frame: BEATS.carry - 600 },
 ];
-const ROW = 84;
 function Story({ t }: { t: number }) {
-  // The person moves the product before the proof: the two change places.
-  const move = arrive((t - 1500) / 600);
+  // The order the agent proposed comes back, then the person moves the product before the proof.
+  const back = t < 900;
+  const k = inOut((t - (back ? 0 : 1500)) / 600);
+  const move = back ? 1 - k : k;
   const slot = [0, 1 + move, 2 - move];
-  const lift = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 1500) / 600)));
+  const lift = back ? 0 : Math.sin(Math.PI * k);
   return (
-    <ul className="relative" style={{ height: ROW * beats.length }}>
+    <ol className="relative h-[calc(var(--row)*3-12px)] [--row:92px] sm:[--row:138px]">
       {beats.map((b, i) => {
-        const k = arrive((t - i * 90) / 450);
         const held = i === 2;
         return (
           <li
             key={b.role}
-            className="absolute inset-x-0 top-0 flex items-center gap-4 rounded-[14px] bg-surface px-4 sm:px-5"
+            className="absolute inset-x-0 top-0 flex h-[calc(var(--row)-12px)] items-center gap-4 rounded-[16px] bg-bg p-2.5 transition-[box-shadow] duration-200 ease-out sm:gap-5 sm:p-3"
             style={{
               ...ring(held && t > 1300),
-              height: ROW - 12,
               zIndex: held ? 1 : 0,
-              opacity: k,
-              transform: `translateY(${String((slot[i] ?? i) * ROW + (1 - k) * 14)}px) scale(${String(1 + (held ? 0.02 * lift : 0))})`,
+              transform: `translateY(calc(var(--row) * ${String(slot[i] ?? i)})) scale(${String(1 + (held ? 0.03 * lift : 0))})`,
             }}
           >
-            <span className="w-16 shrink-0 font-mono text-small text-subtle">{b.role}</span>
-            <span className="text-body leading-snug text-pretty text-text">{b.shows}</span>
+            <div className="aspect-video h-full shrink-0 overflow-hidden rounded-[8px] shadow-[0_0_0_1px_var(--border)]">
+              <Film t={b.frame} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-small text-subtle">{b.role}</span>
+              <span className="text-body leading-snug text-pretty text-text">{b.shows}</span>
+            </div>
           </li>
         );
       })}
-    </ul>
+    </ol>
   );
 }
 
-const NOTE = "Hold the last word a little longer.";
+const last = ways.length - 1;
 function Moves({ t }: { t: number }) {
   const picked = t > WAY_MS;
   return (
-    <ul className="grid gap-4 sm:grid-cols-2">
+    <ul className="grid gap-3 sm:grid-cols-2">
       {ways.map((w, i) => {
         const on = picked && w.id === "mark";
         return (
           <Option
             key={w.id}
-            t={t}
-            i={i}
             on={on}
             dim={picked && !on}
-            className={`flex min-w-0 flex-col overflow-hidden ${i === 2 ? "max-sm:hidden" : ""}`}
+            className={`flex min-w-0 flex-col overflow-hidden ${i === last ? "max-sm:hidden" : ""} ${i === 1 ? "sm:order-first sm:col-span-2 sm:flex-row sm:items-stretch" : ""}`}
           >
-            <div className="aspect-video" aria-hidden="true">
+            <div className={`aspect-video ${i === 1 ? "sm:w-[62%] sm:shrink-0" : ""}`}>
               <Way id={w.id} t={t} />
             </div>
-            <div className="flex items-center justify-between gap-2 px-3.5 py-3 text-small text-muted">
+            <div
+              className={`flex flex-1 items-center justify-between gap-3 px-4 py-3 text-small text-muted ${i === 1 ? "sm:items-end sm:p-5 sm:text-body" : ""}`}
+            >
               {w.title}
               <Picked on={on} />
             </div>
           </Option>
         );
       })}
-      {/* What they would change, in their own words, goes with the pick. */}
-      <Option
-        t={t}
-        i={ways.length}
-        on={false}
-        dim={false}
-        className="flex min-w-0 flex-col gap-2 p-4 max-sm:hidden"
-      >
-        <span className="text-small text-subtle">What would you change?</span>
-        <span className="text-body text-pretty text-text">
-          {NOTE.slice(0, Math.max(0, Math.floor((t - WAY_MS - 300) / 45)))}
-          <span className="ml-0.5 inline-block h-[1em] w-px translate-y-[0.15em] bg-text" />
-        </span>
-      </Option>
     </ul>
   );
 }
 
-function Final({ t }: { t: number }) {
-  const yes = t > 2600;
+const formats: { name: string; ratio: number; node: (t: number) => ReactNode }[] = [
+  { name: "16:9", ratio: 16 / 9, node: (t) => <Film t={t} /> },
+  { name: "1:1", ratio: 1, node: () => <Reframed /> },
+  { name: "9:16", ratio: 9 / 16, node: () => <Reframed tall /> },
+];
+/** When the yes is given, and how long the render takes after it, in ms. */
+const GIVEN = 700;
+const LANDS = 1400;
+const RENDER = 1500;
+/** The draft waits, the yes comes up, and only then is there a final. */
+function Final({ t, playing }: { t: number; playing: boolean }) {
+  const k = clamp((t - LANDS) / RENDER);
   return (
-    <div className="flex flex-col gap-4">
-      <div
-        className="aspect-video overflow-hidden rounded-[14px] border border-border"
-        aria-hidden="true"
+    <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-10">
+      <div className="flex items-center gap-5 sm:gap-8">
+        <Blocks
+          shape={playing && t < GIVEN ? "level" : "check"}
+          className="-my-4 -ml-2 w-28 sm:w-44 lg:w-48"
+        />
+        <Caption name="When it's done">
+          Change the draft as often as you like. It renders once you approve.
+        </Caption>
+      </div>
+      <div className="flex flex-col gap-4">
+        {/* As wide as the three formats side by side, all as tall as each other. */}
+        <div className="flex gap-3 sm:gap-4" aria-hidden="true">
+          {formats.map((f) => (
+            <div
+              key={f.name}
+              className="flex min-w-0 flex-col gap-2.5"
+              style={{ flex: `${String(f.ratio)} 1 0` }}
+            >
+              <div
+                className="overflow-hidden rounded-[10px] bg-bg sm:rounded-[16px]"
+                style={{ aspectRatio: f.ratio, boxShadow: "0 0 0 1px var(--border)" }}
+              >
+                <div
+                  className="size-full transition-opacity duration-300 ease-out"
+                  style={{ opacity: k === 1 ? 1 : 0.25 }}
+                >
+                  {f.node(BEATS.carry - 1500 + (k === 1 ? t - LANDS - RENDER : 0))}
+                </div>
+              </div>
+              <span className="text-small text-muted">{f.name}</span>
+            </div>
+          ))}
+        </div>
+        <div className="h-1 overflow-hidden rounded-full bg-border-strong" aria-hidden="true">
+          <div
+            className="h-full origin-left rounded-full"
+            style={{ transform: `scaleX(${String(k)})`, background: "var(--layer-person)" }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Caption({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h3
+        className={`${heading} text-[24px] leading-tight tracking-[-0.02em] text-text sm:text-[30px]`}
       >
-        <Film t={t + 3300} />
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-border bg-surface px-4 py-3 text-body text-text">
-        Render the final video of acme?
-        <span className="flex gap-1.5 text-small" aria-hidden="true">
-          <span className="rounded-[8px] border border-border px-3 py-1 text-muted">Decline</span>
-          <span
-            className="rounded-[8px] px-3 py-1 transition-[transform,background-color,color] duration-150 ease-out"
-            style={{
-              background: yes ? "var(--layer-person)" : "var(--surface-raised)",
-              color: yes ? "var(--on-layer-person)" : "var(--text)",
-              transform: yes ? "scale(0.97)" : "none",
-            }}
-          >
-            Accept
-          </span>
-        </span>
-      </div>
+        {name}
+      </h3>
+      <p className="max-w-[44ch] text-body text-pretty text-muted">{children}</p>
     </div>
   );
 }
@@ -292,92 +311,80 @@ const decisions = [
   {
     name: "What it says",
     text: "Two or three readings of your page. Pick one, or rewrite its sentence.",
+    span: "lg:col-span-7",
     panel: Says,
-    ms: 4200,
+    ms: 3400,
   },
   {
     name: "What it's made of",
-    text: "Everything your page has, laid out. Nothing you leave out goes in.",
+    text: "Everything your page has, laid out. What you leave out stays out.",
+    span: "lg:col-span-5",
     panel: MadeOf,
-    ms: 4600,
+    ms: 3600,
   },
   {
     name: "Its story",
     text: "Beat by beat. Move them, remove them, say them your way.",
+    span: "lg:col-span-5",
     panel: Story,
-    ms: 4200,
+    ms: 3800,
   },
   {
     name: "How each beat moves",
     text: "Every beat sketched in two or three ways, playing side by side.",
+    span: "lg:col-span-7",
     panel: Moves,
     ms: WAY_MS * 2,
   },
-  {
-    name: "When it's done",
-    text: "Ask for changes on the draft. The final renders only on your yes.",
-    panel: Final,
-    ms: 5200,
-  },
+  { name: "When it's done", text: "", span: "lg:col-span-12", panel: Final, ms: 7000 },
 ];
 const total = decisions.reduce((sum, d) => sum + d.ms, 0);
 
-/** The person's part: each thing they decide, in order, being decided. */
+/**
+ * The person's part: the five things they decide, all in view. One is being decided at a time, in
+ * order, and the others rest as they were left; pointing at one decides it again.
+ */
 export function Direct() {
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLUListElement>(null);
   const t = useClock(root);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [over, setOver] = useState<{ i: number; since: number } | null>(null);
 
-  // Untouched, it walks through the decisions on its own; a pick holds one and replays it.
   let at = t === null ? 0 : t % total;
-  let auto = 0;
+  let active = 0;
   for (const [i, d] of decisions.entries()) {
     if (at < d.ms) {
-      auto = i;
+      active = i;
       break;
     }
     at -= d.ms;
   }
-  const active = picked ?? auto;
-  const now = decisions[active] ?? decisions[0];
-  if (!now) return null;
-  const local = t === null ? now.ms - 1200 : picked === null ? at : t % now.ms;
-  const Panel = now.panel;
-
+  if (over && t !== null) {
+    active = over.i;
+    at = (t - over.since) % (decisions[over.i]?.ms ?? 1);
+  }
   return (
-    <div
-      ref={root}
-      className={`${tile} grid overflow-hidden lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]`}
-    >
-      <ul className="flex flex-col gap-1.5 p-3 sm:p-4">
-        {decisions.map((d, i) => {
-          const on = i === active;
-          return (
-            <li key={d.name}>
-              <button
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setPicked(i);
-                }}
-                className={`flex w-full flex-col gap-1 rounded-[8px] px-4 py-3 text-left transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] sm:rounded-[12px] ${
-                  on ? "bg-surface-raised" : "hover:bg-surface-raised/60"
-                }`}
-              >
-                <span
-                  className={`${heading} text-[18px] leading-tight ${on ? "text-text" : "text-muted"}`}
-                >
-                  {d.name}
-                </span>
-                <span className="text-small text-pretty text-subtle">{d.text}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="flex h-[33rem] flex-col justify-center overflow-hidden select-none border-border bg-bg p-4 max-lg:border-t sm:h-[35rem] sm:p-8 lg:h-[33rem] lg:border-l">
-        <Panel t={local} />
-      </div>
-    </div>
+    <ul ref={root} className="grid gap-3 sm:gap-4 lg:grid-cols-12">
+      {decisions.map((d, i) => {
+        const playing = t !== null && i === active;
+        const local = playing ? at : d.ms - 900;
+        const Panel = d.panel;
+        return (
+          <li
+            key={d.name}
+            onPointerEnter={(e) => {
+              if (e.pointerType === "mouse" && t !== null && active !== i) setOver({ i, since: t });
+              else if (e.pointerType === "mouse" && t !== null) setOver({ i, since: t - at });
+            }}
+            onPointerLeave={() => {
+              setOver(null);
+            }}
+            className={`${tile} ${d.span} flex min-w-0 flex-col justify-between gap-8 p-4 select-none sm:p-8`}
+          >
+            {d.text ? <Caption name={d.name}>{d.text}</Caption> : null}
+            <Panel t={local} playing={playing} />
+          </li>
+        );
+      })}
+    </ul>
   );
 }

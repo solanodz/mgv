@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LiveLogo } from "./live-logo";
+import { Blocks } from "./blocks";
 import { column } from "./ui";
 
 const REPO = "https://github.com/solanodz/mgv";
@@ -32,8 +32,8 @@ const groups = [
 ] as const;
 
 /**
- * The end of every page: the idea once more, in the hero's own type and two inks, beside the mark,
- * which only moves under a pointer. Under it, everywhere else there is to go.
+ * The end of every page: the idea once more, in the hero's own type and two inks, beside the mark
+ * in blocks, its light going around. Under it, everywhere else there is to go.
  */
 export function Footer() {
   return (
@@ -46,7 +46,7 @@ export function Footer() {
             <span className="block text-text">Your page already</span>
             has a film in it.
           </p>
-          <LiveLogo size={168} className="size-16 sm:size-28 lg:size-[168px]" />
+          <Blocks shape="mark" className="-ml-3 w-32 sm:ml-0 sm:w-40 lg:-my-8 lg:w-72" />
         </div>
 
         <nav

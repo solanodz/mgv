@@ -43,7 +43,7 @@ const display = (size: number): CSSProperties => ({
 /** A word that rises out of its own line, and leaves by the top of it. */
 function Word({ up, out = 0, children }: { up: number; out?: number; children: ReactNode }) {
   return (
-    <span className="-my-[0.14em] inline-block overflow-hidden py-[0.14em] align-top whitespace-pre">
+    <span className="-mx-[0.06em] -my-[0.14em] inline-block overflow-hidden px-[0.06em] py-[0.14em] align-top whitespace-pre">
       <span
         className="inline-block"
         style={{ transform: `translateY(${String((1 - up) * 130 - out * 130)}%)` }}
@@ -536,8 +536,12 @@ export function Slideshow({ t }: { t: number }) {
 export function Reframed({ tall = false }: { tall?: boolean }) {
   return (
     <div
-      className="@container relative size-full overflow-hidden select-none bg-cover bg-center font-display font-bold"
-      style={{ backgroundImage: `url(${acme.photos.chair})`, color: PAPER }}
+      className="@container relative size-full overflow-hidden select-none bg-cover font-display font-bold"
+      style={{
+        backgroundImage: `url(${acme.photos.chair})`,
+        backgroundPosition: tall ? "83% 50%" : "86% 50%",
+        color: PAPER,
+      }}
     >
       <p className="absolute" style={{ ...display(tall ? 36 : 34), left: u(7), bottom: u(7) }}>
         Paid.

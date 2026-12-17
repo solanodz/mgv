@@ -31,13 +31,3 @@ export function useClock(ref: RefObject<Element | null>, on = true): number | nu
 
   return reduce ? null : t;
 }
-
-/**
- * Progress for an entrance that must not freeze at the end: it plays 0 → 1 once in `ms`,
- * then keeps cycling `from` → 1 at the same speed. Pick `from` so that stretch loops cleanly.
- */
-export function loopTail(t: number | null, ms: number, from: number): number {
-  if (t === null) return 1;
-  const p = t / ms;
-  return p <= 1 ? Math.max(0, p) : from + ((p - 1) % (1 - from));
-}

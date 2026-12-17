@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Mark } from "./agent-at-work";
+import { Mark } from "./mark";
 import { ask } from "./ask";
 import { CopyButton } from "./copy-button";
 import { column, heading } from "./ui";

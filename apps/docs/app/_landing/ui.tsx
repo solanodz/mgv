@@ -7,14 +7,12 @@ export const column = "mx-auto w-full max-w-[1200px] px-4 sm:px-8";
 /** A large surface with a soft corner: the frame every demo on the page sits in. */
 export const tile = "rounded-[20px] border border-border bg-surface sm:rounded-[28px]";
 
-/**
- * Sets a library item in the display face. The items ask for `--font-sans`, so pointing that
- * variable at the display font inside a wrapper is enough; plain text around it is not affected.
- */
-export const displayFace = "[--font-sans:var(--font-display)]";
-
 /** Headings written on the page itself, in the same display face. */
 export const heading = "font-display font-bold";
+
+/** The title of a section: the hero's own voice, one step down. */
+export const title =
+  "font-display text-[clamp(34px,10vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance sm:text-[60px] lg:text-[80px]";
 
 /** Pill link. `solid` is the one main action on screen; `ghost` is everything else. */
 export function Action({
@@ -37,38 +35,6 @@ export function Action({
     >
       {children}
     </Link>
-  );
-}
-
-/** The claim of a section, as large as the page allows. */
-export function Statement({ children, as: Tag = "h2" }: { children: ReactNode; as?: "h2" | "p" }) {
-  return (
-    <Tag
-      className={`${heading} text-h1 text-balance text-text sm:text-[48px] sm:leading-[1.04] sm:tracking-[-0.025em]`}
-    >
-      {children}
-    </Tag>
-  );
-}
-
-/** Section opening: the statement on the left and one paragraph on the right. */
-export function SectionHead({
-  title,
-  children,
-  aside,
-}: {
-  title: ReactNode;
-  children: ReactNode;
-  aside?: ReactNode;
-}) {
-  return (
-    <header className="flex flex-col gap-5">
-      <Statement>{title}</Statement>
-      <div className="flex flex-col items-start gap-4">
-        <p className="max-w-md text-body text-balance text-muted">{children}</p>
-        {aside}
-      </div>
-    </header>
   );
 }
 

@@ -1,23 +1,18 @@
 import type { ReactNode } from "react";
-import { Agent } from "./_landing/agent";
+import { Direct } from "./_landing/direct";
 import { Footer } from "./_landing/footer";
 import { Hero } from "./_landing/hero";
 import { Install } from "./_landing/install";
-import { HowItWorks } from "./_landing/how-it-works";
 import { Nav } from "./_landing/nav";
 import { Rules } from "./_landing/rules";
-import { Direct } from "./_landing/direct";
+import { Sentence } from "./_landing/sentence";
 import { Stage } from "./_landing/stage";
-import { TasteLayers } from "./_landing/taste-layers";
-import { column, SectionHead } from "./_landing/ui";
+import { column, title } from "./_landing/ui";
 
-/** One section is one screen: its content sits in the middle of at most a screen's height. */
+/** One idea a section, with air around it. Each lays itself out: no two share a shape. */
 function Section({ id, children }: { id?: string; children: ReactNode }) {
   return (
-    <section
-      id={id}
-      className={`${column} flex scroll-mt-20 flex-col justify-center gap-8 py-14 lg:min-h-[min(100svh,920px)]`}
-    >
+    <section id={id} className={`${column} scroll-mt-4 py-16 sm:py-24 lg:scroll-mt-0 lg:py-32`}>
       {children}
     </section>
   );
@@ -31,49 +26,25 @@ export default function Page() {
       <main id="main">
         <Hero />
 
+        <Section id="how">
+          <Sentence />
+        </Section>
+
         <Section id="motion">
-          <SectionHead title="Motion graphics, not a slideshow.">
-            No screenshots with a zoom, and no template. Your page&apos;s own pieces, designed to
-            move, in one continuous take.
-          </SectionHead>
           <Stage />
         </Section>
 
-        <Section id="how">
-          <SectionHead title="How it works.">
-            Your page brings the material, you direct, and the rules check every film.
-          </SectionHead>
-          <HowItWorks />
+        <Section id="direct">
+          <div className="flex flex-col gap-10 sm:gap-14">
+            <h2 className={title}>
+              You direct it. <span className="block text-subtle">Your agent makes it.</span>
+            </h2>
+            <Direct />
+          </div>
         </Section>
 
-        <Section>
-          <SectionHead title="Good taste, enforced.">
-            A film is made only where three things agree: the page, the rules, and a person.
-          </SectionHead>
-          <TasteLayers />
-        </Section>
-
-        <Section>
-          <SectionHead title="You direct it. Your agent makes it.">
-            Your agent shows you options, playing, and you pick. It can&apos;t pick or approve for
-            you, and any change it makes after your yes asks again.
-          </SectionHead>
-          <Direct />
-        </Section>
-
-        <Section>
-          <SectionHead title="Every film is checked.">
-            Before you see the draft, it is played and measured. Each finding goes back to your
-            agent with what to fix, until there are none.
-          </SectionHead>
+        <Section id="checks">
           <Rules />
-        </Section>
-
-        <Section id="agent">
-          <SectionHead title="Works with your agent.">
-            It reads the page, sketches each beat, writes the film and fixes what the rules find.
-          </SectionHead>
-          <Agent />
         </Section>
 
         <Install />
