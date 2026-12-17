@@ -1,6 +1,5 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
-import { Dots } from "./dots";
 import { BEATS, Film, Slideshow } from "./motion";
 import { heading, title } from "./ui";
 import { useClock } from "./use-clock";
@@ -61,45 +60,33 @@ export function Stage() {
   const [moving, setMoving] = useState(true);
   // Picking a beat shifts the film to its start; it goes on playing from there.
   const [shift, setShift] = useState(0);
-  const [take, setTake] = useState(0);
   const at = t === null ? BEATS.carry - 400 : (t + shift) % BEATS.end;
-  const beat = craft.findIndex((c) => at >= c.from && at < c.to);
   const playFrom = (ms: number, motion: boolean) => {
     setMoving(motion);
-    setTake((n) => n + 1);
     if (t !== null) setShift(BEATS.end + ms - (t % BEATS.end));
   };
   return (
     <div className="flex flex-col gap-6 sm:gap-8">
-      {/* One line on a wide screen, so the film under it is whole on the same screen. */}
-      <div className="flex items-center justify-between gap-6">
-        <h2 className={`${title} xl:!text-[66px] xl:whitespace-nowrap`}>
-          <Kind
-            on={moving}
-            pick={() => {
-              playFrom(0, true);
-            }}
-          >
-            Motion graphics,
-          </Kind>{" "}
-          <span className="text-subtle">not</span>{" "}
-          <Kind
-            on={!moving}
-            pick={() => {
-              playFrom(0, false);
-            }}
-          >
-            a slideshow.
-          </Kind>
-        </h2>
-        {/* It says which of the two is on: one plays, the other is a still. */}
-        <Dots
-          shape={moving ? "play" : "pause"}
-          // Each beat of the film is felt in it.
-          pulse={moving ? take * craft.length + beat + 1 : 0}
-          className="-my-2 w-24 max-sm:hidden lg:w-28"
-        />
-      </div>
+      {/* One line on a wide screen, exactly as wide as the film under it. */}
+      <h2 className={`${title} xl:!text-[77px] xl:whitespace-nowrap`}>
+        <Kind
+          on={moving}
+          pick={() => {
+            playFrom(0, true);
+          }}
+        >
+          Motion graphics,
+        </Kind>{" "}
+        <span className="text-subtle">not</span>{" "}
+        <Kind
+          on={!moving}
+          pick={() => {
+            playFrom(0, false);
+          }}
+        >
+          a slideshow.
+        </Kind>
+      </h2>
       <div
         ref={root}
         role="img"

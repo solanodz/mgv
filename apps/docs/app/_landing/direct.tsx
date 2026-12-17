@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
-import { Dots } from "./dots";
+import { Blocks } from "./blocks";
 import { acme, BEATS, Film, Reframed, Way, WAY_MS, ways } from "./motion";
 import { heading, tile } from "./ui";
 import { useClock } from "./use-clock";
@@ -251,7 +251,10 @@ function Final({ t, playing }: { t: number; playing: boolean }) {
   return (
     <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-10">
       <div className="flex items-center gap-5 sm:gap-8">
-        <Dots shape={playing && t < GIVEN ? "level" : "check"} className="w-24 sm:w-36 lg:w-40" />
+        <Blocks
+          shape={playing && t < GIVEN ? "level" : "check"}
+          className="-ml-4 w-28 sm:-ml-6 sm:w-40 lg:-ml-7 lg:w-44"
+        />
         <Caption name="When it's done">
           Change the draft as often as you like. It renders once you approve.
         </Caption>

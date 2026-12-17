@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Dots } from "./dots";
+import { Blocks } from "./blocks";
 import { acme } from "./motion";
 import { heading, title } from "./ui";
 import { useClock } from "./use-clock";
@@ -196,7 +196,10 @@ export function Rules() {
         </p>
       </div>
       <div className="flex items-center gap-4 sm:gap-10 lg:col-span-4 lg:flex-col lg:items-start lg:justify-between lg:pb-[5.2rem]">
-        <Dots shape={found ? "fault" : "level"} className="w-24 sm:w-44 lg:w-52" />
+        <Blocks
+          shape={found ? "fault" : "level"}
+          className="-ml-5 w-28 sm:-ml-9 sm:w-48 lg:-mt-3 lg:-ml-[45px] lg:w-60"
+        />
         <ul className="flex flex-col gap-2 sm:gap-3">
           {faults.map((f, i) => (
             <li key={f.name}>
