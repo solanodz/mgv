@@ -4,32 +4,11 @@
 
 **Motion graphics films made from a web page, through your agent.** Give your agent a URL. It reads the page, you pick what the film says and how it moves, and the final render waits for your approval.
 
-mgv (motion graphics videos) is an MCP server. The film is made from what the page already has: its words, colors, fonts, pictures, videos and components, redrawn to move.
+<a href="https://mgv-films.vercel.app/films/mgv.mp4"><img src=".github/assets/mgv.gif" width="720" alt="The opening of mgv's own film: a wheel of films made from public pages turns under the line Motion graphics from your web page, then the word page comes apart in blue."></a>
 
-## How a film is made
+[Watch the film](https://mgv-films.vercel.app/films/mgv.mp4) (37 s, made with mgv from its own landing) · [Site](https://mgv-films.vercel.app) · [Examples](https://mgv-films.vercel.app/examples) · [Docs](https://mgv-films.vercel.app/docs)
 
-```mermaid
-flowchart LR
-  A[Web page] --> B[Extract]
-  B --> C{You pick the message}
-  C --> D{You pick the material}
-  D --> E{You pick the story}
-  E --> F{You pick how each beat moves}
-  F --> G[The agent writes the film]
-  G --> H[Checks and draft]
-  H -- findings --> G
-  H --> I{You approve}
-  I --> J[MP4]
-```
-
-1. **Extract.** The page is read into its colors, type, pictures, videos and components.
-2. **Message.** The agent proposes a few readings of what the film says. You pick one.
-3. **Material.** You pick which of the page's pieces the film is made of.
-4. **Story.** The agent proposes storyboards, beat by beat. You pick one and change it.
-5. **Sketches.** Every beat comes in two or three moving sketches. You pick one of each.
-6. **Film.** The agent writes one film in code (React and Remotion) from what you picked.
-7. **Draft.** The film is played and measured: text that is cut, unreadable or overlapping, buttons, and pictures, components or fonts that aren't the page's.
-8. **Render.** Once you approve it, it renders in full quality.
+mgv (motion graphics videos) is an MCP server. The film is made from what the page already has: its words, colors, fonts, pictures, videos and components, redrawn to move. It works with Claude Code, Cursor, Codex, VS Code and Claude Desktop.
 
 ## Use it with your agent
 
@@ -42,7 +21,13 @@ claude mcp add mgv -- npx -y @solanodz/mgv
 
 For Cursor, VS Code, Codex and Claude Desktop, see [the package's README](apps/agent/package/README.md).
 
-Then give your agent a URL and ask for a film. If your agent can't ask you to approve, do it in a terminal after looking at the draft:
+Then give your agent a URL and ask for a film:
+
+```text
+Use mgv to make a motion graphics film from https://your-site.com
+```
+
+If your agent can't ask you to approve, do it in a terminal after looking at the draft:
 
 ```bash
 npx @solanodz/mgv approve <name>
@@ -69,6 +54,31 @@ node apps/agent/scripts/setup.ts   # the browser it renders with, about 140 MB, 
 ```
 
 Here the approval is `pnpm --filter @repo/agent approve <name>`.
+
+## How a film is made
+
+```mermaid
+flowchart LR
+  A[Web page] --> B[Extract]
+  B --> C{You pick the message}
+  C --> D{You pick the material}
+  D --> E{You pick the story}
+  E --> F{You pick how each beat moves}
+  F --> G[The agent writes the film]
+  G --> H[Checks and draft]
+  H -- findings --> G
+  H --> I{You approve}
+  I --> J[MP4]
+```
+
+1. **Extract.** The page is read into its colors, type, pictures, videos and components.
+2. **Message.** The agent proposes a few readings of what the film says. You pick one.
+3. **Material.** You pick which of the page's pieces the film is made of.
+4. **Story.** The agent proposes storyboards, beat by beat. You pick one and change it.
+5. **Sketches.** Every beat comes in two or three moving sketches. You pick one of each.
+6. **Film.** The agent writes one film in code (React and Remotion) from what you picked.
+7. **Draft.** The film is played and measured: text that is cut, unreadable or overlapping, buttons, and pictures, components or fonts that aren't the page's.
+8. **Render.** Once you approve it, it renders in full quality.
 
 ## Known limits
 
