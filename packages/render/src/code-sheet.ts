@@ -15,6 +15,7 @@ import {
 } from "./code-play.js";
 import { lookPage } from "./look.js";
 import { copyFaces } from "./page.js";
+import { freePort } from "./port.js";
 import { chromiumOptions, INSPECT_LOG, SCALE, type InspectReport, type Still } from "./sheet.js";
 import { proposalPage, type Proposal } from "./proposal.js";
 import { DRAFT_SCALE, renderVideo } from "./video.js";
@@ -121,6 +122,7 @@ export async function codeSheet({
   let handoffs: string | null = null;
   try {
     const composition = await selectComposition({
+      port: await freePort(),
       serveUrl,
       id: "Code",
       inputProps,
@@ -177,6 +179,7 @@ export async function codeSheet({
       const seen: { report: InspectReport | null } = { report: null };
       const image = `frame-${String(frame).padStart(4, "0")}.png`;
       await renderStill({
+        port: await freePort(),
         composition: { ...composition, props: { ...composition.props, outline } },
         serveUrl,
         inputProps: { ...inputProps, outline },
@@ -344,6 +347,7 @@ export async function codeStrip({
   const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
   try {
     const composition = await selectComposition({
+      port: await freePort(),
       serveUrl,
       id: "Code",
       inputProps: props,
@@ -386,6 +390,7 @@ export async function codeSketches({
     for (const w of ways) {
       const inputProps = { ...w.props, inspect: true };
       const composition = await selectComposition({
+        port: await freePort(),
         serveUrl,
         id: "Code",
         inputProps,
@@ -428,6 +433,7 @@ export async function codeSketches({
         const seen: { report: InspectReport | null } = { report: null };
         const image = `${w.id}-${String(frame).padStart(4, "0")}.png`;
         await renderStill({
+          port: await freePort(),
           composition: { ...composition, props: { ...composition.props, outline } },
           serveUrl,
           inputProps: { ...inputProps, outline },

@@ -1,4 +1,5 @@
 import { renderMedia, selectComposition } from "@remotion/renderer";
+import { freePort } from "./port.js";
 
 export type VideoOptions = {
   /** A Remotion bundle: a folder from `bundle()` or a URL. */
@@ -34,8 +35,9 @@ export async function renderVideo({
 }: VideoOptions): Promise<void> {
   const inputProps = { ...input, ...extra };
   const id = id_ ?? (input.kind === "film" ? "Film" : "Scene");
-  const composition = await selectComposition({ serveUrl, id, inputProps });
+  const composition = await selectComposition({ port: await freePort(), serveUrl, id, inputProps });
   await renderMedia({
+    port: await freePort(),
     composition,
     serveUrl,
     inputProps,

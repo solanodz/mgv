@@ -5,6 +5,7 @@ import { renderFrames, type openBrowser, type selectComposition } from "@remotio
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { screenshot } from "./reader.js";
+import { freePort } from "./port.js";
 import { chromiumOptions, INSPECT_LOG, type InspectFinding, type InspectReport } from "./sheet.js";
 
 type Browser = Awaited<ReturnType<typeof openBrowser>>;
@@ -101,6 +102,7 @@ export async function playCode({
   // Nothing outlined: these pictures are to see the film, not its findings.
   const props = { ...composition.props, ...inputProps, outline: [] };
   await renderFrames({
+    port: await freePort(),
     composition: { ...composition, props },
     inputProps: props,
     serveUrl,

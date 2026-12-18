@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { build } from "esbuild";
 
-const VERSION = "0.3.1";
+const VERSION = "0.3.2";
 const agent = join(dirname(fileURLToPath(import.meta.url)), "..");
 const root = join(agent, "..", "..");
 const studio = join(root, "apps", "studio");
@@ -114,6 +114,8 @@ writeFileSync(
     {
       name: "@solanodz/mgv",
       version: VERSION,
+      // Its name in the official MCP registry, which checks it against server.json.
+      mcpName: "io.github.solanodz/mgv",
       description:
         "Motion graphics films made from your own web page, through your agent: an MCP server that reads the page, checks every film against rules and renders only after a person approves.",
       type: "module",
@@ -122,6 +124,8 @@ writeFileSync(
       engines: { node: ">=22.6" },
       dependencies: external,
       license: "MIT",
+      homepage: "https://mgv-films.vercel.app",
+      repository: { type: "git", url: "git+https://github.com/solanodz/mgv.git" },
       publishConfig: { access: "public" },
     },
     null,

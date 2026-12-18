@@ -13,6 +13,7 @@ import {
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { baseCss, copyFaces, esc, readBlock } from "./page.js";
+import { freePort } from "./port.js";
 import { chromiumOptions, INSPECT_LOG, SCALE, type InspectReport, type Still } from "./sheet.js";
 import { renderVideo } from "./video.js";
 
@@ -126,6 +127,7 @@ export async function proposalSheet({
     for (const p of planned) {
       const inputProps = { ...p.sketch, ...extra, sketch: true, inspect: true };
       const composition = await selectComposition({
+        port: await freePort(),
         serveUrl,
         id: "Film",
         inputProps,
@@ -137,6 +139,7 @@ export async function proposalSheet({
         const seen: { report: InspectReport | null } = { report: null };
         const image = `${p.id}-${String(frame).padStart(4, "0")}.png`;
         await renderStill({
+          port: await freePort(),
           composition,
           serveUrl,
           inputProps,

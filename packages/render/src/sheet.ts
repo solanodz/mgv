@@ -17,6 +17,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { lookPage } from "./look.js";
 import { copyFaces } from "./page.js";
+import { freePort } from "./port.js";
 import { DRAFT_SCALE, renderVideo } from "./video.js";
 
 /** What the inspector in the bundle logs with each still (see @repo/video's Inspector). */
@@ -135,6 +136,7 @@ export async function contactSheet({
   let total: number;
   try {
     const composition = await selectComposition({
+      port: await freePort(),
       serveUrl,
       id,
       inputProps,
@@ -147,6 +149,7 @@ export async function contactSheet({
       // Mid-transition or mid-move, things cross the frame on purpose: look, don't measure.
       const cut = kind === "cut" || kind === "camera";
       await renderStill({
+        port: await freePort(),
         composition,
         serveUrl,
         inputProps: cut ? { ...inputProps, inspect: false } : inputProps,
