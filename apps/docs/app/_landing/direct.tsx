@@ -218,13 +218,17 @@ function Moves({ t }: { t: number }) {
             key={w.id}
             on={on}
             dim={picked && !on}
-            className={`flex min-w-0 flex-col overflow-hidden ${i === last ? "max-sm:hidden" : ""} ${i === 1 ? "sm:order-first sm:col-span-2 sm:flex-row sm:items-stretch" : ""}`}
+            className={`flex min-w-0 flex-col gap-1 p-2.5 sm:p-3 ${i === last ? "max-sm:hidden" : ""} ${i === 1 ? "sm:order-first sm:col-span-2 sm:flex-row sm:items-stretch sm:gap-2" : ""}`}
           >
-            <div className={`aspect-video ${i === 1 ? "sm:w-[62%] sm:shrink-0" : ""}`}>
+            {/* A sketch is a film, framed like the story's: on a light page its dark ground is a
+                picture inside the option, never half of it. */}
+            <div
+              className={`aspect-video overflow-hidden rounded-[8px] shadow-[0_0_0_1px_var(--border)] ${i === 1 ? "sm:w-[62%] sm:shrink-0" : ""}`}
+            >
               <Way id={w.id} t={t} />
             </div>
             <div
-              className={`flex flex-1 items-center justify-between gap-3 px-4 py-3 text-small text-muted ${i === 1 ? "sm:items-end sm:p-5 sm:text-body" : ""}`}
+              className={`flex flex-1 items-center justify-between gap-3 px-1.5 py-2 text-small text-muted ${i === 1 ? "sm:items-end sm:p-3 sm:text-body" : ""}`}
             >
               {w.title}
               <Picked on={on} />
