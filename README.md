@@ -1,6 +1,6 @@
 # mgv
 
-[![CI](https://github.com/solanodz/mgv/actions/workflows/ci.yml/badge.svg)](https://github.com/solanodz/mgv/actions/workflows/ci.yml)
+[![CI](https://github.com/solanodz/mgv/actions/workflows/ci.yml/badge.svg)](https://github.com/solanodz/mgv/actions/workflows/ci.yml) [![mgv MCP server on Glama](https://glama.ai/mcp/servers/solanodz/mgv/badges/score.svg)](https://glama.ai/mcp/servers/solanodz/mgv)
 
 **Motion graphics films made from a web page, through your agent.** Give your agent a URL. It reads the page, you pick what the film says and how it moves, and the final render waits for your approval.
 
