@@ -5,8 +5,8 @@ import { acme } from "./motion";
 import { heading, title } from "./ui";
 import { useClock } from "./use-clock";
 
-const PAPER = "#f7f6f2";
-const INK = "#0e0e0c";
+const PAPER = "#ffffff";
+const INK = "#000000";
 const ACCENT = "#6fb7f5";
 /** A share of the frame's width, as the film's own sizes are. */
 const u = (n: number) => `${String(n)}cqw`;
@@ -158,9 +158,7 @@ export function Rules() {
 
   return (
     <div ref={root} className="grid gap-10 lg:grid-cols-12 lg:gap-x-14 lg:gap-y-12">
-      <h2 className={`${title} lg:col-span-9`}>
-        Measured <span className="text-subtle">before you see it.</span>
-      </h2>
+      <h2 className={`${title} lg:col-span-9`}>Measured before you see it.</h2>
       <div className="flex min-w-0 flex-col gap-5 max-lg:order-last lg:col-span-8">
         <div
           key={active}

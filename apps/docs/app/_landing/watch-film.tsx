@@ -36,11 +36,11 @@ export function WatchFilm() {
         }}
       >
         {/* Over a dark ground in both themes, so its ink is the same in both. */}
-        <div className="flex flex-col gap-3 text-[#f7f6f2]">
+        <div className="flex flex-col gap-3 text-[#ffffff]">
           <div className="flex items-center justify-between gap-4 pl-1">
             <p className="flex items-baseline gap-3 text-label">
               This page, as a film
-              <span className="font-mono text-small text-[#f7f6f2]/60 tabular-nums">
+              <span className="font-mono text-small text-[#ffffff]/60 tabular-nums">
                 {FILM.length}
               </span>
             </p>
@@ -48,7 +48,7 @@ export function WatchFilm() {
               type="button"
               aria-label="Close the film"
               onClick={() => dialog.current?.close()}
-              className="grid size-10 cursor-pointer place-items-center rounded-full bg-[#f7f6f2]/10 transition-[transform,background-color] duration-(--duration-fast) ease-out hover:bg-[#f7f6f2]/20 active:scale-[0.94]"
+              className="grid size-10 cursor-pointer place-items-center rounded-full bg-[#ffffff]/10 transition-[transform,background-color] duration-(--duration-fast) ease-out hover:bg-[#ffffff]/20 active:scale-[0.94]"
             >
               <svg
                 width="14"
@@ -72,7 +72,7 @@ export function WatchFilm() {
             playsInline
             preload="none"
             aria-label="The mgv film, 37 seconds, with sound"
-            className="aspect-video w-full rounded-[14px] bg-[#0e0e0c] object-cover shadow-[0_0_0_1px_rgb(247_246_242/0.16)] sm:rounded-[24px]"
+            className="aspect-video w-full rounded-[14px] bg-[#000000] object-cover shadow-[0_0_0_1px_rgb(255_255_255/0.16)] sm:rounded-[24px]"
           />
         </div>
       </dialog>

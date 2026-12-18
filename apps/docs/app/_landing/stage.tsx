@@ -32,17 +32,15 @@ const craft = [
   },
 ] as const;
 
-/** A name inside the title that is also the way to see it. */
+/** A name inside the title that is also the way to see it: the one not on screen is underlined. */
 function Kind({ on, pick, children }: { on: boolean; pick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-pressed={on}
       onClick={pick}
-      className={`cursor-pointer text-left underline decoration-[0.05em] underline-offset-[0.14em] transition-[color,text-decoration-color] duration-200 ease-out ${
-        on
-          ? "text-text decoration-transparent"
-          : "text-subtle decoration-border-strong hover:text-text hover:decoration-text"
+      className={`cursor-pointer text-left text-text underline decoration-[0.05em] underline-offset-[0.14em] transition-[text-decoration-color] duration-200 ease-out ${
+        on ? "decoration-transparent" : "decoration-border-strong hover:decoration-text"
       }`}
     >
       {children}
@@ -77,7 +75,7 @@ export function Stage() {
         >
           Motion graphics,
         </Kind>{" "}
-        <span className="text-subtle">not</span>{" "}
+        not{" "}
         <Kind
           on={!moving}
           pick={() => {

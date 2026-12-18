@@ -4,8 +4,6 @@ import { pageWords } from "./product";
 import { Action, Arrow, column } from "./ui";
 import { WatchFilm } from "./watch-film";
 
-const HIGHLIGHT = 2; // "Motion graphics"
-
 /**
  * The entrance is CSS, so the claim shows as soon as the page arrives instead of waiting for the
  * scripts. One short wave: the words, then what is under them.
@@ -20,10 +18,10 @@ export function Hero() {
       <div
         className={`${column} relative flex flex-col items-center gap-7 pt-32 text-center sm:pt-40`}
       >
-        <h1 className="max-w-[22ch] font-display text-[52px] leading-[0.96] font-bold tracking-[-0.04em] text-balance text-subtle sm:text-[80px] lg:text-[104px]">
+        <h1 className="max-w-[22ch] font-display text-[52px] leading-[0.96] font-bold tracking-[-0.04em] text-balance text-text sm:text-[80px] lg:text-[104px]">
           {words.map((w, i) => (
             <span key={i} className="hero-in inline-block whitespace-pre" style={enter(i)}>
-              {i < HIGHLIGHT ? <span className="text-text">{w}</span> : w}
+              {w}
               {i < words.length - 1 ? " " : ""}
             </span>
           ))}

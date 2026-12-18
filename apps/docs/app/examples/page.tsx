@@ -17,8 +17,8 @@ export default function Examples() {
       <Nav />
       <main id="main" className={`${column} flex flex-col gap-12 pt-32 pb-24 sm:pt-40`}>
         <header className="flex max-w-2xl flex-col gap-5">
-          <h1 className="font-display text-[40px] leading-[1] font-bold tracking-[-0.035em] text-balance text-subtle sm:text-[56px]">
-            <span className="text-text">Examples.</span> Each one made from a brand&apos;s own site.
+          <h1 className="font-display text-[40px] leading-[1] font-bold tracking-[-0.035em] text-balance text-text sm:text-[56px]">
+            Examples. Each one made from a brand&apos;s own site.
           </h1>
           <p className="text-body-lg text-pretty text-muted">
             Each film is directed and written in code, scene by scene. The words, colors, type and

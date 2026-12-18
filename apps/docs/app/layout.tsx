@@ -11,10 +11,10 @@ export const metadata: Metadata = {
 };
 
 /** The phone's own bar takes the page's ground; `theme-toggle.tsx` keeps it on a change. */
-export const viewport: Viewport = { themeColor: "#0e0e0c" };
+export const viewport: Viewport = { themeColor: "#000000" };
 
 // Apply the saved theme before first paint so it doesn't flash on load.
-const themeScript = `try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(t==="light")document.querySelector("meta[name=theme-color]")?.setAttribute("content","#f7f6f2")}catch(e){}`;
+const themeScript = `try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(t==="light")document.querySelector("meta[name=theme-color]")?.setAttribute("content","#ffffff")}catch(e){}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

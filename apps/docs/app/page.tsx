@@ -37,7 +37,7 @@ export default function Page() {
         <Section id="direct">
           <div className="flex flex-col gap-10 sm:gap-14">
             <h2 className={title}>
-              You direct it. <span className="block text-subtle">Your agent makes it.</span>
+              You direct it. <span className="block">Your agent makes it.</span>
             </h2>
             <Direct />
           </div>

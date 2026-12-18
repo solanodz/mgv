@@ -30,8 +30,8 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** A share of the frame's width. */
 const u = (n: number) => `${n.toFixed(3)}cqw`;
 
-const PAPER = "#f7f6f2";
-const INK = "#0e0e0c";
+const PAPER = "#ffffff";
+const INK = "#000000";
 const ACCENT = "#6fb7f5";
 
 const display = (size: number): CSSProperties => ({
@@ -226,7 +226,7 @@ const onCard = (card: Rect, pad: number, h: number): Rect => ({
 const cardStyle: CSSProperties = {
   background: PAPER,
   color: INK,
-  boxShadow: `0 ${u(1.2)} ${u(4)} rgb(14 14 12 / 0.16)`,
+  boxShadow: `0 ${u(1.2)} ${u(4)} rgb(0 0 0 / 0.16)`,
 };
 
 /** "Due" rolls over to "Paid". */
@@ -312,7 +312,7 @@ function Cards({ t }: { t: number }) {
                 style={{
                   fontSize: u(2.1),
                   height: u(4.4),
-                  borderTop: `${u(0.14)} solid rgb(14 14 12 / ${String(0.14 * k)})`,
+                  borderTop: `${u(0.14)} solid rgb(0 0 0 / ${String(0.14 * k)})`,
                   opacity: k,
                   transform: `translateY(${u((1 - k) * 1.6)})`,
                 }}
@@ -443,7 +443,7 @@ export function Slideshow({ t }: { t: number }) {
   const shot: CSSProperties = {
     background: PAPER,
     borderRadius: u(1),
-    boxShadow: `0 ${u(0.8)} ${u(3)} rgb(14 14 12 / 0.14)`,
+    boxShadow: `0 ${u(0.8)} ${u(3)} rgb(0 0 0 / 0.14)`,
   };
   return (
     <div
@@ -511,7 +511,7 @@ export function Slideshow({ t }: { t: number }) {
               style={{
                 fontSize: u(2),
                 height: u(4.2),
-                borderTop: `${u(0.14)} solid rgb(14 14 12 / 0.14)`,
+                borderTop: `${u(0.14)} solid rgb(0 0 0 / 0.14)`,
               }}
             >
               {row}

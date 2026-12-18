@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { agents, Mark } from "./mark";
 import { useClock } from "./use-clock";
 
-const ON_COLOR = "#0e0e0c";
+const ON_COLOR = "#000000";
 /** The person's green, deep enough for a white tick to read on it. */
 const CHECK = "#1fae5b";
 /** The page's blue, deep enough for white letters to read on it. */

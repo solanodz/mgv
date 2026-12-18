@@ -42,8 +42,8 @@ export function Footer() {
         className={`${column} flex flex-col gap-16 pt-16 pb-12 sm:gap-24 sm:pt-24 sm:pb-16 lg:gap-32`}
       >
         <div className="flex flex-col-reverse items-start justify-between gap-10 sm:flex-row sm:items-center">
-          <p className="font-display text-[clamp(30px,11.2vw,44px)] leading-[0.98] font-bold tracking-[-0.04em] text-subtle sm:text-[60px] lg:text-[88px]">
-            <span className="block text-text">Your page already</span>
+          <p className="font-display text-[clamp(30px,11.2vw,44px)] leading-[0.98] font-bold tracking-[-0.04em] text-text sm:text-[60px] lg:text-[88px]">
+            <span className="block">Your page already</span>
             has a film in it.
           </p>
           <LiveLogo size={168} className="size-16 sm:size-28 lg:size-[168px]" />

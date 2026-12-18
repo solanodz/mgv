@@ -36,7 +36,7 @@ function Clip({ film }: { film: Film }) {
       playsInline
       preload="none"
       aria-hidden="true"
-      className="aspect-video w-full rounded-[14px] bg-surface object-cover shadow-[0_0_0_1px_var(--border),-16px_10px_20px_-16px_rgb(14_14_12/0.35)] sm:rounded-[20px]"
+      className="aspect-video w-full rounded-[14px] bg-surface object-cover shadow-[0_0_0_1px_var(--border),-16px_10px_20px_-16px_rgb(0_0_0/0.35)] sm:rounded-[20px]"
     />
   );
 }
@@ -115,7 +115,7 @@ export function FilmStrip() {
                   {/* Over a video, so its ink and its ground are the same in both themes. */}
                   <span
                     aria-hidden="true"
-                    className="absolute inset-0 grid place-items-center rounded-[inherit] bg-[rgb(14_14_12/0.68)] font-display text-[26px] leading-none font-bold tracking-[-0.03em] text-[#f7f6f2] opacity-0 transition-opacity duration-200 ease-out group-focus-visible:opacity-100 sm:text-[44px] [@media(hover:hover)]:group-hover:opacity-100"
+                    className="absolute inset-0 grid place-items-center rounded-[inherit] bg-[rgb(0_0_0/0.68)] font-display text-[26px] leading-none font-bold tracking-[-0.03em] text-[#ffffff] opacity-0 transition-opacity duration-200 ease-out group-focus-visible:opacity-100 sm:text-[44px] [@media(hover:hover)]:group-hover:opacity-100"
                   >
                     {film.brand}
                   </span>
