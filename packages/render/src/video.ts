@@ -1,5 +1,6 @@
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { freePort } from "./port.js";
+import { chromiumOptions } from "./sheet.js";
 
 export type VideoOptions = {
   /** A Remotion bundle: a folder from `bundle()` or a URL. */
@@ -44,6 +45,8 @@ export async function renderVideo({
     composition,
     serveUrl,
     inputProps,
+    // As the stills are: without it a 3-D scene is drawn by the processor, several times slower.
+    chromiumOptions,
     codec: "h264",
     outputLocation: out,
     ...(onLog && {
