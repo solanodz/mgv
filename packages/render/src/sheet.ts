@@ -34,6 +34,14 @@ export type InspectReport = {
   underCamera: string[];
   /** What a film written as code shows on the frame (its inspector says). */
   seen?: { words: string; media: string[] };
+  /** For each place a person pointed at on the frame, what is there, the most specific first. */
+  pointed?: { label: string; parts: PointedAt[] }[];
+};
+/** Something a person pointed at, with its box in frame pixels. */
+export type PointedAt = {
+  kind: "words" | "media" | "component" | "drawing";
+  name: string;
+  box: { x: number; y: number; w: number; h: number };
 };
 
 export type Still = {

@@ -39,9 +39,12 @@ export {
 } from "./code.js";
 export {
   measureCodeFrame,
+  partsAt,
   type Allowed,
   type CodeFinding,
   type CodeReport,
   type CodeRule,
+  type Mark,
+  type Part,
   type Seen,
 } from "./code-inspect.js";

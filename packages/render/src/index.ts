@@ -1,6 +1,7 @@
 export { contactSheet, INSPECT_LOG, type InspectReport, type Sheet, type Still } from "./sheet.js";
 export {
   codeFrames,
+  codeNotes,
   codeSheet,
   codeSketches,
   codeStrip,
@@ -8,6 +9,8 @@ export {
   type CodeBeatAsked,
   type CodeSheet,
   type CodeWayAsked,
+  type NoteAsked,
+  type NoteShown,
 } from "./code-sheet.js";
 export { heldFindings, type HeldFinding } from "./code-play.js";
 export { renderVideo } from "./video.js";

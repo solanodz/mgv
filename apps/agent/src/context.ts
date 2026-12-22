@@ -13,6 +13,7 @@ import { basename, dirname, extname, join } from "node:path";
 import {
   auditScripts,
   board,
+  codeNotes,
   codeSheet,
   codeSketches,
   codeStrip,
@@ -245,6 +246,7 @@ export function createContext(setup: Setup): ToolContext {
           findings,
           unmeasured: made.unmeasured,
           ...(made.draft ? { draft: made.draft, stamp: made.stamp } : {}),
+          frames: made.frames,
           beats: made.beats,
           looks: made.looks,
           film: made.film,
@@ -372,6 +374,18 @@ export function createContext(setup: Setup): ToolContext {
         seen: Object.fromEntries(made.sketches.map((s) => [s.id, s.looks.map((l) => l.seen)])),
         strips: Object.fromEntries(made.sketches.map((s) => [s.id, s.strip])),
       };
+    },
+    async showNotes(file, notes) {
+      await installBrowser();
+      syncBrands(ctx);
+      await ensureFonts(await publicDir(), brands, log);
+      const input = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      return codeNotes({
+        serveUrl: await bundle(),
+        props: await codeProps(file, input),
+        notes,
+        outDir: join(dirname(file), "notes"),
+      });
     },
     async renderCodeStrip(p) {
       await installBrowser();

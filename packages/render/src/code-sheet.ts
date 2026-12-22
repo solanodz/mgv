@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
   EVERY,
   heldFindings,
+  lookFile,
   looksOf,
   nearest,
   playCode,
@@ -17,7 +18,14 @@ import {
 import { lookPage } from "./look.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
-import { chromiumOptions, INSPECT_LOG, SCALE, type InspectReport, type Still } from "./sheet.js";
+import {
+  chromiumOptions,
+  INSPECT_LOG,
+  SCALE,
+  type InspectReport,
+  type PointedAt,
+  type Still,
+} from "./sheet.js";
 import { proposalPage, type Proposal } from "./proposal.js";
 import { DRAFT_SCALE, renderVideo } from "./video.js";
 
@@ -51,6 +59,8 @@ export type CodeSheet = {
   draft: string | null;
   /** Which draft this is, new every time: what the person's notes are about. */
   stamp: string;
+  /** How many frames the film has. */
+  frames: number;
   beats: CodeBeat[];
   seconds: number;
   /** What holds wrong as the film plays, with the stretch it holds for. */
@@ -278,6 +288,7 @@ export async function codeSheet({
     stills,
     draft: film ? join(outDir, film) : null,
     stamp,
+    frames: total,
     beats,
     seconds,
     findings,
@@ -363,6 +374,67 @@ export async function codeStrip({
     const frames = [...new Set(spread(0, composition.durationInFrames, count))];
     await playCode({ composition, serveUrl, inputProps: props, browser, frames, dir });
     return await strip([{ title, frames }], { dir, fps: composition.fps, out, columns: 6 });
+  } finally {
+    await browser.close({ silent: true });
+  }
+}
+
+export type NoteAsked = { note: number; frame: number; point: { x: number; y: number } | null };
+export type NoteShown = {
+  note: number;
+  /** Its frame, with every note on that frame marked by its number. */
+  picture: string;
+  /** What is where they pointed, the most specific first; empty with nothing clear there. */
+  on: PointedAt[];
+};
+
+/** The exact frame of each of the person's notes, marked, and what they pointed at in it. */
+export async function codeNotes({
+  serveUrl,
+  props,
+  notes,
+  outDir,
+}: {
+  serveUrl: string;
+  props: CodeSheetOptions["props"];
+  notes: NoteAsked[];
+  outDir: string;
+}): Promise<NoteShown[]> {
+  rmSync(outDir, { recursive: true, force: true });
+  const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
+  try {
+    const inputProps = {
+      ...props,
+      inspect: true,
+      marks: notes.flatMap((n) =>
+        n.point ? [{ frame: n.frame, ...n.point, label: String(n.note) }] : [],
+      ),
+    };
+    const composition = await selectComposition({
+      port: await freePort(),
+      serveUrl,
+      id: "Code",
+      inputProps,
+      chromiumOptions,
+      puppeteerInstance: browser,
+    });
+    const { reports } = await playCode({
+      composition,
+      serveUrl,
+      inputProps,
+      browser,
+      frames: [...new Set(notes.map((n) => n.frame))].sort((a, b) => a - b),
+      dir: outDir,
+      longest: 1280,
+    });
+    const pointed = new Map(
+      reports.flatMap((r) => (r.pointed ?? []).map((p) => [p.label, p.parts] as const)),
+    );
+    return notes.map((n) => ({
+      note: n.note,
+      picture: join(outDir, lookFile(n.frame)),
+      on: pointed.get(String(n.note)) ?? [],
+    }));
   } finally {
     await browser.close({ silent: true });
   }

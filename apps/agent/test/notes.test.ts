@@ -26,6 +26,7 @@ const drafted = (over: Record<string, unknown> = {}) => {
       unmeasured: 0,
       draft: "draft.mp4",
       stamp: STAMP,
+      frames: 120,
       beats: [
         { id: "hook", from: 0, to: 60 },
         { id: "ending", from: 60, to: 120 },
@@ -40,6 +41,7 @@ beforeEach(() => {
   workDir = mkdtempSync(join(tmpdir(), "notes-"));
   mkdirSync(join(workDir, "promo", "sheet"), { recursive: true });
   writeFileSync(join(workDir, "promo", "sheet", "index.html"), "<!doctype html>");
+  mkdirSync(join(workDir, ".references", "example"), { recursive: true });
   writeFileSync(join(workDir, "promo", "agent-promo.json"), FILM);
   writeFileSync(join(workDir, "promo", "film-ab.js"), "");
   drafted();
@@ -73,6 +75,36 @@ describe("notes on a draft", () => {
     }
   });
 
+  it("come with what was pointed at and its picture, and with the words alone if it can't be drawn", async () => {
+    saveNotes(workDir, "promo", {
+      stamp: STAMP,
+      notes: [slower, { frame: 3, point: null, text: "Sooner" }],
+    });
+    const title = { kind: "words", name: '"Save both."', box: { x: 1, y: 2, w: 3, h: 4 } };
+    const drawn: ToolContext = {
+      ...ctx,
+      publicDir: () => Promise.resolve(mkdtempSync(join(tmpdir(), "public-"))),
+      showNotes: (_file, notes) =>
+        Promise.resolve(
+          notes.map((n) => ({
+            note: n.note,
+            picture: `${String(n.frame)}.jpg`,
+            on: n.point ? [title] : [],
+          })),
+        ),
+    };
+    const r = (await waitForNotes(drawn, "promo", { within: 0 })) as {
+      notes: Record<string, unknown>[];
+    };
+    expect(r.notes[0]).toMatchObject({ text: "Slower", picture: "70.jpg", on: [title] });
+    expect(r.notes[1]).toMatchObject({ text: "Sooner", picture: "3.jpg" });
+    expect(r.notes[1]).not.toHaveProperty("on");
+    const broken = { ...drawn, showNotes: () => Promise.reject(new Error("no browser")) };
+    const words = await waitForNotes(broken, "promo", { within: 0 });
+    expect(words).toMatchObject({ sent: true, notes: [{ text: "Slower" }, { text: "Sooner" }] });
+    expect(JSON.stringify(words)).not.toContain("picture");
+  });
+
   it("are for one draft: older ones are refused, and dropped once there is a new draft", () => {
     expect(saveNotes(workDir, "promo", { stamp: "f".repeat(16), notes: [slower] }).ok).toBe(false);
     expect(saveNotes(workDir, "promo", { stamp: STAMP, notes: [slower] }).ok).toBe(true);
@@ -92,7 +124,7 @@ describe("notes on a draft", () => {
     for (const bad of [
       { ...slower, text: "  " },
       { ...slower, point: { x: 1.2, y: 0 } },
-      { ...slower, frame: 500 },
+      { ...slower, frame: 120 },
     ])
       expect(saveNotes(workDir, "promo", { stamp: STAMP, notes: [bad] }).ok).toBe(false);
   });

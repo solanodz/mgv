@@ -403,7 +403,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "wait_for_notes",
     {
       description:
-        "Right after render_stills opens a clean draft: waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment) and their words; no notes means they wouldn't change anything, which isn't an approval. They are for this draft only: change the film and render_stills again for the next ones. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
+        "Right after render_stills opens a clean draft: waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment), what is there, a picture of that frame with the note marked, and their words; no notes means they wouldn't change anything, which isn't an approval. They are for this draft only: change the film and render_stills again for the next ones. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
       inputSchema: { name },
     },
     async ({ name }, extra) =>

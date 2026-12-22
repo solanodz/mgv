@@ -88,6 +88,7 @@ export async function playCode({
   browser,
   frames,
   dir,
+  longest = 480,
 }: {
   composition: Composition;
   serveUrl: string;
@@ -96,6 +97,8 @@ export async function playCode({
   frames: number[];
   /** Where each look is written, as look-0042.jpg. */
   dir: string;
+  /** The longest side of each picture, in pixels. */
+  longest?: number;
 }): Promise<{ reports: InspectReport[]; missed: number }> {
   mkdirSync(dir, { recursive: true });
   const reports = new Map<number, InspectReport>();
@@ -110,7 +113,7 @@ export async function playCode({
     outputDir: null,
     imageFormat: "jpeg",
     jpegQuality: 75,
-    scale: 480 / Math.max(composition.width, composition.height),
+    scale: longest / Math.max(composition.width, composition.height),
     muted: true,
     chromiumOptions,
     puppeteerInstance: browser,

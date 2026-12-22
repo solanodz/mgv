@@ -165,6 +165,8 @@ export type StillsReport = {
   draft?: string;
   /** Which draft it is, new every time: the person's notes are on one draft. */
   stamp?: string;
+  /** How many frames the film has. */
+  frames?: number;
   /** A film written as code: the beats it exports, and what each still shows. */
   beats?: { id: string; from: number; to: number }[];
   looks?: { frame: number; seen: Seen }[];
@@ -241,6 +243,21 @@ export type ToolContext = {
   renderVideo: (file: string, out: string) => Promise<void>;
   /** Renders sketches written as code, measured and then playing, and the page they're picked on. */
   renderCodeSketches?: (p: CodeSketchesToRender) => Promise<CodeSketchesReport>;
+  /** The frame of each of the person's notes, marked, and what they pointed at in it. */
+  showNotes?: (
+    file: string,
+    notes: { note: number; frame: number; point: { x: number; y: number } | null }[],
+  ) => Promise<
+    {
+      note: number;
+      picture: string;
+      on: {
+        kind: string;
+        name: string;
+        box: { x: number; y: number; w: number; h: number };
+      }[];
+    }[]
+  >;
   /** Plays a compiled code film of an extraction as one picture of frames with their times. */
   renderCodeStrip?: (p: {
     reference: string;
@@ -2254,6 +2271,26 @@ export async function renderStills(ctx: ToolContext, name: string) {
   };
 }
 
+/** The frames of the person's notes, or null: their words reach the agent even without them. */
+async function showNotes(
+  ctx: ToolContext,
+  name: string,
+  notes: Parameters<NonNullable<ToolContext["showNotes"]>>[1],
+) {
+  const film = current(ctx, name);
+  if (!ctx.showNotes || !film) return null;
+  try {
+    const ref = filmReference(film.text);
+    if (ref) await stage(ctx, ref);
+    return await ctx.showNotes(paths(ctx, name).storyboard, notes);
+  } catch (e) {
+    console.error(
+      `The notes' frames couldn't be drawn: ${e instanceof Error ? e.message : String(e)}`,
+    );
+    return null;
+  }
+}
+
 /** Waits for the person to send their notes on the current draft from its page. */
 export async function waitForNotes(
   ctx: ToolContext,
@@ -2283,14 +2320,20 @@ export async function waitForNotes(
   const started = performance.now();
   for (;;) {
     const sent = notesOn(ctx.workDir, name);
-    if (sent)
+    if (sent) {
+      const shown = sent.notes.length ? await showNotes(ctx, name, sent.notes) : null;
       return {
         sent: true,
-        ...sent,
+        at: sent.at,
+        notes: sent.notes.map((n) => {
+          const s = shown?.find((x) => x.note === n.note);
+          return { ...n, ...(s ? { picture: s.picture, ...(n.point ? { on: s.on } : {}) } : {}) };
+        }),
         next: sent.notes.length
-          ? "These are the person's words about this draft. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. Look at that frame before you change anything, change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code and render_stills again, and tell them what you did with each note."
+          ? `These are the person's words about this draft. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame.${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code and render_stills again, and tell them what you did with each note.`
           : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
       };
+    }
     const waited = performance.now() - started;
     if (signal?.aborted || waited >= within) {
       const address = await servePage(ctx, name, stills.sheet, "notes");

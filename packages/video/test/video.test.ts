@@ -1,4 +1,4 @@
-import { insetOf } from "../src/code-inspect.js";
+import { insetOf, partsAt } from "../src/code-inspect.js";
 import { backgroundTiming, deviceMockupTiming, subtitleTiming } from "@repo/core";
 import { components } from "@repo/schema";
 import { tokens } from "@repo/tokens";
@@ -208,5 +208,37 @@ describe("what a clip-path leaves of a word", () => {
   });
   it("leaves other shapes to hit testing", () => {
     expect(insetOf("circle(50%)", word)).toEqual(word);
+  });
+});
+
+describe("what a person pointed at", () => {
+  const at = (name: string, depth: number, x: number, y: number, w: number, h: number) => ({
+    kind: "words" as const,
+    name,
+    depth,
+    box: { x, y, w, h },
+  });
+  const photo = at("photo", 5, 0, 0, 1900, 1000);
+  const card = at("card", 2, 100, 100, 600, 400);
+  const line = at("line", 1, 150, 150, 300, 60);
+  const names = (x: number, y: number) =>
+    partsAt([photo, card, line], { x, y }, 1920).map((p) => p.name);
+
+  it("is what is on top, even over something smaller", () => {
+    const over = { ...photo, depth: 0 };
+    expect(partsAt([card, over], { x: 600, y: 400 }, 1920).map((p) => p.name)).toEqual([
+      "photo",
+      "card",
+    ]);
+  });
+
+  it("is the words under the point, then what holds them", () => {
+    expect(names(200, 180)).toEqual(["line", "card", "photo"]);
+    expect(names(600, 400)).toEqual(["card", "photo"]);
+  });
+
+  it("is what is near when nothing is under it, and nothing when it is far", () => {
+    expect(partsAt([line], { x: 460, y: 180 }, 1920)).toMatchObject([{ name: "line" }]);
+    expect(partsAt([line], { x: 900, y: 800 }, 1920)).toEqual([]);
   });
 });

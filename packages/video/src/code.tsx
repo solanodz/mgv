@@ -18,7 +18,7 @@ import {
   type CalculateMetadataFunction,
 } from "remotion";
 import * as kit from "./code-kit.js";
-import { measureCodeFrame, type Allowed, type CodeReport } from "./code-inspect.js";
+import { measureCodeFrame, type Allowed, type CodeReport, type Mark } from "./code-inspect.js";
 import { INSPECT_LOG } from "./inspect.js";
 
 /** Where a compiled film finds the modules it may import. */
@@ -69,6 +69,8 @@ export type CodeProps = {
   allowed?: Allowed;
   /** The findings to outline on the frame, as "rule:item"; every one when left out. */
   outline?: string[];
+  /** Where the person pointed in their notes: drawn on their frames, and what is there said. */
+  marks?: Mark[];
   /** The person's track, under the bundle's public folder. */
   music?: string;
   /** Filled from the module's exports when the composition is selected. */
@@ -116,10 +118,12 @@ function CodeInspector({
   root,
   allowed,
   outline,
+  marks,
 }: {
   root: React.RefObject<HTMLDivElement | null>;
   allowed: Allowed;
   outline?: string[] | undefined;
+  marks?: Mark[] | undefined;
 }): ReactElement {
   const frame = useCurrentFrame();
   const [report, setReport] = useState<CodeReport | null>(null);
@@ -138,7 +142,7 @@ function CodeInspector({
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           if (!cancelled && root.current) {
-            const r = measureCodeFrame(root.current, allowed, frame);
+            const r = measureCodeFrame(root.current, allowed, frame, marks);
             console.log(INSPECT_LOG + JSON.stringify(r));
             setReport(r);
           }
@@ -151,12 +155,13 @@ function CodeInspector({
       cancelled = true;
       release();
     };
-  }, [root, allowed, frame]);
+  }, [root, allowed, frame, marks]);
 
   const drawn =
     report?.frame === frame
       ? report.findings.filter((f) => !outline || outline.includes(`${f.rule}:${f.item}`))
       : [];
+  const pointed = report?.frame === frame ? (report.pointed ?? []) : [];
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       {drawn.map((f, i) => (
@@ -172,6 +177,45 @@ function CodeInspector({
           }}
         />
       ))}
+      {pointed.map(({ label, parts: [part] }) =>
+        part ? (
+          <div
+            key={`on-${label}`}
+            style={{
+              position: "absolute",
+              left: part.box.x - 6,
+              top: part.box.y - 6,
+              width: part.box.w + 12,
+              height: part.box.h + 12,
+              outline: "4px solid #ff3b30",
+            }}
+          />
+        ) : null,
+      )}
+      {(marks ?? [])
+        .filter((m) => m.frame === frame)
+        .map((m) => (
+          <div
+            key={`at-${m.label}`}
+            style={{
+              position: "absolute",
+              left: `${String(m.x * 100)}%`,
+              top: `${String(m.y * 100)}%`,
+              width: 52,
+              height: 52,
+              margin: "-26px 0 0 -26px",
+              borderRadius: 26,
+              border: "4px solid #fff",
+              boxSizing: "border-box",
+              background: "#ff3b30",
+              color: "#fff",
+              font: "700 26px/44px Arial, sans-serif",
+              textAlign: "center",
+            }}
+          >
+            {m.label}
+          </div>
+        ))}
     </AbsoluteFill>
   );
 }
@@ -199,6 +243,7 @@ export function CodeComposition({
   inspect = false,
   allowed,
   outline,
+  marks,
   music,
 }: CodeProps): ReactElement {
   const root = useRef<HTMLDivElement>(null);
@@ -225,7 +270,9 @@ export function CodeComposition({
         </kit.Muted.Provider>
       </AbsoluteFill>
       {music && !inspect && <Music src={music} />}
-      {inspect && allowed && <CodeInspector root={root} allowed={allowed} outline={outline} />}
+      {inspect && allowed && (
+        <CodeInspector root={root} allowed={allowed} outline={outline} marks={marks} />
+      )}
     </AbsoluteFill>
   );
 }

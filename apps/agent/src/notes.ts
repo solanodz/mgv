@@ -26,7 +26,11 @@ const Sent = z.strictObject({
 export type Notes = z.infer<typeof Sent>;
 type Saved = Notes & { at: string; seal: string };
 
-type Drafted = { stamp?: string; beats?: { id: string; from: number; to: number }[] };
+type Drafted = {
+  stamp?: string;
+  frames?: number;
+  beats?: { id: string; from: number; to: number }[];
+};
 
 const notesFile = (workDir: string, name: string) => join(workDir, name, "notes.json");
 const statement = (name: string, at: string, n: Notes) =>
@@ -56,8 +60,8 @@ export function saveNotes(
       ok: false,
       errors: [{ path: "stamp", message: "There is a newer draft: reload the page to see it." }],
     };
-  const end = draft.beats?.at(-1)?.to;
-  const past = parsed.data.notes.findIndex((n) => end !== undefined && n.frame > end);
+  const end = draft.frames;
+  const past = parsed.data.notes.findIndex((n) => end !== undefined && n.frame >= end);
   if (past >= 0)
     return {
       ok: false,

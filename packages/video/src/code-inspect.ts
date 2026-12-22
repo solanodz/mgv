@@ -16,11 +16,25 @@ export type CodeFinding = {
 /** What a frame shows: the words on it, and the files its pictures and videos come from. */
 export type Seen = { words: string; media: string[] };
 
+/** A place a person pointed at, as parts of the frame's width and height from its top left. */
+export type Mark = { frame: number; x: number; y: number; label: string };
+
+/** Something on the frame a person could be pointing at. */
+export type Part = {
+  kind: "words" | "media" | "component" | "drawing";
+  /** The words, the file in the extraction, the component, or what a drawing says or is. */
+  name: string;
+  /** In frame pixels. */
+  box: { x: number; y: number; w: number; h: number };
+};
+
 export type CodeReport = {
   frame: number;
   findings: CodeFinding[];
   underCamera: string[];
   seen: Seen;
+  /** For each mark on this frame, what is there, the most specific first. */
+  pointed?: { label: string; parts: Part[] }[];
 };
 
 /** The nearest block that holds `el`: the line or paragraph a run of words belongs to. */
@@ -177,7 +191,52 @@ function sourceOf(url: string): string {
   }
 }
 
-export function measureCodeFrame(root: HTMLElement, allowed: Allowed, frame: number): CodeReport {
+/** How near something a point has to be to be about it, as a part of the frame's width. */
+const NEAR = 0.012;
+
+/**
+ * What a point is on, from the top down: a word, its card, the picture behind. With nothing
+ * under it, what is near enough that a hand could have meant it, the smallest first.
+ */
+export function partsAt(parts: (Part & { depth: number })[], p: Point, frameWidth: number): Part[] {
+  const within = (room: number) =>
+    parts.filter(
+      ({ box: b }) =>
+        p.x >= b.x - room &&
+        p.x <= b.x + b.w + room &&
+        p.y >= b.y - room &&
+        p.y <= b.y + b.h + room,
+    );
+  const on = within(0);
+  return (on.length ? on : within(frameWidth * NEAR))
+    .sort((a, b) => (on.length ? a.depth - b.depth : 0) || area(a.box) - area(b.box))
+    .slice(0, 3)
+    .map(({ kind, name, box }) => ({ kind, name, box }));
+}
+
+const union = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y,
+  };
+};
+const rounded = (b: Box): Box => ({
+  x: Math.round(b.x),
+  y: Math.round(b.y),
+  w: Math.round(b.w),
+  h: Math.round(b.h),
+});
+
+export function measureCodeFrame(
+  root: HTMLElement,
+  allowed: Allowed,
+  frame: number,
+  marks: Mark[] = [],
+): CodeReport {
   const findings: CodeFinding[] = [];
   const frameBox = boxOf(root.getBoundingClientRect());
   const fonts = new Set(allowed.fonts.map(norm));
@@ -413,11 +472,100 @@ export function measureCodeFrame(root: HTMLElement, allowed: Allowed, frame: num
     });
   }
 
+  const here = marks.filter((m) => m.frame === frame);
+  const pointed = here.map((m) => {
+    const at = { x: frameBox.x + m.x * frameBox.w, y: frameBox.y + m.y * frameBox.h };
+    const stack = document.elementsFromPoint(at.x, at.y);
+    /** How many things are drawn over the first of `els` that is under the point. */
+    const depthOf = (els: Element[]) => {
+      const i = stack.findIndex((e) => els.includes(e));
+      return i < 0 ? stack.length : i;
+    };
+    const parts: (Part & { depth: number })[] = [];
+    const put = (kind: Part["kind"], name: string, box: Box, depth: number) => {
+      if (area(box) >= 1) parts.push({ kind, name, box: rounded(box), depth });
+    };
+    // A line split into spans to move them one by one is one line to whoever points at it.
+    const said = new Map<Element, { words: string[]; box: Box; els: Element[] }>();
+    for (const r of runs) {
+      const block = blockOf(r.el, root);
+      const line = said.get(block);
+      if (line) {
+        line.words.push(r.text);
+        line.box = union(line.box, r.box);
+        line.els.push(r.el);
+      } else said.set(block, { words: [r.text], box: r.box, els: [block, r.el] });
+    }
+    for (const { words, box, els } of said.values())
+      // Letters moved one by one are a word; words moved one by one are a line.
+      put(
+        "words",
+        short(words.join(words.every((w) => w.length === 1) ? "" : " ")),
+        box,
+        depthOf(els),
+      );
+    for (const mark of root.querySelectorAll("[data-gtv-component]")) {
+      const boxes = [...mark.querySelectorAll("*")]
+        .filter((el) => shown(el, root) >= 0.3)
+        .map((el) =>
+          intersect(intersect(boxOf(el.getBoundingClientRect()), clipOf(el, root)), frameBox),
+        )
+        .filter((b) => area(b) > 64);
+      if (boxes.length)
+        put(
+          "component",
+          mark.getAttribute("data-gtv-component") ?? "",
+          boxes.reduce(union),
+          // Under its own words, over everything it is drawn on.
+          depthOf([mark, ...mark.querySelectorAll("*")]) + 0.5,
+        );
+    }
+    // What something opaque covers isn't what they see there.
+    const sees = (el: Element) => shown(el, root) >= 0.3 && lookAt(at, el, root).seen;
+    const taken = new Set<Element>();
+    for (const { el, url } of pictures) {
+      taken.add(el);
+      if (!sees(el) || url.startsWith("data:")) continue;
+      const path = sourceOf(url);
+      const from = path.indexOf(allowed.base);
+      put(
+        "media",
+        from >= 0 ? decodeURIComponent(path.slice(from + allowed.base.length)) : path,
+        intersect(boxOf(el.getBoundingClientRect()), frameBox),
+        depthOf([el]),
+      );
+    }
+    for (const el of root.querySelectorAll("*")) {
+      if (taken.has(el) || el.parentElement?.closest("svg")) continue;
+      const s = getComputedStyle(el);
+      const tag = el.tagName.toLowerCase();
+      const art = tag === "svg" || tag === "canvas";
+      const solid = (rgba(s.backgroundColor)?.[3] ?? 0) > 0.05;
+      const filled = solid || s.backgroundImage !== "none";
+      const lined = parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none";
+      if (!art && !filled && !lined) continue;
+      const box = intersect(boxOf(el.getBoundingClientRect()), frameBox);
+      // The frame's own ground is behind everything: it is what no one points at.
+      if (area(box) > area(frameBox) * 0.9 || !sees(el)) continue;
+      const text = el.textContent.trim();
+      const looks = art
+        ? tag
+        : solid
+          ? `a shape in ${s.backgroundColor}`
+          : filled
+            ? "a shape with a gradient"
+            : `an outline in ${s.borderTopColor}`;
+      put("drawing", text ? `with ${short(text)}` : looks, box, depthOf([el]));
+    }
+    return { label: m.label, parts: partsAt(parts, at, frameBox.w) };
+  });
+
   hits.remove();
   return {
     frame,
     findings,
     underCamera: [],
     seen: { words: said.join(" ").replace(/\s+/g, " "), media: [...media].sort() },
+    ...(here.length ? { pointed } : {}),
   };
 }
