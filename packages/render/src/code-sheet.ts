@@ -1,12 +1,14 @@
 // The Look page of a film written as code: stills from each of its beats, measured by the
 // host's inspector, and once they are clean the film as a draft. The same page a film written
 // as JSON gets; only the frames are chosen from the beats the code exports.
+import { randomBytes } from "node:crypto";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   EVERY,
   heldFindings,
+  lookFile,
   looksOf,
   nearest,
   playCode,
@@ -14,9 +16,27 @@ import {
   type HeldFinding,
 } from "./code-play.js";
 import { lookPage } from "./look.js";
+import {
+  inPlace,
+  landed,
+  packLayers,
+  readLayers,
+  shapeOf,
+  wayOf,
+  type Change,
+  type Layers,
+} from "./layers.js";
+import type { AnsweredNote } from "./notes.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
-import { chromiumOptions, INSPECT_LOG, SCALE, type InspectReport, type Still } from "./sheet.js";
+import {
+  chromiumOptions,
+  INSPECT_LOG,
+  SCALE,
+  type InspectReport,
+  type PointedAt,
+  type Still,
+} from "./sheet.js";
 import { proposalPage, type Proposal } from "./proposal.js";
 import { DRAFT_SCALE, renderVideo } from "./video.js";
 
@@ -38,6 +58,8 @@ export type CodeSheetOptions = {
   read?: { label: string; text: string }[];
   /** What happens in each beat, in words, by its id: shown next to it as it plays. */
   told?: Record<string, string[]>;
+  /** The person's notes on the draft before, and what was done with each. */
+  earlier?: AnsweredNote[];
 };
 
 /** What one look at the film showed. */
@@ -48,6 +70,12 @@ export type CodeSheet = {
   dir: string;
   stills: Still[];
   draft: string | null;
+  /** Which draft this is, new every time: what the person's notes are about. */
+  stamp: string;
+  /** What each frame of the draft is made of. */
+  layers: Layers;
+  /** How many frames the film has. */
+  frames: number;
   beats: CodeBeat[];
   seconds: number;
   /** What holds wrong as the film plays, with the stretch it holds for. */
@@ -59,6 +87,8 @@ export type CodeSheet = {
   film: string;
   /** Each handoff, frame by frame, one picture. Null for a film of one beat. */
   handoffs: string | null;
+  /** What the person dragged on the draft before, and where it is in this one. */
+  moves?: string[];
 };
 
 /** The frames to look at: each beat once it has settled, and each handoff on its way. */
@@ -105,6 +135,7 @@ export async function codeSheet({
   onDraftProgress,
   read,
   told = {},
+  earlier = [],
 }: CodeSheetOptions): Promise<CodeSheet> {
   const started = performance.now();
   rmSync(outDir, { recursive: true, force: true });
@@ -210,16 +241,50 @@ export async function codeSheet({
 
   // Drafted with or without findings: whoever fixes them watches the film to tell what is wrong.
   const film = draft ? "draft.mp4" : null;
+  const made = new Map<number, PointedAt[]>();
   if (film)
     await renderVideo({
       serveUrl,
-      input: props,
+      input: { ...props, layers: true },
       composition: "Code",
       out: join(outDir, film),
       draft: true,
+      onLog: (text) => {
+        readLayers(text, made);
+      },
       ...(onDraftProgress && { onProgress: onDraftProgress }),
     });
+  const layers = packLayers(made, total);
+  writeFileSync(join(outDir, "layers.json"), JSON.stringify(layers));
+  // What they dragged on the draft before: measured in this one, whatever the answer says.
+  const answered = earlier.map((n) =>
+    n.moved && film
+      ? {
+          ...n,
+          landed: landed(
+            layers,
+            n.moved,
+            beats.find((b) => b.id === n.beat?.id),
+          ),
+        }
+      : n,
+  );
+  const moves = answered.flatMap((n) =>
+    (n.moved?.things ?? []).flatMap(({ picked, change }, i) => {
+      const at = n.landed?.[i];
+      if (at === undefined) return [];
+      const now = at
+        ? inPlace(change, at)
+          ? change.resize || change.rotate
+            ? "it is as they left it"
+            : "it is there"
+          : `it is now ${wayOf(at)}`
+        : "nothing by that name is there to measure";
+      return [`note ${String(n.note)}, ${picked.name}: asked for ${wayOf(change)}, ${now}`];
+    }),
+  );
   const faces = copyFaces(serveUrl, outDir);
+  const stamp = randomBytes(8).toString("hex");
   const seconds = (performance.now() - started) / 1000;
   writeFileSync(
     join(outDir, "report.json"),
@@ -262,6 +327,9 @@ export async function codeSheet({
             height: Math.round(size.height * DRAFT_SCALE),
           }
         : null,
+      stamp,
+      layers,
+      earlier: answered,
       noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
       faces,
       ...(read?.length ? { read } : {}),
@@ -272,6 +340,9 @@ export async function codeSheet({
     dir: outDir,
     stills,
     draft: film ? join(outDir, film) : null,
+    stamp,
+    layers,
+    frames: total,
     beats,
     seconds,
     findings,
@@ -279,6 +350,7 @@ export async function codeSheet({
     looks,
     film: filmStrip,
     handoffs,
+    ...(moves.length ? { moves } : {}),
   };
 }
 
@@ -357,6 +429,114 @@ export async function codeStrip({
     const frames = [...new Set(spread(0, composition.durationInFrames, count))];
     await playCode({ composition, serveUrl, inputProps: props, browser, frames, dir });
     return await strip([{ title, frames }], { dir, fps: composition.fps, out, columns: 6 });
+  } finally {
+    await browser.close({ silent: true });
+  }
+}
+
+export type NoteAsked = {
+  note: number;
+  frame: number;
+  point: { x: number; y: number } | null;
+  /** The stretch of the film it is about, when it is about one. */
+  span?: { from: number; to: number };
+  /** What they picked, each with what they did to it. */
+  picked?: (PointedAt & Change)[];
+};
+export type NoteShown = {
+  note: number;
+  /** Its frame, with every note on that frame marked by its number. */
+  picture: string;
+  /** Frames of its stretch, from its first to its last. */
+  across?: { frame: number; picture: string }[];
+  /** What is where they pointed, the most specific first; empty with nothing clear there. */
+  on: PointedAt[];
+};
+
+/** How many frames show a stretch: enough to see what happens in it. */
+const ACROSS = 6;
+const acrossOf = ({ span }: NoteAsked) =>
+  span
+    ? [
+        ...new Set(
+          Array.from({ length: ACROSS }, (_, i) =>
+            Math.round(span.from + ((span.to - 1 - span.from) * i) / (ACROSS - 1)),
+          ),
+        ),
+      ]
+    : [];
+
+/** The exact frame of each of the person's notes, marked, and what they pointed at in it. */
+export async function codeNotes({
+  serveUrl,
+  props,
+  notes,
+  outDir,
+}: {
+  serveUrl: string;
+  props: CodeSheetOptions["props"];
+  notes: NoteAsked[];
+  outDir: string;
+}): Promise<NoteShown[]> {
+  rmSync(outDir, { recursive: true, force: true });
+  const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
+  try {
+    const inputProps = {
+      ...props,
+      inspect: true,
+      marks: notes.flatMap((n) =>
+        n.point
+          ? [
+              {
+                frame: n.frame,
+                ...n.point,
+                label: String(n.note),
+                ...(n.picked
+                  ? {
+                      things: n.picked.map((p) => ({
+                        ...shapeOf(p),
+                        ...(p.move || p.resize || p.rotate ? { to: shapeOf(p, p) } : {}),
+                      })),
+                    }
+                  : {}),
+              },
+            ]
+          : [],
+      ),
+    };
+    const composition = await selectComposition({
+      port: await freePort(),
+      serveUrl,
+      id: "Code",
+      inputProps,
+      chromiumOptions,
+      puppeteerInstance: browser,
+    });
+    const { reports } = await playCode({
+      composition,
+      serveUrl,
+      inputProps,
+      browser,
+      frames: [...new Set(notes.flatMap((n) => [n.frame, ...acrossOf(n)]))].sort((a, b) => a - b),
+      dir: outDir,
+      longest: 1280,
+    });
+    const pointed = new Map(
+      reports.flatMap((r) => (r.pointed ?? []).map((p) => [p.label, p.parts] as const)),
+    );
+    return notes.map((n) => ({
+      note: n.note,
+      picture: join(outDir, lookFile(n.frame)),
+      ...(n.span
+        ? {
+            across: acrossOf(n).map((frame) => ({
+              frame,
+              picture: join(outDir, lookFile(frame)),
+            })),
+          }
+        : {}),
+      on: n.picked ?? pointed.get(String(n.note)) ?? [],
+    }));
   } finally {
     await browser.close({ silent: true });
   }

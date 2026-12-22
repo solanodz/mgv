@@ -24,7 +24,7 @@ export type HeldFinding = InspectFinding & {
 /** Pixels something may drift between two looks and still be holding: a slow camera, not an exit. */
 const STILL = 8;
 /** These are judged only on what holds: passing, they are how things move. */
-const HOLDS = new Set(["cut", "ink"]);
+const HOLDS = new Set(["cut", "ink", "behind"]);
 
 const near = (a: InspectFinding, b: InspectFinding) =>
   !a.box ||
@@ -88,6 +88,7 @@ export async function playCode({
   browser,
   frames,
   dir,
+  longest = 480,
 }: {
   composition: Composition;
   serveUrl: string;
@@ -96,6 +97,8 @@ export async function playCode({
   frames: number[];
   /** Where each look is written, as look-0042.jpg. */
   dir: string;
+  /** The longest side of each picture, in pixels. */
+  longest?: number;
 }): Promise<{ reports: InspectReport[]; missed: number }> {
   mkdirSync(dir, { recursive: true });
   const reports = new Map<number, InspectReport>();
@@ -110,7 +113,7 @@ export async function playCode({
     outputDir: null,
     imageFormat: "jpeg",
     jpegQuality: 75,
-    scale: 480 / Math.max(composition.width, composition.height),
+    scale: longest / Math.max(composition.width, composition.height),
     muted: true,
     chromiumOptions,
     puppeteerInstance: browser,

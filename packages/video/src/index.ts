@@ -38,10 +38,26 @@ export {
   type CodeProps,
 } from "./code.js";
 export {
+  DEEPEST,
+  depthStyle,
+  Layered,
+  parted,
+  placeStyle,
+  type Place,
+  type VideoLayers,
+} from "./layered.js";
+export { outlineOf } from "./outline.js";
+export { LAYERS_LOG, layersOf } from "./code-layers.js";
+export { overIt, PART_LOG, type PartAsked } from "./code-parts.js";
+export {
   measureCodeFrame,
+  onCover,
+  partsAt,
   type Allowed,
   type CodeFinding,
   type CodeReport,
   type CodeRule,
+  type Mark,
+  type Part,
   type Seen,
 } from "./code-inspect.js";

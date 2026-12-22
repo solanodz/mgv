@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { RenderInternals } from "@remotion/renderer";
 import type { ElementHandle, Page } from "puppeteer-core";
 
@@ -163,7 +163,7 @@ async function recordPlaying(
   }
   const dir = join(out, "videos", `${name}-frames`);
   mkdirSync(dir, { recursive: true });
-  const file = join("videos", `${name}.mp4`);
+  const file = posix.join("videos", `${name}.mp4`);
   try {
     const list: string[] = [];
     frames.forEach((f, i) => {
@@ -228,7 +228,7 @@ async function recordScrolled(
   }
   const dir = join(out, "videos", `${name}-frames`);
   mkdirSync(dir, { recursive: true });
-  const file = join("videos", `${name}.mp4`);
+  const file = posix.join("videos", `${name}.mp4`);
   const shots: Buffer[] = [];
   let size = { w: 0, h: 0 };
   try {

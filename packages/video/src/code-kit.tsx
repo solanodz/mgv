@@ -2,14 +2,12 @@
 // otherwise. None of it is required: a film that imports nothing from here is as welcome.
 import { Audio } from "@remotion/media";
 import { SOUND_IDS, type SoundId } from "@repo/schema";
-import {
-  createContext,
-  useContext,
-  type CSSProperties,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useContext, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Easing, interpolate, Sequence, staticFile, useCurrentFrame } from "remotion";
+import { Muted, Reading } from "./muted.js";
+
+export { Layered, type Place, type VideoLayers } from "./layered.js";
+export { Muted, Reading };
 
 /** Things arriving: fast, then settling. */
 export const EXPO = Easing.bezier(0.16, 1, 0.3, 1);
@@ -133,9 +131,6 @@ export function Drawn({ from, children }: { from: string; children: ReactNode })
     </div>
   );
 }
-
-/** Set by the host while frames are measured: nothing is heard in a still. */
-export const Muted = createContext(false);
 
 /** One of the sound effects, from a frame of the film. An unknown name fails and says which exist. */
 export function Sound({

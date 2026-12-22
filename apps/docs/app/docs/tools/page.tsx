@@ -35,6 +35,18 @@ const reading: Tool[] = [
     does: "Plays one of the page's videos as a picture of its frames.",
     returns: "The picture, each frame with its time.",
   },
+  {
+    name: "add_video",
+    takes: ["reference", "path", "label"],
+    does: "Takes in a video you give for the film, such as someone explaining your service.",
+    returns: "Its name in the material, its size, its length and a picture of it.",
+  },
+  {
+    name: "separate_video",
+    takes: ["reference", "src", "things"],
+    does: "Takes a video apart into who is in it and what is behind them. Faster and finer on macOS 14 or later.",
+    returns: "Each person and thing, the room it takes up, and a picture of the layers.",
+  },
 ];
 
 const deciding: Tool[] = [
@@ -103,9 +115,16 @@ const filming: Tool[] = [
   },
   {
     name: "render_stills",
-    takes: ["name"],
-    does: "Plays the film, measures it and renders the draft. Opens the Look page once it is clean.",
+    takes: ["name", "answers"],
+    does: "Plays the film, measures it and renders the draft. Opens the Look page once it is clean. After you send notes, it takes what was done with each one.",
     returns: "The findings, the draft, and the film and its handoffs as pictures of their frames.",
+  },
+  {
+    name: "wait_for_notes",
+    takes: ["name"],
+    does: "Waits for you to send, from the Look page, what you would change in the draft. Sending notes never approves the film.",
+    returns:
+      "Each note with its frame, its beat, your words, what you pointed at and a picture of the frame with the note marked. A note about a whole scene, or some frames of the film, comes with that stretch and pictures along it. They are for that draft only.",
   },
   {
     name: "render_video",

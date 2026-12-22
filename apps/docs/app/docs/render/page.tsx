@@ -38,7 +38,26 @@ export default function Render() {
           body: (
             <>
               <P>
-                Tell the agent in the chat, as often as you like. Each change is a new draft,
+                Pause the draft where something is off and click what you would change: each thing
+                in the frame is outlined under the pointer, and a second click picks what is behind
+                it. For several at once, draw a box around them from an empty place, or click them
+                with Shift. Drag what you picked to show where it should be, pull a corner to change
+                its size, or turn it with the round handle: the film stays as it is, and the note
+                says how far. The next draft is measured to tell you whether everything is there.
+              </P>
+              <P>
+                For a bigger change, use the scenes under the film. Click one to write about all of
+                it, add the ones next to it with Shift, or drag across them for just some frames and
+                pull the ends to adjust. Play repeats what you chose while you write.
+              </P>
+              <P>
+                When you send your notes, the agent gets each one with its moment, or its stretch of
+                the film, what you pointed at and pictures of it. The next draft shows your notes
+                again, each with what was done, or why it wasn&apos;t. Sending notes never approves
+                the film.
+              </P>
+              <P>
+                Or tell the agent in the chat, as often as you like. Each change is a new draft,
                 measured again from the start. When you want a beat to move another way, it is
                 sketched again and you pick.
               </P>

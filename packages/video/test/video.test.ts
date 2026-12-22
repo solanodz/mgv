@@ -1,4 +1,14 @@
-import { insetOf } from "../src/code-inspect.js";
+import { insetOf, nearestIn, partsAt } from "../src/code-inspect.js";
+import {
+  apart,
+  gapped,
+  inPaintOrder,
+  saying,
+  straight,
+  stretches,
+  takes,
+} from "../src/code-layers.js";
+import { overIt } from "../src/code-parts.js";
 import { backgroundTiming, deviceMockupTiming, subtitleTiming } from "@repo/core";
 import { components } from "@repo/schema";
 import { tokens } from "@repo/tokens";
@@ -200,6 +210,68 @@ describe("follow", () => {
   });
 });
 
+describe("what a frame is made of", () => {
+  const box = { x: 0, y: 0, w: 100, h: 50 };
+  it("goes bottom to top, by what was seen over what", () => {
+    expect(inPaintOrder(3, [])).toEqual([0, 1, 2]);
+    expect(inPaintOrder(3, [[0, 2], [1]])).toEqual([1, 2, 0]);
+    // Each over the other somewhere: still every one, once.
+    expect(
+      inPaintOrder(2, [
+        [0, 1],
+        [1, 0],
+      ]).sort(),
+    ).toEqual([0, 1]);
+  });
+  it("says one thing once: a card its video fills is the video", () => {
+    const card = { kind: "drawing" as const, name: "card", box };
+    const video = { kind: "media" as const, name: "a.mp4", box: { ...box, w: 101 } };
+    const words = { kind: "words" as const, name: "hi", box: { ...box, w: 40 } };
+    expect(apart([card, video, words]).map((p) => p.name)).toEqual(["a.mp4", "hi"]);
+    expect(apart([video, card]).map((p) => p.name)).toEqual(["a.mp4"]);
+  });
+  it("knows what passes in front of a thing it takes off the frame", () => {
+    const element = (...inside: unknown[]) => {
+      const e = { contains: (x: unknown) => x === e || inside.includes(x) };
+      return e as unknown as Element;
+    };
+    const [letters, person, other] = [element(), element(), element()];
+    const piece = (name: string, els: Element[]) => ({ kind: "words" as const, name, box, els });
+    const card = piece("card", [element(letters)]);
+    const all = [
+      card,
+      piece("its words", [letters]),
+      piece("person", [person]),
+      piece("caption", [other]),
+    ];
+    const over = (of: number, taken: number[]) => overIt(all, of, taken).map((p) => p.name);
+    // Its own words go with a card, and the card isn't in front of them.
+    expect(over(0, [0])).toEqual(["person", "caption"]);
+    expect(over(1, [1])).toEqual(["person", "caption"]);
+    // What is taken with it isn't there to cover it.
+    expect(over(0, [0, 3])).toEqual(["person"]);
+    expect(over(3, [3])).toEqual([]);
+  });
+  it("parts a line where it is set another way", () => {
+    const runs = ["a", "a", "b", "a"].map((look) => ({ look, apart: true }));
+    expect(stretches(runs).map((s) => s.length)).toEqual([2, 1, 1]);
+  });
+  it("keeps a word whole while a wave of color goes through its letters", () => {
+    const runs = Array.from("AI Eng").flatMap((text, i, all) =>
+      text === " " ? [] : [{ text, look: String(i), apart: i === 0 || all[i - 1] === " " }],
+    );
+    expect(stretches(runs).map(saying)).toEqual(["AI", "Eng"]);
+    expect(saying(runs)).toBe("AI Eng");
+  });
+  it("tells a new word by the room before it, not by a letter that rose", () => {
+    const at = (x: number, y = 0) => ({ x, y, w: 30, h: 70 });
+    expect(gapped(at(0), at(30))).toBe(false);
+    expect(gapped(at(0), at(30, 16))).toBe(false);
+    expect(gapped(at(0), at(47))).toBe(true);
+    expect(gapped(at(0), at(0, 80))).toBe(true);
+  });
+});
+
 describe("what a clip-path leaves of a word", () => {
   const word = { x: 100, y: 50, w: 200, h: 40 };
   it("takes its inset off each side, in pixels or shares", () => {
@@ -208,5 +280,55 @@ describe("what a clip-path leaves of a word", () => {
   });
   it("leaves other shapes to hit testing", () => {
     expect(insetOf("circle(50%)", word)).toEqual(word);
+  });
+});
+
+describe("the size of a thing that is turned", () => {
+  it("is found from the room it takes up", () => {
+    const line = { w: 400, h: 60 };
+    const back = straight(takes(line, -12), -12);
+    expect(back?.w).toBeCloseTo(400, 5);
+    expect(back?.h).toBeCloseTo(60, 5);
+  });
+  it("isn't known near 45 degrees, where many sizes take up the same", () => {
+    expect(straight(takes({ w: 400, h: 60 }, 45), 45)).toBeNull();
+  });
+});
+
+describe("what a person pointed at", () => {
+  const at = (name: string, depth: number, x: number, y: number, w: number, h: number) => ({
+    kind: "words" as const,
+    name,
+    depth,
+    box: { x, y, w, h },
+  });
+  const photo = at("photo", 5, 0, 0, 1900, 1000);
+  const card = at("card", 2, 100, 100, 600, 400);
+  const line = at("line", 1, 150, 150, 300, 60);
+  const names = (x: number, y: number) =>
+    partsAt([photo, card, line], { x, y }, 1920).map((p) => p.name);
+
+  it("is what is on top, even over something smaller", () => {
+    const over = { ...photo, depth: 0 };
+    expect(partsAt([card, over], { x: 600, y: 400 }, 1920).map((p) => p.name)).toEqual([
+      "photo",
+      "card",
+    ]);
+  });
+
+  it("is the words under the point, then what holds them", () => {
+    expect(names(200, 180)).toEqual(["line", "card", "photo"]);
+    expect(names(600, 400)).toEqual(["card", "photo"]);
+  });
+
+  it("is what is near when nothing is under it, and nothing when it is far", () => {
+    expect(partsAt([line], { x: 460, y: 180 }, 1920)).toMatchObject([{ name: "line" }]);
+    expect(partsAt([line], { x: 900, y: 800 }, 1920)).toEqual([]);
+  });
+
+  it("is looked for in the nearest place of a thin line, not only right under the point", () => {
+    const thin = { x: 160, y: 690, w: 220, h: 8 };
+    expect(nearestIn(thin, { x: 190, y: 688 })).toEqual({ x: 190, y: 694 });
+    expect(nearestIn(thin, { x: 500, y: 694 })).toEqual({ x: 376, y: 694 });
   });
 });

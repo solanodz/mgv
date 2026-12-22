@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { runTool } from "./run.ts";
 
 const { values } = parseArgs({ options: { browser: { type: "string" } } });
 const agent = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -200,6 +201,11 @@ async function drive(client: Client, url: string) {
 
   // The person's video, and the sketches: both compile film code and render it.
   await call("look_at_video", { reference, src: video });
+  // Nobody is in it, and finding that out already takes the program, its runtime and its models.
+  await call("separate_video", { reference, src: video }).catch((e: unknown) => {
+    if (!String(e).includes("Nobody and nothing stands out")) throw e;
+    console.log("ok  separate_video, with nobody in it");
+  });
   const ways = (beat: string, line: number) =>
     (["rise", "enter"] as const).map((way) => ({
       id: `${beat}-${way}`,
@@ -255,7 +261,7 @@ try {
   writeFileSync(join(user, "package.json"), '{ "private": true }\n');
   const tarball = join(root, "package.tgz");
   cpSync(join(agent, `solanodz-mgv-${version}.tgz`), tarball);
-  execFileSync("npm", ["install", "--no-audit", "--no-fund", tarball], {
+  runTool("npm", ["install", "--no-audit", "--no-fund", tarball], {
     cwd: user,
     stdio: "pipe",
   });
@@ -288,6 +294,7 @@ try {
   site.closeAllConnections();
   site.close();
   if (failed) console.error(`Its files are in ${root}`);
-  else rmSync(root, { recursive: true, force: true });
+  // Windows keeps the files of a program that just closed for a moment.
+  else rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }
 process.exit(failed ? 1 : 0);

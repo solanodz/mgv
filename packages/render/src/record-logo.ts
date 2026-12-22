@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { RenderInternals } from "@remotion/renderer";
 import type { Page } from "puppeteer-core";
 
@@ -124,7 +124,7 @@ export async function recordLogo(page: Page, out: string): Promise<string | null
   } finally {
     await shot.close();
   }
-  const file = join("videos", "logo.mp4");
+  const file = posix.join("videos", "logo.mp4");
   await RenderInternals.callFf({
     bin: "ffmpeg",
     args: [

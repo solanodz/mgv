@@ -25,6 +25,7 @@
     "@remotion/renderer": "4.0.547",
     "@repo/schema": "workspace:*",
     "@repo/tokens": "workspace:*",
+    "onnxruntime-web": "1.31.1",
     "puppeteer-core": "25.19.0"
   },
   "devDependencies": {

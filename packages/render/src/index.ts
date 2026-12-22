@@ -1,6 +1,7 @@
 export { contactSheet, INSPECT_LOG, type InspectReport, type Sheet, type Still } from "./sheet.js";
 export {
   codeFrames,
+  codeNotes,
   codeSheet,
   codeSketches,
   codeStrip,
@@ -8,7 +9,10 @@ export {
   type CodeBeatAsked,
   type CodeSheet,
   type CodeWayAsked,
+  type NoteAsked,
+  type NoteShown,
 } from "./code-sheet.js";
+export { partMaker, partOf, sameThings, type PartMaker, type PartName } from "./code-parts.js";
 export { heldFindings, type HeldFinding } from "./code-play.js";
 export { renderVideo } from "./video.js";
 export {
@@ -44,3 +48,18 @@ export {
   type ScriptAct,
   type ScriptFinding,
 } from "./component.js";
+export {
+  compiledCutter,
+  portableCutter,
+  cutVideo,
+  LONGEST_VIDEO,
+  posterOf,
+  shippedCutter,
+  takeVideo,
+  videoFacts,
+  type Cut,
+  type Cutter,
+  type CutVideo,
+  type PartBox,
+  type VideoFacts,
+} from "./cutout.js";

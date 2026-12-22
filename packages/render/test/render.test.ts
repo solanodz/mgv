@@ -1,4 +1,14 @@
+import {
+  inPlace,
+  landed,
+  layersOn,
+  packLayers,
+  shapeOf,
+  wayOf,
+  type Change,
+} from "../src/layers.js";
 import { INSPECT_LOG as fromVideo } from "@repo/video";
+import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { weightRange } from "../src/font-axes.js";
 import { codeFrames, heldFindings, INSPECT_LOG } from "../src/index.js";
@@ -6,6 +16,7 @@ import { looksOf } from "../src/code-play.js";
 import { anglesPage } from "../src/angles.js";
 import { storyPage } from "../src/story.js";
 import { lookPage, type LookInput } from "../src/look.js";
+import { stripScenes } from "../src/scenes-strip.js";
 import { proposalPage, type ProposalPageInput } from "../src/proposal.js";
 
 describe("render", () => {
@@ -103,6 +114,116 @@ describe("the Look page", () => {
     });
     expect(html).toContain("<dt>It says</dt><dd>One link books the &lt;call&gt;.</dd>");
     expect(html).toContain("<dt>Its tone</dt><dd>precise, fast</dd>");
+  });
+
+  it("takes notes only on a clean draft that says which one it is", () => {
+    const clean = { ...input, stills: [], lint: [] };
+    const draft = { file: "draft.mp4", width: 640, height: 360 };
+    const stamp = "0123456789abcdef";
+    expect(lookPage({ ...clean, draft, stamp })).toContain(`STAMP = "${stamp}"`);
+    expect(lookPage({ ...clean, draft })).not.toContain('class="notes"');
+    // What can be picked, by the film's own names: none of them ends the page's script.
+    const layers = packLayers(
+      new Map([
+        [0, [{ kind: "words" as const, name: "</script>", box: { x: 1, y: 2, w: 3, h: 4 } }]],
+        [1, [{ kind: "words" as const, name: "</script>", box: { x: 1, y: 2, w: 3, h: 4 } }]],
+      ]),
+      3,
+    );
+    expect(layers).toEqual({ names: [["words", "</script>"]], at: [[[0, 1, 2, 3, 4]], 0, []] });
+    const picking = lookPage({ ...clean, draft, stamp, layers });
+    expect(picking).toContain("\\u003c/script>");
+    expect(picking.split("</script>")).toHaveLength(2);
+    // The page's script is one text put together here: that it reads as one is checked here too.
+    const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(picking)?.[1] ?? "";
+    expect(script).toContain("STAMP");
+    expect(() => new Script(script)).not.toThrow();
+    // The scenes under the film leave no gaps, and one not told in scenes is one stretch.
+    const two = [
+      { id: "a", from: 0, to: 50 },
+      { id: "b", from: 40, to: 90 },
+    ];
+    expect(stripScenes(two, 100)).toEqual([
+      { id: "a", from: 0, to: 40 },
+      { id: "b", from: 40, to: 100 },
+    ]);
+    expect(stripScenes([], 100)).toEqual([{ id: "The whole film", from: 0, to: 100 }]);
+    // What they dragged, with where it is now: measured, whatever the answer says.
+    const dragged = {
+      note: 1,
+      text: "Move it here.",
+      done: true,
+      did: "Moved.",
+      moved: {
+        frame: 3,
+        things: [
+          {
+            picked: { kind: "words" as const, name: "a", box: { x: 0, y: 0, w: 9, h: 9 } },
+            change: { move: { dx: 120, dy: -40 } },
+          },
+        ],
+      },
+    };
+    const placed = (now: Change | null) =>
+      lookPage({ ...clean, draft, stamp, earlier: [{ ...dragged, landed: [now] }] });
+    expect(placed({ move: { dx: 118, dy: -40 } })).toContain(
+      "Now where you put it, 120 px right and 40 px up",
+    );
+    expect(placed({ move: { dx: 20, dy: 0 } })).toContain(
+      "Now it is 20 px right from where it was",
+    );
+    expect(placed(null)).toContain("be measured in this draft");
+    // Several at once: said together when all are there, and by name the one that isn't.
+    const [a] = dragged.moved.things;
+    if (!a) throw new Error("no thing");
+    const both = {
+      ...dragged,
+      moved: { frame: 3, things: [a, { ...a, picked: { ...a.picked, name: "b" } }] },
+    };
+    const there: Change = { move: { dx: 120, dy: -40 } };
+    const group = (second: Change) =>
+      lookPage({ ...clean, draft, stamp, earlier: [{ ...both, landed: [there, second] }] });
+    expect(group(there)).toContain("Now where you put them, 120 px right and 40 px up");
+    expect(group({ move: { dx: 0, dy: 0 } })).toContain("1 of 2 are where you put them");
+    expect(group({ move: { dx: 0, dy: 0 } })).toContain("You moved b 120 px right and 40 px up");
+    // Resized and turned: said as it was left, not only where.
+    const change: Change = { resize: { x: 0.7, y: 0.7 }, rotate: 5 };
+    const shaped = (now: Change) =>
+      lookPage({
+        ...clean,
+        draft,
+        stamp,
+        earlier: [{ ...dragged, moved: { frame: 3, things: [{ ...a, change }] }, landed: [now] }],
+      });
+    expect(shaped(change)).toContain("Now as you left it, 70% of its size, turned 5° to the right");
+    expect(shaped({ resize: { x: 1, y: 1 }, rotate: 5 })).toContain(
+      "Now it is 100% of its size, turned 5° to the right, against how it was",
+    );
+    // The notes before, with what was done: words from the person and the agent, escaped.
+    const earlier = [
+      { note: 1, text: "Hold <b>", done: true, did: "One second more.", frame: 99999 },
+      { note: 2, text: "Bigger", done: false, did: "It would be cut." },
+    ];
+    const html = lookPage({ ...clean, draft, stamp, earlier });
+    expect(html).toContain("Hold &lt;b&gt;");
+    expect(html).toContain("<b>Not changed.</b> It would be cut.");
+    expect(html).toContain(`data-see="${String(input.frames - 1)}"`);
+    // A frame of another beat isn't where the change is: the middle of the note's own beat is.
+    const [first] = clean.scenes;
+    if (!first) throw new Error("no beats");
+    const moved = {
+      note: 1,
+      text: "Hold",
+      done: true,
+      did: "Held.",
+      frame: first.to,
+      beat: { id: first.id, frames: 1 },
+    };
+    expect(lookPage({ ...clean, draft, stamp, earlier: [moved] })).toContain(
+      `data-see="${String(Math.floor((first.from + first.to) / 2))}"`,
+    );
+    expect(lookPage({ ...clean, draft, stamp })).not.toContain("Your last notes");
+    expect(lookPage({ ...clean, draft: null, stamp })).not.toContain('class="notes"');
   });
 
   it("without a draft, shows the frames and says why nothing moves", () => {
@@ -342,5 +463,130 @@ describe("a code film played through", () => {
 
   it("keeps a button however briefly it shows", () => {
     expect(heldFindings([nothing(0), at(6, "button", 0), nothing(12)])).toHaveLength(1);
+  });
+});
+
+describe("where a thing the person dragged is now", () => {
+  const words = (x: number, y: number, name = "Hi") => ({
+    kind: "words" as const,
+    name,
+    box: { x, y, w: 100, h: 40 },
+  });
+  const layers = packLayers(
+    new Map([
+      [10, [words(10, 10)]],
+      [40, [words(10, 10), words(131, 60), words(130, 60, "Other")]],
+    ]),
+    60,
+  );
+  const move = { dx: 120, dy: 50 };
+  const change = { move };
+  const asked = { frame: 10, things: [{ picked: words(10, 10), change }] };
+
+  it("is measured at the same moment of its beat, though the beat starts later", () => {
+    expect(landed(layers, asked, undefined)).toEqual([{ move: { dx: 0, dy: 0 } }]);
+    const [now] = landed(layers, { ...asked, from: 0 }, { from: 30, to: 60 });
+    expect(now).toEqual({ move: { dx: 121, dy: 50 } });
+    expect(now && inPlace(change, now)).toBe(true);
+    expect(inPlace(change, { move: { dx: 100, dy: 50 } })).toBe(false);
+  });
+  it("is there by any of its sides, when its size changed with it", () => {
+    const risen = { ...words(10, -6), box: { x: 10, y: -6, w: 100, h: 56 } };
+    const things = [{ picked: risen, change: { move: { dx: 121, dy: 50 } } }];
+    expect(landed(layers, { frame: 40, things }, undefined)).toEqual([
+      { move: { dx: 121, dy: 50 } },
+    ]);
+  });
+  it("is unknown when nothing there has its name", () => {
+    expect(landed(layers, { ...asked, frame: 20 }, undefined)).toEqual([null]);
+  });
+  it("is measured for each thing of a group", () => {
+    const things = [
+      { picked: words(10, 10), change },
+      { picked: words(10, 10, "Gone"), change },
+    ];
+    expect(landed(layers, { frame: 40, things }, undefined)).toEqual([
+      { move: { dx: 121, dy: 50 } },
+      null,
+    ]);
+  });
+  it("keeps how round a thing is", () => {
+    const card = {
+      kind: "drawing" as const,
+      name: "a",
+      box: { x: 1, y: 2, w: 3, h: 4 },
+      radius: 8,
+    };
+    expect(packLayers(new Map([[0, [card]]]), 1).at).toEqual([[[0, 1, 2, 3, 4, 8]]]);
+  });
+  it("keeps the shape of someone cut out of a video, once for the frames alike", () => {
+    const body = (outline: number[][]) => ({
+      kind: "cutout" as const,
+      name: "layers/talk/person-1.webm",
+      box: { x: 1, y: 2, w: 3, h: 4 },
+      outline,
+    });
+    const line = [[0, 0, 1000, 0, 500, 1000]];
+    const other = [[0, 0, 1000, 0, 0, 1000]];
+    const packed = packLayers(
+      new Map([
+        [0, [body(line)]],
+        [1, [body(line)]],
+        [2, [body(other)]],
+      ]),
+      3,
+    );
+    expect(packed.at[1]).toBe(0);
+    expect(packed.outlines).toEqual({ 0: { 0: line }, 2: { 0: other } });
+  });
+  it("is said in words", () => {
+    expect(wayOf({ move: { dx: -5, dy: 12 } })).toBe("5 px left and 12 px down");
+    expect(wayOf({ move: { dx: 0, dy: 0 } })).toBe("0 px");
+    expect(wayOf({ resize: { x: 1.5, y: 1 }, rotate: -8 })).toBe(
+      "150% as wide, turned 8° to the left",
+    );
+  });
+
+  // A photo of 160 by 160, a little turned: what it takes up isn't its size.
+  const photo = (x: number, y: number, side: number, turn: number) => {
+    const c = Math.cos((turn * Math.PI) / 180) + Math.abs(Math.sin((turn * Math.PI) / 180));
+    const w = Math.round(side * c);
+    const box = { x: Math.round(x - w / 2), y: Math.round(y - w / 2), w, h: w };
+    return { kind: "media" as const, name: "a.jpg", box, turn, size: { w: side, h: side } };
+  };
+  const shaped = (now: ReturnType<typeof photo>, change: Change) =>
+    landed(
+      packLayers(new Map([[0, [now]]]), 1),
+      { frame: 0, things: [{ picked: photo(500, 400, 160, 5), change }] },
+      undefined,
+    )[0];
+  it("keeps how far a thing is turned, and its own size", () => {
+    const p = photo(500, 400, 160, 5);
+    expect(layersOn(packLayers(new Map([[0, [p]]]), 1), 0)).toEqual([p]);
+  });
+  it("measures the size and the turn asked for, about its middle", () => {
+    const change = { move: { dx: 40, dy: 0 }, resize: { x: 0.5, y: 0.5 }, rotate: 10 };
+    const right = shaped(photo(540, 400, 80, 15), change);
+    expect(right && inPlace(change, right)).toBe(true);
+    for (const wrong of [
+      photo(540, 400, 100, 15),
+      photo(540, 400, 80, 5),
+      photo(500, 400, 80, 15),
+    ]) {
+      const now = shaped(wrong, change);
+      expect(now && inPlace(change, now)).toBe(false);
+    }
+  });
+  it("turns the short way round", () => {
+    const now = shaped(photo(500, 400, 160, -175), { rotate: 180 });
+    expect(now && inPlace({ rotate: 180 }, now)).toBe(true);
+  });
+  it("draws a thing as it was left: straight, and how far to turn it", () => {
+    // Its middle is at half a pixel: what it takes up measures 173.
+    const p = photo(500, 400, 160, 5);
+    expect(shapeOf(p)).toEqual({ box: { x: 421, y: 321, w: 160, h: 160 }, turn: 5 });
+    expect(shapeOf(p, { resize: { x: 0.5, y: 0.5 }, rotate: -5 })).toEqual({
+      box: { x: 461, y: 361, w: 80, h: 80 },
+    });
   });
 });

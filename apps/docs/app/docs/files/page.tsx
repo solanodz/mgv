@@ -42,6 +42,9 @@ sheet/draft.mp4        the draft
 sheet/film.png         the film as a picture of its frames
 sheet/handoffs.png     each handoff, frame by frame
 stills.json            what was measured, and for which version
+notes.json             what you asked to change on the draft, sent from its page
+answers.json           what your agent did with each note
+notes/                 the frame of each note, with where you pointed marked
 approval.json          who approved which version, and when
 <film>.mp4             the final video`}</Block>
           ),

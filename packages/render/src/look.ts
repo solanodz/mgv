@@ -1,8 +1,12 @@
 // The Look page: the film playing in draft quality, each scene and each handoff looping next
 // to what it does in words, and the frames that were measured. One file a person opens.
 import type { LintFinding, SceneTold } from "@repo/schema";
+import type { Layers } from "./layers.js";
+import { answeredHtml, notesCss, notesScript, toolHtml, type AnsweredNote } from "./notes.js";
 import { baseCss, esc, readBlock } from "./page.js";
+import { stripCss, stripHtml, stripScenes } from "./scenes-strip.js";
 import type { Still } from "./sheet.js";
+import { toolCss } from "./tool-css.js";
 
 export type LookInput = {
   name: string;
@@ -22,6 +26,12 @@ export type LookInput = {
   scenes: SceneTold[];
   /** The draft video next to the page, when there is one. */
   draft: { file: string; width: number; height: number } | null;
+  /** Which draft this is: with it, a clean draft takes the person's notes. */
+  stamp?: string;
+  /** What each frame of the draft is made of: what a note can be about. */
+  layers?: Layers;
+  /** The person's notes on the draft before this one, and what was done with each. */
+  earlier?: AnsweredNote[];
   /** Why there is no draft, said to the person. */
   noDraft: string;
   /** Whether our faces sit next to the page, in fonts/. */
@@ -43,6 +53,8 @@ export function lookPage(i: LookInput): string {
   );
   const unmeasured = i.stills.filter((s) => s.report === null).length;
   const problems = geometric.length + unmeasured + i.lint.filter((f) => !f.waived).length;
+
+  const stamp = i.draft && problems === 0 ? i.stamp : undefined;
 
   const figure = (s: Still) => {
     const fails = s.report?.findings ?? [];
@@ -69,16 +81,23 @@ export function lookPage(i: LookInput): string {
     return `<details${failing ? " open" : ""}><summary>${String(list.length)} frame${list.length === 1 ? "" : "s"} measured</summary><div class="grid">${list.map(figure).join("")}</div></details>`;
   };
 
+  const ownOf = (s: SceneTold) =>
+    i.stills.filter(
+      (st) => st.kind !== "cut" && st.frame >= s.from && st.frame < (s.handoff?.from ?? i.frames),
+    );
+  /** The frame that stands for a scene. */
+  const restOf = (s: SceneTold) => {
+    const own = ownOf(s);
+    return own.find((st) => st.label.endsWith("at rest")) ?? own[0];
+  };
   const told = i.scenes
     .map((s) => {
-      const own = i.stills.filter(
-        (st) => st.kind !== "cut" && st.frame >= s.from && st.frame < (s.handoff?.from ?? i.frames),
-      );
+      const own = ownOf(s);
       const h = s.handoff;
       const cuts = h
         ? i.stills.filter((st) => st.kind === "cut" && st.frame >= h.from && st.frame <= h.to)
         : [];
-      const rest = own.find((st) => st.label.endsWith("at rest")) ?? own[0];
+      const rest = restOf(s);
       const scene = `<article class="scene">
         <div class="clip">${clip(s.from, s.to, rest, `Scene ${s.id}`)}</div>
         <div class="told">
@@ -116,12 +135,33 @@ export function lookPage(i: LookInput): string {
 
   // A film often opens on an empty frame: until it plays, it shows its first scene at rest.
   const poster = i.stills.find((s) => s.kind !== "cut" && s.label.endsWith("at rest"));
-  const film = i.draft
-    ? `<section class="film">
-      <video controls playsinline preload="metadata"${poster ? ` poster="${poster.image}"` : ""} src="${i.draft.file}"></video>
+  const video = i.draft
+    ? `<video controls playsinline preload="metadata"${poster ? ` poster="${poster.image}"` : ""} src="${i.draft.file}"></video>`
+    : "";
+  const film = stamp
+    ? ""
+    : i.draft
+      ? `<section class="film">
+      ${video}
       <p class="note">Draft quality, ${String(i.draft.width)} by ${String(i.draft.height)}, to watch it move and ask for changes. The final video is rendered in full quality only when you ask for it.</p>
     </section>`
-    : `<section class="film"><p class="note">${esc(i.noDraft)}</p></section>`;
+      : `<section class="film"><p class="note">${esc(i.noDraft)}</p></section>`;
+
+  const strip = stripScenes(
+    i.scenes.map((s) => ({ ...s, image: restOf(s)?.image })),
+    i.frames,
+  );
+  const earlier = i.earlier ?? [];
+  const tool = stamp
+    ? toolHtml({
+        name: i.name,
+        secs: secs(i.frames),
+        film: video,
+        strip: stripHtml(strip, { fps: i.fps, frames: i.frames }),
+        answers: earlier.length,
+        answered: answeredHtml(earlier, { fps: i.fps, frames: i.frames, beats: i.scenes }),
+      })
+    : "";
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -152,7 +192,8 @@ export function lookPage(i: LookInput): string {
     .scene { grid-template-columns: minmax(0, 1fr); gap: 20px; }${tall ? " .scene .clip { max-width: 240px; }" : ""}
     .handoff { grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 16px; padding-left: 0; }
   }
-</style></head><body><main>
+  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${stripCss}` : ""}
+</style></head><body>${tool}<main${stamp ? ' class="rest" hidden' : ""}>
   <header>
     <h1>${esc(i.name)}</h1>
     ${i.concept ? `<p class="concept">${esc(i.concept)}</p>` : ""}
@@ -199,6 +240,20 @@ export function lookPage(i: LookInput): string {
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+  ${
+    stamp
+      ? notesScript({
+          stamp,
+          fps: i.fps,
+          frames: i.frames,
+          width: i.width,
+          height: i.height,
+          layers: i.layers ?? { names: [], at: [] },
+          scenes: strip,
+          stops: i.scenes.flatMap((s) => (s.handoff ? [s.handoff.from, s.handoff.to] : [])),
+        })
+      : ""
   }
 </script>
 </body></html>`;

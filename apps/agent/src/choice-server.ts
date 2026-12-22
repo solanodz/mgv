@@ -24,8 +24,8 @@ const TYPES: Record<string, string> = {
   ".otf": "font/otf",
 };
 
-/** A choice is a few ids and a sentence: anything larger isn't one. */
-const MAX_BODY = 16 * 1024;
+/** A choice is a few ids and a sentence, and notes on a draft a page of text: no more. */
+const MAX_BODY = 128 * 1024;
 
 export type Received = { ok: true } | { ok: false; errors: { path: string; message: string }[] };
 
@@ -45,7 +45,11 @@ type Served = { key: string; dir: string };
  * Starts nothing until the first page is served. `receive` records what the person sent from the
  * page served under a key, and says what was wrong with it, which the page shows them.
  */
-export function choicePages(receive: (key: string, body: unknown) => Received): ChoicePages {
+export function choicePages(
+  receive: (key: string, body: unknown) => Received,
+  /** Makes a file a page asks for that isn't there yet, under "parts/"; false when it can't be. */
+  make?: (key: string, file: string, out: string) => Promise<boolean>,
+): ChoicePages {
   let server: Server | null = null;
   let port = 0;
   const byToken = new Map<string, Served>();
@@ -104,6 +108,13 @@ export function choicePages(receive: (key: string, body: unknown) => Received): 
     if (path !== root && !path.startsWith(root + sep)) {
       end(res, 404, "Not found.");
       return;
+    }
+    if (make && file.startsWith("parts/") && !existsSync(path)) {
+      const made = await make(served.key, file.slice("parts/".length), path).catch(() => false);
+      if (!made) {
+        end(res, 404, "Not found.");
+        return;
+      }
     }
     if (!existsSync(path) || !statSync(path).isFile()) {
       end(res, 404, "Not found.");

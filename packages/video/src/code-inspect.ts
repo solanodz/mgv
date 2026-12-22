@@ -2,7 +2,9 @@
 // was written: words cut by the frame or by their own box, ink a viewer can't read on its ground,
 // a button a video can't be clicked through, a picture or a face that isn't the page's.
 
-export type CodeRule = "cut" | "ink" | "overlap" | "button" | "material" | "font";
+import { outlineOf } from "./outline.js";
+
+export type CodeRule = "cut" | "ink" | "overlap" | "behind" | "button" | "material" | "font";
 
 export type CodeFinding = {
   rule: CodeRule;
@@ -16,15 +18,48 @@ export type CodeFinding = {
 /** What a frame shows: the words on it, and the files its pictures and videos come from. */
 export type Seen = { words: string; media: string[] };
 
+/** A place a person pointed at, as parts of the frame's width and height from its top left. */
+export type Mark = {
+  /** The things they picked, and how they left them. Boxes are straight: `turn` turns them. */
+  things?: { box: Box; turn?: number; to?: { box: Box; turn?: number } }[];
+  frame: number;
+  x: number;
+  y: number;
+  label: string;
+};
+
+/** Something on the frame a person could be pointing at. */
+export type Part = {
+  /** A cutout is a person or a thing told apart in a video. */
+  kind: "words" | "media" | "component" | "drawing" | "cutout";
+  /** The words, the file in the extraction, the component, or what a drawing says or is. */
+  name: string;
+  /** In frame pixels. */
+  box: { x: number; y: number; w: number; h: number };
+  /** How round its corners are, in frame pixels, when they are. */
+  radius?: number;
+  /** How far it is turned, in degrees to the right, when it is; `box` is then what it takes up. */
+  turn?: number;
+  /** Its own size when it is turned, as it would be straight. */
+  size?: { w: number; h: number };
+  /**
+   * Its shape when it isn't its box: lines [x, y, x, y…] from 0 to 1000 across its own width and
+   * height, filled together with the even-odd rule.
+   */
+  outline?: number[][];
+};
+
 export type CodeReport = {
   frame: number;
   findings: CodeFinding[];
   underCamera: string[];
   seen: Seen;
+  /** For each mark on this frame, what is there, the most specific first. */
+  pointed?: { label: string; parts: Part[] }[];
 };
 
 /** The nearest block that holds `el`: the line or paragraph a run of words belongs to. */
-function blockOf(el: Element, root: Element): Element {
+export function blockOf(el: Element, root: Element): Element {
   for (let n: Element | null = el; n && n !== root; n = n.parentElement) {
     const d = getComputedStyle(n).display;
     if (d !== "inline" && d !== "inline-block" && d !== "contents") return n;
@@ -42,14 +77,14 @@ export type Allowed = {
   buttons: string[];
 };
 
-type Box = CodeFinding["box"];
+export type Box = CodeFinding["box"];
 
 /** Pixels a box may stray past an edge before it counts. */
 const TOLERANCE = 2;
 /** Below this opacity a thing is passing, not shown. */
 const SEEN = 0.9;
 
-const intersect = (a: Box, b: Box): Box => {
+export const intersect = (a: Box, b: Box): Box => {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
   return {
@@ -59,16 +94,16 @@ const intersect = (a: Box, b: Box): Box => {
     h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y),
   };
 };
-const area = (b: Box) => b.w * b.h;
-const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });
-const short = (text: string) => {
+export const area = (b: Box) => b.w * b.h;
+export const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });
+export const short = (text: string) => {
   const t = text.replace(/\s+/g, " ").trim();
   return t.length > 48 ? `"${t.slice(0, 45)}…"` : `"${t}"`;
 };
 const norm = (family: string) => family.toLowerCase().replace(/["'\s_-]/g, "");
 
 /** Product of opacities from `el` up to `root`, or 0 when hidden. */
-function shown(el: Element, root: Element): number {
+export function shown(el: Element, root: Element): number {
   let o = 1;
   for (let n: Element | null = el; n && n !== root.parentElement; n = n.parentElement) {
     const s = getComputedStyle(n);
@@ -100,7 +135,7 @@ export function insetOf(path: string, b: Box): Box {
 }
 
 /** Where `el` can be seen: what its ancestors clip (overflow, inset clip-paths), intersected. */
-function clipOf(el: Element, root: Element): Box {
+export function clipOf(el: Element, root: Element): Box {
   let box: Box = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
   for (let n: Element | null = el; n && n !== root; n = n.parentElement) {
     const s = getComputedStyle(n);
@@ -114,7 +149,7 @@ function clipOf(el: Element, root: Element): Box {
 }
 
 type RGBA = [number, number, number, number];
-function rgba(css: string): RGBA | null {
+export function rgba(css: string): RGBA | null {
   const m = /rgba?\(([^)]+)\)/.exec(css);
   if (!m?.[1]) return null;
   const p = m[1]
@@ -142,7 +177,11 @@ type Point = { x: number; y: number };
  * when a clip leaves it out (it isn't hit) or something opaque is drawn over it. The ground is
  * null when a picture, a gradient or something half transparent is behind.
  */
-function lookAt(p: Point, text: Element, root: Element): { seen: boolean; ground: RGBA | null } {
+export function lookAt(
+  p: Point,
+  text: Element,
+  root: Element,
+): { seen: boolean; ground: RGBA | null } {
   const stack = document.elementsFromPoint(p.x, p.y);
   const at = stack.indexOf(text);
   if (at < 0) return { seen: false, ground: null };
@@ -166,8 +205,150 @@ function lookAt(p: Point, text: Element, root: Element): { seen: boolean; ground
   return { seen: true, ground: null };
 }
 
+/** Where a point of a box falls on a picture that covers it, as parts of the picture. */
+export function onCover(p: Point, box: Box, natural: { w: number; h: number }): Point {
+  const k = Math.max(box.w / natural.w, box.h / natural.h);
+  return {
+    x: 0.5 + (p.x - box.x - box.w / 2) / (natural.w * k),
+    y: 0.5 + (p.y - box.y - box.h / 2) / (natural.h * k),
+  };
+}
+
+/** The room a thing of this size takes up once it is turned. */
+export function takes({ w, h }: { w: number; h: number }, turn: number) {
+  const c = Math.abs(Math.cos((turn * Math.PI) / 180));
+  const s = Math.abs(Math.sin((turn * Math.PI) / 180));
+  return { w: w * c + h * s, h: w * s + h * c };
+}
+
+/** How far a thing is turned, in degrees to the right, and scaled, by itself and what it is in. */
+export function turnOf(el: Element, root: Element): { turn: number; scale: number } {
+  let turn = 0;
+  let scale = 1;
+  for (let e: Element | null = el; e && e !== root; e = e.parentElement) {
+    const s = getComputedStyle(e);
+    if (s.transform !== "none") {
+      const m = new DOMMatrix(s.transform);
+      turn += (Math.atan2(m.b, m.a) * 180) / Math.PI;
+      scale *= Math.hypot(m.a, m.b);
+    }
+    if (s.rotate !== "none") turn += parseFloat(s.rotate) || 0;
+    if (s.scale !== "none") scale *= parseFloat(s.scale) || 1;
+  }
+  return { turn: Math.round((turn - 360 * Math.round(turn / 360)) * 10) / 10, scale };
+}
+
+/** Someone or something cut out of a video, where it is on the frame. */
+export type Cutout = {
+  el: Element;
+  /** The address of its layer. */
+  src: string;
+  /** Whether it is at a point, its own shape and not its box. */
+  at: (p: Point) => boolean;
+  /** Its shape and the room it takes; null when none of it is on the frame. */
+  part: (Pick<Part, "box" | "turn" | "size"> & { outline: number[][]; places: Point[] }) | null;
+};
+
+/**
+ * The people and things cut out of a video on this frame. Read for the person to pick from, those
+ * in a video that plays whole too, and those not all there yet.
+ */
+export function cutoutsOf(root: Element, reading = false): Cutout[] {
+  const least = reading ? 0.3 : SEEN;
+  const frame = boxOf(root.getBoundingClientRect());
+  return [...root.querySelectorAll("[data-gtv-cutout] > *")].flatMap((el): Cutout[] => {
+    const picture = el as HTMLImageElement & HTMLCanvasElement;
+    const natural = {
+      w: picture.naturalWidth || picture.width,
+      h: picture.naturalHeight || picture.height,
+    };
+    // In a video that plays whole its layer is there to be read, not seen: what shows is the video.
+    const showing = el.closest("[data-gtv-unseen]")?.parentElement ?? el;
+    if (showing !== el && !reading) return [];
+    if (!natural.w || !natural.h || !picture.offsetWidth || shown(showing, root) < least) return [];
+    const canvas = document.createElement("canvas");
+    // Small: where a body is, not the shape of its hair.
+    const k = Math.min(1, 360 / Math.max(natural.w, natural.h));
+    const w = (canvas.width = Math.max(1, Math.round(natural.w * k)));
+    const h = (canvas.height = Math.max(1, Math.round(natural.h * k)));
+    const draw = canvas.getContext("2d", { willReadFrequently: true });
+    if (!draw) return [];
+    draw.drawImage(picture, 0, 0, w, h);
+    const { data } = draw.getImageData(0, 0, w, h);
+
+    const { turn, scale } = turnOf(el, root);
+    const own = { x: 0, y: 0, w: picture.offsetWidth, h: picture.offsetHeight };
+    const around = boxOf(el.getBoundingClientRect());
+    const middle = { x: around.x + around.w / 2, y: around.y + around.h / 2 };
+    const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+    const cover = Math.max(own.w / natural.w, own.h / natural.h);
+    /** A place of the picture, in cells, on the frame. */
+    const onFrame = (x: number, y: number): Point => {
+      const dx = (x / w - 0.5) * natural.w * cover * scale;
+      const dy = (y / h - 0.5) * natural.h * cover * scale;
+      return { x: middle.x + dx * c - dy * s, y: middle.y + dx * s + dy * c };
+    };
+    const at = (p: Point) => {
+      const [dx, dy] = [(p.x - middle.x) / scale, (p.y - middle.y) / scale];
+      const inside = { x: own.w / 2 + dx * c + dy * s, y: own.h / 2 - dx * s + dy * c };
+      const on = onCover(inside, own, natural);
+      if (on.x < 0 || on.x >= 1 || on.y < 0 || on.y >= 1) return false;
+      return (data[(Math.floor(on.y * h) * w + Math.floor(on.x * w)) * 4 + 3] ?? 0) > 127;
+    };
+
+    // What of it is on the frame: its box and its shape are of that.
+    const limit = intersect(clipOf(el, root), frame);
+    const on = new Uint8Array(w * h);
+    let [x0, y0, x1, y1] = [w, h, -1, -1];
+    const cells: number[] = [];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if ((data[(y * w + x) * 4 + 3] ?? 0) <= 127) continue;
+        const p = onFrame(x + 0.5, y + 0.5);
+        if (p.x < limit.x || p.y < limit.y || p.x > limit.x + limit.w || p.y > limit.y + limit.h)
+          continue;
+        on[y * w + x] = 1;
+        cells.push(y * w + x);
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x + 1);
+        y1 = Math.max(y1, y + 1);
+      }
+    const src = el.closest("[data-gtv-src]")?.getAttribute("data-gtv-src") ?? "";
+    // A few cells are an edge that hasn't left yet, not someone.
+    if (cells.length < w * h * 0.0005) return [{ el, src, at, part: null }];
+    const size = {
+      w: ((x1 - x0) / w) * natural.w * cover * scale,
+      h: ((y1 - y0) / h) * natural.h * cover * scale,
+    };
+    const turned = Math.abs(turn) >= 0.5;
+    const room = turned ? takes(size, turn) : size;
+    const mid = onFrame((x0 + x1) / 2, (y0 + y1) / 2);
+    return [
+      {
+        el,
+        src,
+        at,
+        part: {
+          box: { x: mid.x - room.w / 2, y: mid.y - room.h / 2, ...room },
+          ...(turned ? { turn, size: { w: Math.round(size.w), h: Math.round(size.h) } } : {}),
+          outline: outlineOf(on, w, h).map((line) =>
+            line.map((v, i) =>
+              Math.round(i % 2 ? ((v - y0) / (y1 - y0)) * 1000 : ((v - x0) / (x1 - x0)) * 1000),
+            ),
+          ),
+          places: Array.from({ length: 12 }, (_, i) => {
+            const cell = cells[Math.floor(((i + 0.5) / 12) * cells.length)] ?? 0;
+            return onFrame((cell % w) + 0.5, Math.floor(cell / w) + 0.5);
+          }),
+        },
+      },
+    ];
+  });
+}
+
 /** The address a picture really comes from: a video frame is served through the renderer's proxy. */
-function sourceOf(url: string): string {
+export function sourceOf(url: string): string {
   try {
     const u = new URL(url, window.location.href);
     const proxied = u.searchParams.get("src");
@@ -177,7 +358,61 @@ function sourceOf(url: string): string {
   }
 }
 
-export function measureCodeFrame(root: HTMLElement, allowed: Allowed, frame: number): CodeReport {
+/** How near something a point has to be to be about it, as a part of the frame's width. */
+const NEAR = 0.012;
+
+/**
+ * What a point is on, from the top down: a word, its card, the picture behind. With nothing
+ * under it, what is near enough that a hand could have meant it, the smallest first.
+ */
+export function partsAt(parts: (Part & { depth: number })[], p: Point, frameWidth: number): Part[] {
+  const within = (room: number) =>
+    parts.filter(
+      ({ box: b }) =>
+        p.x >= b.x - room &&
+        p.x <= b.x + b.w + room &&
+        p.y >= b.y - room &&
+        p.y <= b.y + b.h + room,
+    );
+  const on = within(0);
+  return (on.length ? on : within(frameWidth * NEAR))
+    .sort((a, b) => (on.length ? a.depth - b.depth : 0) || area(a.box) - area(b.box))
+    .slice(0, 3)
+    .map(({ kind, name, box }) => ({ kind, name, box }));
+}
+
+/** The place in a box nearest to a point, a little inside its edges: a click beside a thin line is about the line. */
+export function nearestIn(b: Box, p: Point): Point {
+  const room = Math.min(8, b.w / 2, b.h / 2);
+  return {
+    x: Math.min(Math.max(p.x, b.x + room), b.x + b.w - room),
+    y: Math.min(Math.max(p.y, b.y + room), b.y + b.h - room),
+  };
+}
+
+export const union = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y,
+  };
+};
+export const rounded = (b: Box): Box => ({
+  x: Math.round(b.x),
+  y: Math.round(b.y),
+  w: Math.round(b.w),
+  h: Math.round(b.h),
+});
+
+export function measureCodeFrame(
+  root: HTMLElement,
+  allowed: Allowed,
+  frame: number,
+  marks: Mark[] = [],
+): CodeReport {
   const findings: CodeFinding[] = [];
   const frameBox = boxOf(root.getBoundingClientRect());
   const fonts = new Set(allowed.fonts.map(norm));
@@ -222,6 +457,7 @@ export function measureCodeFrame(root: HTMLElement, allowed: Allowed, frame: num
   hits.textContent = "* { pointer-events: auto !important; }";
   document.head.append(hits);
 
+  const cutouts = cutoutsOf(root);
   const said: string[] = [];
   const runs: { text: string; el: Element; box: Box }[] = [];
   const media = new Set<string>();
@@ -271,6 +507,36 @@ export function measureCodeFrame(root: HTMLElement, allowed: Allowed, frame: num
     if (opacity < SEEN) continue;
     const words = short(text);
     const style = getComputedStyle(el);
+
+    // Behind a person is where some words go; lost behind them, they say nothing. Looked at
+    // finely: a head between two words hides neither.
+    if (cutouts.length) {
+      const places = rects.flatMap((r) => {
+        const row = intersect(intersect(boxOf(r), clip), frameBox);
+        if (area(row) <= 0) return [];
+        return [0.35, 0.5, 0.65].flatMap((v) =>
+          Array.from({ length: 16 }, (_, i) => ({
+            x: row.x + (row.w * (i + 0.5)) / 16,
+            y: row.y + row.h * v,
+          })),
+        );
+      });
+      const lost = places.filter((p) => {
+        const stack = document.elementsFromPoint(p.x, p.y);
+        const me = stack.indexOf(el);
+        return cutouts.some((c) => {
+          const over = stack.indexOf(c.el);
+          return over >= 0 && (me < 0 || over < me) && c.at(p);
+        });
+      });
+      if (lost.length > places.length * 0.4)
+        addWords(el, text, {
+          rule: "behind",
+          message:
+            "is mostly hidden behind the person or thing in front of it: move it to where they aren't (their reach says where they are), or make it larger than they are.",
+          box: onFrame,
+        });
+    }
 
     // A run's box is its font's whole height, above the caps and below the descenders: a sliver
     // past the top or bottom is room, not words. Its sides are tight: a tenth of its height lost
@@ -413,11 +679,112 @@ export function measureCodeFrame(root: HTMLElement, allowed: Allowed, frame: num
     });
   }
 
+  const here = marks.filter((m) => m.frame === frame);
+  const pointed = here.map((m): { label: string; parts: Part[] } => {
+    const at = { x: frameBox.x + m.x * frameBox.w, y: frameBox.y + m.y * frameBox.h };
+    const stack = document.elementsFromPoint(at.x, at.y);
+    /** How many things are drawn over the first of `els` that is under the point. */
+    const depthOf = (els: Element[]) => {
+      const i = stack.findIndex((e) => els.includes(e));
+      return i < 0 ? stack.length : i;
+    };
+    const parts: (Part & { depth: number })[] = [];
+    const put = (kind: Part["kind"], name: string, box: Box, depth: number) => {
+      if (area(box) >= 1) parts.push({ kind, name, box: rounded(box), depth });
+    };
+    // A line split into spans to move them one by one is one line to whoever points at it.
+    const said = new Map<Element, { words: string[]; box: Box; els: Element[] }>();
+    for (const r of runs) {
+      const block = blockOf(r.el, root);
+      const line = said.get(block);
+      if (line) {
+        line.words.push(r.text);
+        line.box = union(line.box, r.box);
+        line.els.push(r.el);
+      } else said.set(block, { words: [r.text], box: r.box, els: [block, r.el] });
+    }
+    for (const { words, box, els } of said.values())
+      // Letters moved one by one are a word; words moved one by one are a line.
+      put(
+        "words",
+        short(words.join(words.every((w) => w.length === 1) ? "" : " ")),
+        box,
+        depthOf(els),
+      );
+    for (const mark of root.querySelectorAll("[data-gtv-component]")) {
+      const boxes = [...mark.querySelectorAll("*")]
+        .filter((el) => shown(el, root) >= 0.3)
+        .map((el) =>
+          intersect(intersect(boxOf(el.getBoundingClientRect()), clipOf(el, root)), frameBox),
+        )
+        .filter((b) => area(b) > 64);
+      if (boxes.length)
+        put(
+          "component",
+          mark.getAttribute("data-gtv-component") ?? "",
+          boxes.reduce(union),
+          // Under its own words, over everything it is drawn on.
+          depthOf([mark, ...mark.querySelectorAll("*")]) + 0.5,
+        );
+    }
+    // What something opaque covers isn't what they see there.
+    const sees = (el: Element) => {
+      if (shown(el, root) < 0.3) return false;
+      const box = intersect(boxOf(el.getBoundingClientRect()), frameBox);
+      return area(box) >= 1 && lookAt(nearestIn(box, at), el, root).seen;
+    };
+    const taken = new Set<Element>();
+    for (const { el, url } of pictures) {
+      taken.add(el);
+      if (!sees(el) || url.startsWith("data:")) continue;
+      const path = sourceOf(url);
+      const from = path.indexOf(allowed.base);
+      if (el.closest("[data-gtv-cutout]")) {
+        // Its layer is as large as the video: it is only where its body is.
+        const c = cutouts.find((x) => x.el === el);
+        const file = from >= 0 ? path.slice(from + allowed.base.length) : path;
+        if (c?.part && c.at(at)) put("cutout", decodeURIComponent(file), c.part.box, depthOf([el]));
+        continue;
+      }
+      put(
+        "media",
+        from >= 0 ? decodeURIComponent(path.slice(from + allowed.base.length)) : path,
+        intersect(boxOf(el.getBoundingClientRect()), frameBox),
+        depthOf([el]),
+      );
+    }
+    for (const el of root.querySelectorAll("*")) {
+      if (taken.has(el) || el.parentElement?.closest("svg")) continue;
+      const s = getComputedStyle(el);
+      const tag = el.tagName.toLowerCase();
+      const art = tag === "svg" || tag === "canvas";
+      const solid = (rgba(s.backgroundColor)?.[3] ?? 0) > 0.05;
+      const filled = solid || s.backgroundImage !== "none";
+      const lined = parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none";
+      if (!art && !filled && !lined) continue;
+      const box = intersect(boxOf(el.getBoundingClientRect()), frameBox);
+      // The frame's own ground is behind everything: it is what no one points at.
+      if (area(box) > area(frameBox) * 0.9 || !sees(el)) continue;
+      const text = el.textContent.trim();
+      const looks = art
+        ? tag
+        : solid
+          ? `a shape in ${s.backgroundColor}`
+          : filled
+            ? "a shape with a gradient"
+            : `an outline in ${s.borderTopColor}`;
+      put("drawing", text ? `with ${short(text)}` : looks, box, depthOf([el]));
+    }
+    if (m.things) return { label: m.label, parts: [] };
+    return { label: m.label, parts: partsAt(parts, at, frameBox.w) };
+  });
+
   hits.remove();
   return {
     frame,
     findings,
     underCamera: [],
     seen: { words: said.join(" ").replace(/\s+/g, " "), media: [...media].sort() },
+    ...(here.length ? { pointed } : {}),
   };
 }

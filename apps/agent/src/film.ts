@@ -7,9 +7,10 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { filmTimeline, validateFilm, type Film, type FilmFacts } from "@repo/schema";
 import { LIKE } from "@repo/render";
+import { footageIn } from "./footage.ts";
 import { canDo, timelinesOf } from "./can.ts";
 import { feelOf, saysOf } from "./reading.ts";
 
@@ -67,6 +68,8 @@ export type DnaLike = {
     /** The logo recorded as it moves on the page, when it does. */
     logoMotion?: string | null;
     videos: {
+      /** What the person calls it, when it is a video of theirs. */
+      label?: string;
       file: string | null;
       poster?: string | null;
       w: number;
@@ -88,13 +91,20 @@ export type DnaLike = {
   screens?: { file: string; heading: string }[];
 };
 
-export const readDna = (dir: string) =>
-  JSON.parse(readFileSync(join(dir, "dna.json"), "utf8")) as DnaLike;
+/** What was read in the page, with the videos the person added to it. */
+export const readDna = (dir: string): DnaLike => {
+  const dna = JSON.parse(readFileSync(join(dir, "dna.json"), "utf8")) as DnaLike;
+  const own = footageIn(dir);
+  return own.length
+    ? { ...dna, media: { ...dna.media, videos: [...own, ...dna.media.videos] } }
+    : dna;
+};
 
+/** Every file under a folder, named with "/" on Windows too: these are what a film asks for. */
 function files(dir: string, root = dir): string[] {
   return readdirSync(dir).flatMap((f) => {
     const p = join(dir, f);
-    return statSync(p).isDirectory() ? files(p, root) : [relative(root, p)];
+    return statSync(p).isDirectory() ? files(p, root) : [relative(root, p).split(sep).join("/")];
   });
 }
 

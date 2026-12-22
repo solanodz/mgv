@@ -21,7 +21,14 @@ import {
   type ComponentMeta,
   type LintFinding,
 } from "@repo/schema";
-import type { ComponentReading, ScriptAct, ScriptFinding } from "@repo/render";
+import type {
+  ComponentReading,
+  CutVideo,
+  PartBox,
+  ScriptAct,
+  ScriptFinding,
+  VideoFacts,
+} from "@repo/render";
 import { z } from "zod";
 import { loadReference, syncBrands } from "./brand.ts";
 import {
@@ -42,6 +49,7 @@ import {
   saveMaterial,
   saveMaterialChoice,
 } from "./material.ts";
+import { noteBeats, notesOn, saveAnswers, unanswered, type Answer, type Picked } from "./notes.ts";
 import {
   type Carries,
   castOf,
@@ -114,6 +122,14 @@ import {
   sameOptions,
 } from "./variety.ts";
 import { compileFilm } from "./code.ts";
+import {
+  footagePlace,
+  footageProblem,
+  layersFolder,
+  layersLook,
+  saveFootage,
+  saveLayers,
+} from "./footage.ts";
 import { READING_GUIDE } from "./craft.ts";
 import {
   checkSketches,
@@ -162,6 +178,12 @@ export type StillsReport = {
   unmeasured: number;
   /** The whole film as a draft video, made once the stills are clean. */
   draft?: string;
+  /** Which draft it is, new every time: the person's notes are on one draft. */
+  stamp?: string;
+  /** How many frames the film has. */
+  frames?: number;
+  /** Where what the person dragged on the draft before is in this one: measured. */
+  moves?: string[];
   /** A film written as code: the beats it exports, and what each still shows. */
   beats?: { id: string; from: number; to: number }[];
   looks?: { frame: number; seen: Seen }[];
@@ -238,6 +260,28 @@ export type ToolContext = {
   renderVideo: (file: string, out: string) => Promise<void>;
   /** Renders sketches written as code, measured and then playing, and the page they're picked on. */
   renderCodeSketches?: (p: CodeSketchesToRender) => Promise<CodeSketchesReport>;
+  /** The frame of each of the person's notes, marked, and what they pointed at in it. */
+  showNotes?: (
+    file: string,
+    notes: {
+      note: number;
+      frame: number;
+      point: { x: number; y: number } | null;
+      span?: { from: number; to: number };
+      picked?: Picked[];
+    }[],
+  ) => Promise<
+    {
+      note: number;
+      picture: string;
+      across?: { frame: number; picture: string }[];
+      on: {
+        kind: string;
+        name: string;
+        box: { x: number; y: number; w: number; h: number };
+      }[];
+    }[]
+  >;
   /** Plays a compiled code film of an extraction as one picture of frames with their times. */
   renderCodeStrip?: (p: {
     reference: string;
@@ -245,6 +289,15 @@ export type ToolContext = {
     title: string;
     out: string;
   }) => Promise<string>;
+  /** Brings a person's video to what a film plays, at `to`, with a picture of it. */
+  takeVideo?: (from: string, to: string, poster: string) => Promise<VideoFacts>;
+  /** Tells who and what is in a video apart from what is behind; null when nothing stands out. */
+  cutVideo?: (p: {
+    file: string;
+    outDir: string;
+    pointed: PartBox[];
+    onProgress?: (part: number) => void;
+  }) => Promise<CutVideo | null>;
   /** Renders a proposal's sketches, measured and then playing, and the page that shows them. */
   renderProposal: (proposal: ProposalToRender) => Promise<ProposalReport>;
   /** The renderer's public/ folder: a storyboard's `src` paths are relative to it. */
@@ -719,7 +772,8 @@ export function chooseAngle(ctx: ToolContext, reference: string, choice: unknown
 
 // ── The story ──────────────────────────────────────────────────────────────────
 
-export type PageKind = "angle" | "material" | "story" | "film" | "ending" | "redo" | "sketches";
+export type PageKind =
+  "angle" | "material" | "story" | "film" | "ending" | "redo" | "sketches" | "notes";
 
 /**
  * After the brief: everything the page has that a film can show, laid out for the person to pick
@@ -761,7 +815,7 @@ export async function showMaterial(ctx: ToolContext, reference: string) {
     if (!file) return undefined;
     const from = join(dir, file);
     if (!existsSync(from)) return undefined;
-    const to = join("material", file.replaceAll("/", "-"));
+    const to = `material/${file.replaceAll("/", "-")}`;
     mkdirSync(join(out, "material"), { recursive: true });
     copyFileSync(from, join(out, to));
     return to;
@@ -888,7 +942,7 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
   const pictureOf = (file: string) => {
     const from = join(dir, file);
     if (!existsSync(from)) return undefined;
-    const to = join("material", file.replaceAll("/", "-"));
+    const to = `material/${file.replaceAll("/", "-")}`;
     mkdirSync(join(out, "material"), { recursive: true });
     copyFileSync(from, join(out, to));
     return to;
@@ -1872,18 +1926,7 @@ export async function lookAtVideo(ctx: ToolContext, reference: string, src: stri
   const dir = referenceDir(ctx.workDir, reference);
   if (!existsSync(join(dir, "dna.json")))
     return { error: `There is no extraction "${reference}". Run extract_reference first.` };
-  const dna = JSON.parse(readFileSync(join(dir, "dna.json"), "utf8")) as {
-    media: {
-      videos: {
-        file?: string | null;
-        seconds?: number | null;
-        w: number;
-        h: number;
-        natural?: number[];
-      }[];
-    };
-  };
-  const videos = dna.media.videos.filter((v) => v.file);
+  const videos = readDna(dir).media.videos.filter((v) => v.file);
   const v = videos.find((x) => x.file === src);
   if (!v)
     return {
@@ -1928,6 +1971,108 @@ export default function Look() {
     size: `${String(width)}x${String(height)}`,
     strip,
     next: "Look at the strip. Choose the stretch that shows what the beat says, with no button in it (a video can't be clicked, and no check reads the words inside one), and play only that: trimBefore and trimAfter on OffthreadVideo, in frames.",
+  };
+}
+
+/**
+ * Takes in a video the person gave for their film: someone explaining the service, the product in
+ * use. It joins the page's material, for the person to pick from.
+ */
+export async function addVideo(ctx: ToolContext, reference: string, path: string, label = "") {
+  if (!VIDEO_NAME.test(reference))
+    return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
+  const dir = referenceDir(ctx.workDir, reference);
+  if (!existsSync(join(dir, "dna.json")))
+    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  if (!isAbsolute(path)) return { error: "Give the video's full path, as the person gave it." };
+  const problem = footageProblem(path);
+  if (problem) return { error: problem };
+  if (!ctx.takeVideo) return { error: "Videos can't be taken in here." };
+  const place = await footagePlace(path);
+  mkdirSync(join(dir, "footage"), { recursive: true });
+  let facts: VideoFacts;
+  try {
+    facts = await ctx.takeVideo(path, join(dir, place.file), join(dir, place.poster));
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  const one = saveFootage(dir, place, label, facts);
+  return {
+    added: true,
+    src: one.file,
+    size: `${String(one.w)}x${String(one.h)}`,
+    seconds: one.seconds,
+    sound: facts.sound,
+    poster: join(dir, one.poster ?? ""),
+    next: `It is part of the page's material now, as "${one.file}": show_material again if the person already saw it, so they can pick it. look_at_video shows what happens in it and when. If someone or something in it matters to the film, separate_video: the film can put things behind them, and the person can pick them on the draft to say what to change.`,
+  };
+}
+
+/** Takes a video of the material apart: who and what is in it, and what is behind them. */
+export async function separateVideo(
+  ctx: ToolContext,
+  reference: string,
+  src: string,
+  things: PartBox[] = [],
+  onProgress?: (part: number) => void,
+) {
+  if (!VIDEO_NAME.test(reference))
+    return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
+  const dir = referenceDir(ctx.workDir, reference);
+  if (!existsSync(join(dir, "dna.json")))
+    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  const videos = readDna(dir).media.videos.flatMap((v) => (v.file ? [v.file] : []));
+  if (!videos.includes(src))
+    return {
+      error: `The extraction has no video "${src}". It has: ${videos.join(", ") || "none"}. A video the person gives goes in with add_video.`,
+    };
+  if (!ctx.cutVideo || !ctx.renderCodeStrip) return { error: "Videos can't be taken apart here." };
+  let cut: CutVideo | null;
+  try {
+    cut = await ctx.cutVideo({
+      file: join(dir, src),
+      outDir: join(dir, layersFolder(src)),
+      pointed: things,
+      ...(onProgress ? { onProgress } : {}),
+    });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  if (!cut)
+    return {
+      separated: false,
+      error: `Nobody and nothing stands out in "${src}". If there is someone or something in it you want apart, say where with things: a box around it, a little larger than it is.`,
+    };
+  const layers = saveLayers(dir, src, cut);
+  const at = join(ctx.workDir, ".sketches", reference, "videos");
+  mkdirSync(at, { recursive: true });
+  const id = `layers-${src.replace(/[^a-z0-9]+/gi, "-")}`;
+  const entry = join(at, `${id}.tsx`);
+  writeFileSync(entry, layersLook(layers));
+  const compiled = await compileFilm(entry, dir, reference);
+  if (!compiled.ok) return { error: "The layers can't be played.", errors: compiled.errors };
+  const module = join(at, `${id}.js`);
+  writeFileSync(module, compiled.code);
+  await stage(ctx, reference);
+  const strip = await ctx.renderCodeStrip({
+    reference,
+    module,
+    title: `${src}, taken apart`,
+    out: join(at, `${id}.png`),
+  });
+  return {
+    separated: true,
+    src,
+    size: `${String(layers.width)}x${String(layers.height)}`,
+    seconds: layers.seconds,
+    subjects: layers.subjects.map(({ id: name, kind, reach, onScreen }) => ({
+      id: name,
+      kind,
+      reach,
+      onScreen,
+    })),
+    strip,
+    next: `Look at the strip: each moment has the video whole, what is behind, and each subject alone over pink. Check that nobody is missing a part and nothing else came along, and that each person is one (something that stands out can be taken for somebody); people come out cleaner than things. In a film or a sketch, <Layered video={layers["${src}"]} during={[from, to]}> puts its children behind the subjects for those frames, and plays the video whole on the rest (get_film_craft, "Behind the person"). reach is the room each one takes up as it moves, [x, y, w, h] in parts of the video: what goes behind has to show outside it.`,
   };
 }
 
@@ -2131,12 +2276,28 @@ export async function readComponent(ctx: ToolContext, reference: string, compone
   };
 }
 
-export async function renderStills(ctx: ToolContext, name: string) {
+export async function renderStills(ctx: ToolContext, name: string, answers: Answer[] = []) {
   const story = current(ctx, name);
   if (!story) return { error: `There is no film "${name}". Write it with write_film.` };
   const p = paths(ctx, name);
   const ref = filmReference(story.text);
   if (!ref && ctx.filmsOnly) return { error: NOT_A_FILM(name) };
+  // The person reads what was done with their notes next to the new draft: every one is answered.
+  const asked = notesOn(ctx.workDir, name);
+  if (asked && answers.some((a) => a.done) && readStills(p.stills)?.hash === story.hash)
+    return {
+      error:
+        "The film is the same one the person wrote their notes on: change film.tsx with write_film_code before you answer that a note is done.",
+    };
+  if (answers.length) {
+    const r = saveAnswers(ctx.workDir, name, answers);
+    if (!r.ok) return { error: r.error };
+  }
+  const waiting = unanswered(ctx.workDir, name);
+  if (waiting.length)
+    return {
+      error: `The person sent notes you haven't answered: ${waiting.map((n) => `${String(n.note)} ("${n.text}")`).join(", ")}. Call wait_for_notes to read them in full, change the film, and call render_stills with answers: what you did with each one.`,
+    };
   let look: string[] = [];
   let brief: ReturnType<typeof briefOf> = null;
   let chosen: ReturnType<typeof chosenOf> = null;
@@ -2213,8 +2374,14 @@ export async function renderStills(ctx: ToolContext, name: string) {
   }
   const clean = report.findings.length === 0 && report.unmeasured === 0;
   // A clean film is looked at moving: its page opens in front of the person, once per version.
-  const opened = clean && ctx.open !== undefined;
-  if (opened) ctx.open?.(report.sheet);
+  // Notes sent while this one rendered are on the draft before it, and come first.
+  const late = unanswered(ctx.workDir, name).length > 0;
+  const opened = clean && !late && ctx.open !== undefined;
+  // Served, so the person can send what they would change from the page itself.
+  const served =
+    clean && report.draft && report.stamp
+      ? await servePage(ctx, name, report.sheet, "notes")
+      : null;
   // What each look saw is for the checks above, not for the agent to read.
   const shown = { ...report };
   delete shown.looks;
@@ -2226,21 +2393,124 @@ export async function renderStills(ctx: ToolContext, name: string) {
   };
   writeFileSync(p.stills, JSON.stringify(record, null, 2) + "\n");
   rmSync(p.approval, { force: true });
+  // Opened once the record is written: notes are taken only on the draft it names.
+  if (opened) ctx.open?.(served ?? report.sheet);
+  const lengths = noteBeats(ctx.workDir, name, report.beats ?? []);
   const code = ref !== null && isCode(story.text);
   const picked = code ? chosenSketches(ctx.workDir, ref) : null;
   return {
     ...shown,
+    ...(served ? { page: served } : {}),
+    ...(lengths.length ? { lengths } : {}),
     ...(look.length ? { look } : {}),
     // What the stills are looked at against.
     ...(brief ? { brief: briefInShort(brief) } : {}),
     ...(chosen ? { chosen: chosenInShort(chosen) } : {}),
     ...(picked ? { chosen: picked.picked.map((w) => `${w.beat}: ${w.title}`) } : {}),
-    next: clean
-      ? `${code ? "Look at film and handoffs first, the film as pictures of its frames: if a moment is empty, crowded or jumps, fix it and render again. " : ""}${report.draft ? "The film is rendered as a draft, in low quality" : "The film's frames are clean"}, and its Look page ${opened ? "is open in front of the person" : "is ready (give the person its path to open)"}: ${report.draft ? "the film plays there, each scene and handoff looping next to what it does" : "it shows each scene with what it does"}. Tell them in a few lines what the film does, and ask what they would change. Change it and render the stills again as often as they ask. Call render_video only when they ask for the final video: it asks them to approve, then renders in full quality.`
-      : code
-        ? "Fix the findings in film.tsx, write it again with write_film_code and render the stills again. Each says the frames it holds for. The draft is rendered all the same: look at film and handoffs (the film as pictures of its frames) to judge each finding, and fix what looks weak too. The person hasn't been shown this version."
-        : `Fix what the stills report, ${ref ? "write the film again with write_film" : "write the storyboard again"} and render the stills again.`,
+    next: late
+      ? "The person sent notes on the draft before this one while it rendered, so this one hasn't been shown to them. Call wait_for_notes: it returns them at once."
+      : clean
+        ? `${code ? "Look at film and handoffs first, the film as pictures of its frames: if a moment is empty, crowded or jumps, fix it and render again. " : ""}${report.draft ? "The film is rendered as a draft, in low quality" : "The film's frames are clean"}, and its Look page ${opened ? "is open in front of the person" : served ? `is ready (give the person this address to open: ${served})` : "is ready (give the person its path to open)"}: ${report.draft ? "the film plays there, each scene and handoff looping next to what it does" : "it shows each scene with what it does"}. ${lengths.length ? `Your answers to their notes are on the page, next to the film. Check each against lengths (how long its beat was and is now, at the film's fps) and the pictures: if one says more than the film does, fix the film or answer it again. ${report.moves ? "moves says where what they dragged is now, measured, and the page shows it to them: when one isn't where they put it, move it there and render again, or say why it can't be. " : ""}Tell them in a few lines what changed` : "Tell them in a few lines what the film does"}, and ask what they would change${served ? ": they can point at it on the page and send it, so call wait_for_notes next" : ""}. Change it and render the stills again as often as they ask. Call render_video only when they ask for the final video: it asks them to approve, then renders in full quality.`
+        : code
+          ? "Fix the findings in film.tsx, write it again with write_film_code and render the stills again. Each says the frames it holds for. The draft is rendered all the same: look at film and handoffs (the film as pictures of its frames) to judge each finding, and fix what looks weak too. The person hasn't been shown this version."
+          : `Fix what the stills report, ${ref ? "write the film again with write_film" : "write the storyboard again"} and render the stills again.`,
   };
+}
+
+/** The frames of the person's notes, or null: their words reach the agent even without them. */
+async function showNotes(
+  ctx: ToolContext,
+  name: string,
+  notes: Parameters<NonNullable<ToolContext["showNotes"]>>[1],
+) {
+  const film = current(ctx, name);
+  if (!ctx.showNotes || !film) return null;
+  try {
+    const ref = filmReference(film.text);
+    if (ref) await stage(ctx, ref);
+    return await ctx.showNotes(paths(ctx, name).storyboard, notes);
+  } catch (e) {
+    console.error(
+      `The notes' frames couldn't be drawn: ${e instanceof Error ? e.message : String(e)}`,
+    );
+    return null;
+  }
+}
+
+/** The person's notes as the agent gets them: each with its frame, and what they pointed at. */
+async function notesFor(ctx: ToolContext, name: string) {
+  const sent = notesOn(ctx.workDir, name);
+  if (!sent) return { sent: false, error: "The notes are gone: ask the person what they said." };
+  // Drawn only on the film they are about: a frame of another one isn't what they saw.
+  const shown = sent.current && sent.notes.length ? await showNotes(ctx, name, sent.notes) : null;
+  return {
+    sent: true,
+    at: sent.at,
+    source: join(paths(ctx, name).dir, "film.tsx"),
+    notes: sent.notes.map((n) => {
+      const s = shown?.find((x) => x.note === n.note);
+      return {
+        ...n,
+        ...(s
+          ? {
+              picture: s.picture,
+              ...(s.across ? { across: s.across } : {}),
+              ...(n.point && !n.picked ? { on: s.on } : {}),
+            }
+          : {}),
+      };
+    }),
+    next: sent.notes.length
+      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. span is the stretch of the film a note is about, from its first frame up to "to", with the beats it goes over: the note is about all that happens in it, not about one frame. whole: true is all of that beat: they may want it done another way from start to end, so rewrite that beat if their words ask for it, still arriving from the one before and handing on to the next. Without whole, it is those frames of it. The rest of the film stays as it is; when a beat gets longer or shorter, the ones after it move along.${shown ? " across is that stretch as pictures, in order: look at them all." : ""} picked is what they chose in the frame, each thing with its box in frame pixels: the note is about all of them, and only them. turn is how far it was already turned, in degrees to the right, and size its size as if it weren't. What they did to a thing comes with it. move: how far its middle went, dx to the right and dy down in frame pixels. resize: its new width and height as parts of what they were, x and y (0.7 is 70%): change its real size (a font size, a width), its corners and border keeping their look, rather than scaling it. rotate: how many degrees more it turns to the right, about its middle. One of kind cutout is a person or an object told apart in a video, by its layer's file (layers/…/person-1.webm): change it with <Layered>'s place (get_film_craft, "Behind the person"), not the video. Leave it exactly so, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are how they left it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
+      : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
+  };
+}
+
+/** Waits for the person to send their notes on the current draft from its page. */
+export async function waitForNotes(
+  ctx: ToolContext,
+  name: string,
+  {
+    within = WAIT_FOR_CHOICE,
+    every = 500,
+    signal,
+    onWait,
+  }: {
+    within?: number;
+    every?: number;
+    signal?: AbortSignal;
+    /** Called while waiting, every few seconds: keeps the client's call alive. */
+    onWait?: (waited: number) => void;
+  } = {},
+) {
+  const p = paths(ctx, name);
+  const stills = readStills(p.stills);
+  // Notes still to answer come back whatever became of the draft they were on.
+  const owed = unanswered(ctx.workDir, name).length > 0;
+  if (owed) return notesFor(ctx, name);
+  if (!stills?.stamp || !stills.draft || stills.hash !== current(ctx, name)?.hash)
+    return { sent: false, error: `"${name}" has no current draft to note: render_stills first.` };
+  if (stills.findings.length > 0 || stills.unmeasured > 0)
+    return {
+      sent: false,
+      error: `The draft of "${name}" has findings: the person hasn't been shown it. Fix them and render_stills again.`,
+    };
+  const started = performance.now();
+  for (;;) {
+    if (notesOn(ctx.workDir, name)) return notesFor(ctx, name);
+    const waited = performance.now() - started;
+    if (signal?.aborted || waited >= within) {
+      const address = await servePage(ctx, name, stills.sheet, "notes");
+      return {
+        sent: false,
+        waiting: true,
+        page: address ?? stills.sheet,
+        next: "The person hasn't sent their notes yet. Call wait_for_notes again to keep waiting, or go on from what they say in the chat. Never write notes for them.",
+      };
+    }
+    onWait?.(waited);
+    await new Promise((done) => setTimeout(done, every));
+  }
 }
 
 // ── Approving (a person, never the agent) ─────────────────────────────────────

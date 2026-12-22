@@ -52,7 +52,8 @@ The page you are making the film of:
 - \`radius\`: the page's corners.
 - \`components\`: each one's \`{ id, kind, text, png, html }\`. Its words are \`text\`. read_component gives its parts, its HTML file and its picture, to redraw it.
 - \`files\`: \`{ images[], videos[], components[] }\`, what the extraction holds.
-- \`asset(path)\`: the address of a file of the extraction, such as \`asset("videos/abc.webm")\`, \`asset("components/card-ax6.png")\` or \`asset("logo.svg")\`. Every picture and video goes through \`asset\`.
+- \`layers\`: the videos separate_video took apart, by their file: \`layers["footage/talk-1a2b3c4d.mp4"]\`. See Behind the person.
+- \`asset(path)\`: the address of a file of the extraction, such as \`asset("videos/abc.webm")\`, \`asset("footage/talk-1a2b3c4d.mp4")\` (a video the person gave), \`asset("components/card-ax6.png")\` or \`asset("logo.svg")\`. Every picture and video goes through \`asset\`.
 
 ### mgv:kit
 
@@ -65,6 +66,7 @@ Helpers, none required:
 - \`<Rise text="…" from={0} stagger={4} duration={28} style={…} />\`: an inline span, its words rising out of their own line one after another.
 - \`pop(frame, from, origin = "left bottom")\`: a style, \`{ opacity, transform, transformOrigin }\`: a message arriving over 18 frames.
 - \`<Sound id="whoosh-medium-soft" from={96} volume={0.5} rate={1} />\`: a sound effect from a frame. See Sound.
+- \`<Layered video={layers["…"]}>…</Layered>\`: a video with what you put between its background and who is in it. See Behind the person.
 - \`<Drawn from="card-ax6">…</Drawn>\`: wraps a component you redrew in code, so the frames know it is that component of the page. It takes no room. Use it on every redrawn component: a beat is checked for showing its material.
 
 ## Motion graphics, the craft
@@ -129,6 +131,25 @@ Play them inside a frame of the page's design: a rounded window on the page's gr
 
 look_at_video shows a video's frames with their times. Play only the stretch the beat needs, with \`trimBefore\` and \`trimAfter\` on OffthreadVideo (frames of the film's fps), and none where a button shows: no check reads inside a video.
 
+### Behind the person
+
+When someone in a video carries the beat, separate_video takes it apart, and \`<Layered>\` plays it with your children between what is behind and the person, only while \`during\` says:
+
+\`\`\`tsx
+<Layered video={layers["footage/talk-1a2b3c4d.mp4"]} during={[40, 130]} depth={0.06} x={mix(-1, 1, progress(f, 40, 130, INOUT))} trimBefore={60}>
+  <div style={{ position: "absolute", top: 380, width: "100%", textAlign: "center", fontSize: 300 }}>Open today</div>
+</Layered>
+\`\`\`
+
+- \`during\`, [from, to) in the beat's frames, is when it is taken apart, and it is required. Outside it the video plays whole, exactly as it was filmed, and your children aren't drawn: a cut out edge is never as clean as the video. So make it as short as the idea: from the frame the words come in behind the person to the frame they have left, or the seconds the layers part. Never the whole video because it is easier. When nothing goes behind anyone, \`during={[0, 0]}\`: play a video that was taken apart with \`<Layered>\` all the same, so the person can pick who is in it on the draft. Your children come in after its first frame and are gone by its last.
+- It fills the box it is in, as a cover: give that box a frame, or let it be the whole frame. Its children are placed in that same box.
+- \`depth\`, 0 to 0.2, is how far apart the layers are; \`x\` and \`y\`, -1 to 1, are where the camera is. Move x or y slowly with the frame and the person, your words and the background part: a parallax. 0.04 to 0.1 is plenty. Past that the ground filled in behind the person shows, and it is only a soft guess of what was there. The layers part and meet again by themselves, over half a second at each end of \`during\`. Leave \`depth\` out for words behind a person without a parallax: the ground is then the video itself, and the edges the cleanest.
+- \`subjects={["person-1"]}\` keeps only those in front; the rest stay in the ground, and the layers don't part.
+- \`place={{ "person-1": { x: -120, y: 0, scale: 0.8, rotate: 0, around: [540, 1200] } }}\` moves a subject, in pixels of the box, and scales and turns it about \`around\` (a point of the box), while \`during\` lasts. Any of them can move with the frame. It is how you do what the person did to someone on the draft (a picked "cutout"): x and y are their move, scale their resize, rotate their turn, and \`around\` the middle of the picked box. \`during\` then covers all the time they are to stay so. Where the frame cut them (a waist at its bottom edge), moving them away from that edge shows the cut: say so, or cover it.
+- \`trimBefore\`, \`trimAfter\`, \`volume\` and \`muted\` are the video's. Someone talking is heard unless it is muted: don't cut them mid-word, and keep sounds low under them.
+- What goes behind is large and simple: one or two words, a figure, a shape, a picture. Part of it is covered, and that is the effect, but it has to be read: keep every word outside the person's \`reach\`, or so large that they cover a corner of it. Words mostly hidden are a finding.
+- What must be read whole (a caption, a name) goes over the person, after \`<Layered>\`, not in it, and never on their face.
+
 ## Sound
 
 A film sounds where it moves. Put \`<Sound>\` on the few moments that carry it: a block landing, a sheet crossing, a figure settling, the last thing arriving. Six to twelve in a film, none on every word, each starting on the frame its motion does (a riser ends on its arrival, so it starts before). Keep volumes between 0.2 and 0.6.
@@ -164,8 +185,9 @@ Sketches and films are played and measured every six frames. Only what holds is 
 - words cut by the frame, by a box or by a clip-path, while they hold still;
 - two lines on top of each other for longer than a moment;
 - ink that doesn't read on its ground;
+- words mostly hidden behind the person or thing in front of them;
 - buttons, and a button's words from the page;
-- a picture or video that isn't from the extraction;
+- a picture or video that isn't from the extraction or the person;
 - a face the page doesn't use;
 - each beat showing its material, for half a second or more;
 - the beats being the person's, and the film following what they last picked.
@@ -213,7 +235,7 @@ The day a visitor picked leaves the calendar and becomes the window the next bea
 const day = { x: 1180, y: 470, w: 150, h: 120, r: 12 };
 const stage = { x: 240, y: 200, w: 1440, h: 780, r: 28 };
 <div style={{ ...place(lerpRect(day, stage, progress(f, 300, 334, MOVE))), overflow: "hidden" }}>
-  <OffthreadVideo muted src={asset(files.videos[0])} trimBefore={45} trimAfter={195} style={{ width: "100%" }} />
+  <OffthreadVideo muted src={asset("videos/abc.webm")} trimBefore={45} trimAfter={195} style={{ width: "100%" }} />
 </div>
 \`\`\`
 `;

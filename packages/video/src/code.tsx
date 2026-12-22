@@ -18,7 +18,9 @@ import {
   type CalculateMetadataFunction,
 } from "remotion";
 import * as kit from "./code-kit.js";
-import { measureCodeFrame, type Allowed, type CodeReport } from "./code-inspect.js";
+import { measureCodeFrame, type Allowed, type CodeReport, type Mark } from "./code-inspect.js";
+import { LAYERS_LOG, layersOf } from "./code-layers.js";
+import { PART_LOG, showPart, type PartAsked } from "./code-parts.js";
 import { INSPECT_LOG } from "./inspect.js";
 
 /** Where a compiled film finds the modules it may import. */
@@ -37,6 +39,19 @@ function marked<P extends { src: string }>(Player: ComponentType<P>): ComponentT
   );
   return Marked;
 }
+/**
+ * When every video of the frame has its picture. While rendering, a player draws nothing until
+ * its frame arrives: measured before that, the video is not there. One that never comes is the
+ * player's own error to give, so this does not wait for it forever.
+ */
+async function pictured(root: HTMLElement | null, within = 5000) {
+  const until = performance.now() + within;
+  const missing = () =>
+    [...(root?.querySelectorAll("[data-gtv-src]") ?? [])].some((m) => m.childElementCount === 0);
+  while (missing() && performance.now() < until)
+    await new Promise((done) => requestAnimationFrame(done));
+}
+
 const lent = {
   ...remotion,
   OffthreadVideo: marked(remotion.OffthreadVideo as unknown as ComponentType<{ src: string }>),
@@ -67,8 +82,14 @@ export type CodeProps = {
   /** Measure each still (the Look page's stills only). */
   inspect?: boolean;
   allowed?: Allowed;
+  /** Say what each frame is made of as it is rendered (the draft only). */
+  layers?: boolean;
+  /** One piece of the frame, for the Look page to move (its stills only). */
+  part?: PartAsked;
   /** The findings to outline on the frame, as "rule:item"; every one when left out. */
   outline?: string[];
+  /** Where the person pointed in their notes: drawn on their frames, and what is there said. */
+  marks?: Mark[];
   /** The person's track, under the bundle's public folder. */
   music?: string;
   /** Filled from the module's exports when the composition is selected. */
@@ -116,10 +137,12 @@ function CodeInspector({
   root,
   allowed,
   outline,
+  marks,
 }: {
   root: React.RefObject<HTMLDivElement | null>;
   allowed: Allowed;
   outline?: string[] | undefined;
+  marks?: Mark[] | undefined;
 }): ReactElement {
   const frame = useCurrentFrame();
   const [report, setReport] = useState<CodeReport | null>(null);
@@ -134,29 +157,32 @@ function CodeInspector({
       open = false;
     };
     let cancelled = false;
-    void document.fonts.ready.then(() => {
-      requestAnimationFrame(() => {
+    void document.fonts.ready
+      .then(() => pictured(root.current))
+      .then(() => {
         requestAnimationFrame(() => {
-          if (!cancelled && root.current) {
-            const r = measureCodeFrame(root.current, allowed, frame);
-            console.log(INSPECT_LOG + JSON.stringify(r));
-            setReport(r);
-          }
-          // Once more, so what it outlines is on the frame.
-          requestAnimationFrame(release);
+          requestAnimationFrame(() => {
+            if (!cancelled && root.current) {
+              const r = measureCodeFrame(root.current, allowed, frame, marks);
+              console.log(INSPECT_LOG + JSON.stringify(r));
+              setReport(r);
+            }
+            // Once more, so what it outlines is on the frame.
+            requestAnimationFrame(release);
+          });
         });
       });
-    });
     return () => {
       cancelled = true;
       release();
     };
-  }, [root, allowed, frame]);
+  }, [root, allowed, frame, marks]);
 
   const drawn =
     report?.frame === frame
       ? report.findings.filter((f) => !outline || outline.includes(`${f.rule}:${f.item}`))
       : [];
+  const pointed = report?.frame === frame ? (report.pointed ?? []) : [];
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       {drawn.map((f, i) => (
@@ -172,8 +198,135 @@ function CodeInspector({
           }}
         />
       ))}
+      {pointed.map(({ label, parts: [part] }) =>
+        part ? (
+          <div
+            key={`on-${label}`}
+            style={{
+              position: "absolute",
+              left: part.box.x - 6,
+              top: part.box.y - 6,
+              width: part.box.w + 12,
+              height: part.box.h + 12,
+              outline: "4px solid #ff3b30",
+            }}
+          />
+        ) : null,
+      )}
+      {(marks ?? [])
+        .filter((m) => m.frame === frame)
+        .flatMap((m) =>
+          (m.things ?? []).flatMap(({ to, ...was }, i) =>
+            [was, to].map((t, k) =>
+              t ? (
+                <div
+                  key={`thing-${m.label}-${String(i)}-${String(k)}`}
+                  style={{
+                    position: "absolute",
+                    left: t.box.x - 6,
+                    top: t.box.y - 6,
+                    width: t.box.w + 12,
+                    height: t.box.h + 12,
+                    transform: t.turn ? `rotate(${String(t.turn)}deg)` : undefined,
+                    outline: `4px ${k ? "dashed" : "solid"} #ff3b30`,
+                  }}
+                />
+              ) : null,
+            ),
+          ),
+        )}
+      {(marks ?? [])
+        .filter((m) => m.frame === frame)
+        .map((m) => (
+          <div
+            key={`at-${m.label}`}
+            style={{
+              position: "absolute",
+              left: `${String(m.x * 100)}%`,
+              top: `${String(m.y * 100)}%`,
+              width: 52,
+              height: 52,
+              margin: "-26px 0 0 -26px",
+              borderRadius: 26,
+              border: "4px solid #fff",
+              boxSizing: "border-box",
+              background: "#ff3b30",
+              color: "#fff",
+              font: "700 26px/44px Arial, sans-serif",
+              textAlign: "center",
+            }}
+          >
+            {m.label}
+          </div>
+        ))}
     </AbsoluteFill>
   );
+}
+
+/** Says what each frame is made of, before it is taken. Draws nothing. */
+function CodeLayers({
+  root,
+  base,
+}: {
+  root: React.RefObject<HTMLDivElement | null>;
+  base: string;
+}): null {
+  const frame = useCurrentFrame();
+  useLayoutEffect(() => {
+    const handle = delayRender(`Reading what frame ${String(frame)} is made of`);
+    let open = true;
+    const release = () => {
+      if (open) continueRender(handle);
+      open = false;
+    };
+    let cancelled = false;
+    void document.fonts.ready
+      .then(() => pictured(root.current))
+      .then(() => {
+        requestAnimationFrame(() => {
+          if (!cancelled && root.current)
+            console.log(
+              LAYERS_LOG + JSON.stringify({ frame, layers: layersOf(root.current, base) }),
+            );
+          release();
+        });
+      });
+    return () => {
+      cancelled = true;
+      release();
+    };
+  }, [root, base, frame]);
+  return null;
+}
+
+/** Leaves one piece of the frame on it, before it is taken. Draws nothing. */
+function CodePart({
+  root,
+  base,
+  part,
+}: {
+  root: React.RefObject<HTMLDivElement | null>;
+  base: string;
+  part: PartAsked;
+}): null {
+  const [handle] = useState(() => delayRender("Taking a piece of the frame"));
+  useLayoutEffect(() => {
+    void document.fonts.ready
+      .then(() => pictured(root.current))
+      .then(() => {
+        requestAnimationFrame(() => {
+          if (root.current)
+            console.log(PART_LOG + JSON.stringify(showPart(root.current, base, part)));
+          requestAnimationFrame(() => {
+            continueRender(handle);
+          });
+        });
+      })
+      .catch((e: unknown) => {
+        cancelRender(e instanceof Error ? e : new Error(String(e)));
+      });
+  }, [root, base, part, handle]);
+  return null;
 }
 
 /** The person's track under the film: in over half a second, out over the last second and a half. */
@@ -197,8 +350,11 @@ function Music({ src }: { src: string }): ReactElement {
 export function CodeComposition({
   code,
   inspect = false,
+  layers = false,
+  part,
   allowed,
   outline,
+  marks,
   music,
 }: CodeProps): ReactElement {
   const root = useRef<HTMLDivElement>(null);
@@ -221,11 +377,17 @@ export function CodeComposition({
     <AbsoluteFill>
       <AbsoluteFill ref={root} style={{ overflow: "hidden" }}>
         <kit.Muted.Provider value={inspect}>
-          <Film />
+          <kit.Reading.Provider value={layers || part !== undefined}>
+            <Film />
+          </kit.Reading.Provider>
         </kit.Muted.Provider>
       </AbsoluteFill>
       {music && !inspect && <Music src={music} />}
-      {inspect && allowed && <CodeInspector root={root} allowed={allowed} outline={outline} />}
+      {layers && allowed && <CodeLayers root={root} base={allowed.base} />}
+      {part && allowed && <CodePart root={root} base={allowed.base} part={part} />}
+      {inspect && allowed && (
+        <CodeInspector root={root} allowed={allowed} outline={outline} marks={marks} />
+      )}
     </AbsoluteFill>
   );
 }
