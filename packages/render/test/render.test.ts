@@ -1,3 +1,4 @@
+import { packLayers } from "../src/layers.js";
 import { INSPECT_LOG as fromVideo } from "@repo/video";
 import { describe, expect, it } from "vitest";
 import { weightRange } from "../src/font-axes.js";
@@ -111,6 +112,18 @@ describe("the Look page", () => {
     const stamp = "0123456789abcdef";
     expect(lookPage({ ...clean, draft, stamp })).toContain(`STAMP = "${stamp}"`);
     expect(lookPage({ ...clean, draft })).not.toContain('class="notes"');
+    // What can be picked, by the film's own names: none of them ends the page's script.
+    const layers = packLayers(
+      new Map([
+        [0, [{ kind: "words" as const, name: "</script>", box: { x: 1, y: 2, w: 3, h: 4 } }]],
+        [1, [{ kind: "words" as const, name: "</script>", box: { x: 1, y: 2, w: 3, h: 4 } }]],
+      ]),
+      3,
+    );
+    expect(layers).toEqual({ names: [["words", "</script>"]], at: [[[0, 1, 2, 3, 4]], 0, []] });
+    const picking = lookPage({ ...clean, draft, stamp, layers });
+    expect(picking).toContain("\\u003c/script>");
+    expect(picking.split("</script>")).toHaveLength(2);
     // The notes before, with what was done: words from the person and the agent, escaped.
     const earlier = [
       { note: 1, text: "Hold <b>", done: true, did: "One second more.", frame: 99999 },

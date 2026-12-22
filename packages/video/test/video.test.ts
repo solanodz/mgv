@@ -1,4 +1,5 @@
 import { insetOf, nearestIn, partsAt } from "../src/code-inspect.js";
+import { apart, inPaintOrder, stretches } from "../src/code-layers.js";
 import { backgroundTiming, deviceMockupTiming, subtitleTiming } from "@repo/core";
 import { components } from "@repo/schema";
 import { tokens } from "@repo/tokens";
@@ -197,6 +198,32 @@ describe("follow", () => {
     expect(moveTarget(move, W, H, base).fx).toBe(950);
     const live = new Map([...base, [followKey("prompt"), { x: 700, y: 520, w: 0, h: 40 }]]);
     expect(moveTarget(move, W, H, live)).toEqual({ zoom: 3, fx: 700, fy: 540 });
+  });
+});
+
+describe("what a frame is made of", () => {
+  const box = { x: 0, y: 0, w: 100, h: 50 };
+  it("goes bottom to top, by what was seen over what", () => {
+    expect(inPaintOrder(3, [])).toEqual([0, 1, 2]);
+    expect(inPaintOrder(3, [[0, 2], [1]])).toEqual([1, 2, 0]);
+    // Each over the other somewhere: still every one, once.
+    expect(
+      inPaintOrder(2, [
+        [0, 1],
+        [1, 0],
+      ]).sort(),
+    ).toEqual([0, 1]);
+  });
+  it("says one thing once: a card its video fills is the video", () => {
+    const card = { kind: "drawing" as const, name: "card", box };
+    const video = { kind: "media" as const, name: "a.mp4", box: { ...box, w: 101 } };
+    const words = { kind: "words" as const, name: "hi", box: { ...box, w: 40 } };
+    expect(apart([card, video, words]).map((p) => p.name)).toEqual(["a.mp4", "hi"]);
+    expect(apart([video, card]).map((p) => p.name)).toEqual(["a.mp4"]);
+  });
+  it("parts a line where it is set another way", () => {
+    const runs = ["a", "a", "b", "a"].map((look) => ({ look }));
+    expect(stretches(runs).map((s) => s.length)).toEqual([2, 1, 1]);
   });
 });
 

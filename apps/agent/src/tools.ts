@@ -42,7 +42,7 @@ import {
   saveMaterial,
   saveMaterialChoice,
 } from "./material.ts";
-import { noteBeats, notesOn, saveAnswers, unanswered, type Answer } from "./notes.ts";
+import { noteBeats, notesOn, saveAnswers, unanswered, type Answer, type Picked } from "./notes.ts";
 import {
   type Carries,
   castOf,
@@ -246,7 +246,12 @@ export type ToolContext = {
   /** The frame of each of the person's notes, marked, and what they pointed at in it. */
   showNotes?: (
     file: string,
-    notes: { note: number; frame: number; point: { x: number; y: number } | null }[],
+    notes: {
+      note: number;
+      frame: number;
+      point: { x: number; y: number } | null;
+      picked?: Picked;
+    }[],
   ) => Promise<
     {
       note: number;
@@ -2325,10 +2330,13 @@ async function notesFor(ctx: ToolContext, name: string) {
     source: join(paths(ctx, name).dir, "film.tsx"),
     notes: sent.notes.map((n) => {
       const s = shown?.find((x) => x.note === n.note);
-      return { ...n, ...(s ? { picture: s.picture, ...(n.point ? { on: s.on } : {}) } : {}) };
+      return {
+        ...n,
+        ...(s ? { picture: s.picture, ...(n.point && !n.picked ? { on: s.on } : {}) } : {}),
+      };
     }),
     next: sent.notes.length
-      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame.${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
+      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. picked is the one thing they chose in the frame, its box in frame pixels: the note is about it.${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
       : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
   };
 }

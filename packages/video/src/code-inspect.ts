@@ -17,7 +17,14 @@ export type CodeFinding = {
 export type Seen = { words: string; media: string[] };
 
 /** A place a person pointed at, as parts of the frame's width and height from its top left. */
-export type Mark = { frame: number; x: number; y: number; label: string };
+export type Mark = {
+  /** The thing they picked, when they picked one: outlined as it is. */
+  box?: Box;
+  frame: number;
+  x: number;
+  y: number;
+  label: string;
+};
 
 /** Something on the frame a person could be pointing at. */
 export type Part = {
@@ -38,7 +45,7 @@ export type CodeReport = {
 };
 
 /** The nearest block that holds `el`: the line or paragraph a run of words belongs to. */
-function blockOf(el: Element, root: Element): Element {
+export function blockOf(el: Element, root: Element): Element {
   for (let n: Element | null = el; n && n !== root; n = n.parentElement) {
     const d = getComputedStyle(n).display;
     if (d !== "inline" && d !== "inline-block" && d !== "contents") return n;
@@ -56,14 +63,14 @@ export type Allowed = {
   buttons: string[];
 };
 
-type Box = CodeFinding["box"];
+export type Box = CodeFinding["box"];
 
 /** Pixels a box may stray past an edge before it counts. */
 const TOLERANCE = 2;
 /** Below this opacity a thing is passing, not shown. */
 const SEEN = 0.9;
 
-const intersect = (a: Box, b: Box): Box => {
+export const intersect = (a: Box, b: Box): Box => {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
   return {
@@ -73,16 +80,16 @@ const intersect = (a: Box, b: Box): Box => {
     h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y),
   };
 };
-const area = (b: Box) => b.w * b.h;
-const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });
-const short = (text: string) => {
+export const area = (b: Box) => b.w * b.h;
+export const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });
+export const short = (text: string) => {
   const t = text.replace(/\s+/g, " ").trim();
   return t.length > 48 ? `"${t.slice(0, 45)}…"` : `"${t}"`;
 };
 const norm = (family: string) => family.toLowerCase().replace(/["'\s_-]/g, "");
 
 /** Product of opacities from `el` up to `root`, or 0 when hidden. */
-function shown(el: Element, root: Element): number {
+export function shown(el: Element, root: Element): number {
   let o = 1;
   for (let n: Element | null = el; n && n !== root.parentElement; n = n.parentElement) {
     const s = getComputedStyle(n);
@@ -114,7 +121,7 @@ export function insetOf(path: string, b: Box): Box {
 }
 
 /** Where `el` can be seen: what its ancestors clip (overflow, inset clip-paths), intersected. */
-function clipOf(el: Element, root: Element): Box {
+export function clipOf(el: Element, root: Element): Box {
   let box: Box = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
   for (let n: Element | null = el; n && n !== root; n = n.parentElement) {
     const s = getComputedStyle(n);
@@ -128,7 +135,7 @@ function clipOf(el: Element, root: Element): Box {
 }
 
 type RGBA = [number, number, number, number];
-function rgba(css: string): RGBA | null {
+export function rgba(css: string): RGBA | null {
   const m = /rgba?\(([^)]+)\)/.exec(css);
   if (!m?.[1]) return null;
   const p = m[1]
@@ -156,7 +163,11 @@ type Point = { x: number; y: number };
  * when a clip leaves it out (it isn't hit) or something opaque is drawn over it. The ground is
  * null when a picture, a gradient or something half transparent is behind.
  */
-function lookAt(p: Point, text: Element, root: Element): { seen: boolean; ground: RGBA | null } {
+export function lookAt(
+  p: Point,
+  text: Element,
+  root: Element,
+): { seen: boolean; ground: RGBA | null } {
   const stack = document.elementsFromPoint(p.x, p.y);
   const at = stack.indexOf(text);
   if (at < 0) return { seen: false, ground: null };
@@ -181,7 +192,7 @@ function lookAt(p: Point, text: Element, root: Element): { seen: boolean; ground
 }
 
 /** The address a picture really comes from: a video frame is served through the renderer's proxy. */
-function sourceOf(url: string): string {
+export function sourceOf(url: string): string {
   try {
     const u = new URL(url, window.location.href);
     const proxied = u.searchParams.get("src");
@@ -223,7 +234,7 @@ export function nearestIn(b: Box, p: Point): Point {
   };
 }
 
-const union = (a: Box, b: Box): Box => {
+export const union = (a: Box, b: Box): Box => {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
   return {
@@ -233,7 +244,7 @@ const union = (a: Box, b: Box): Box => {
     h: Math.max(a.y + a.h, b.y + b.h) - y,
   };
 };
-const rounded = (b: Box): Box => ({
+export const rounded = (b: Box): Box => ({
   x: Math.round(b.x),
   y: Math.round(b.y),
   w: Math.round(b.w),
@@ -482,7 +493,7 @@ export function measureCodeFrame(
   }
 
   const here = marks.filter((m) => m.frame === frame);
-  const pointed = here.map((m) => {
+  const pointed = here.map((m): { label: string; parts: Part[] } => {
     const at = { x: frameBox.x + m.x * frameBox.w, y: frameBox.y + m.y * frameBox.h };
     const stack = document.elementsFromPoint(at.x, at.y);
     /** How many things are drawn over the first of `els` that is under the point. */
@@ -570,6 +581,7 @@ export function measureCodeFrame(
             : `an outline in ${s.borderTopColor}`;
       put("drawing", text ? `with ${short(text)}` : looks, box, depthOf([el]));
     }
+    if (m.box) return { label: m.label, parts: [{ kind: "drawing", name: "picked", box: m.box }] };
     return { label: m.label, parts: partsAt(parts, at, frameBox.w) };
   });
 

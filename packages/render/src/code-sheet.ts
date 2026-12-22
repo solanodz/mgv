@@ -16,6 +16,7 @@ import {
   type HeldFinding,
 } from "./code-play.js";
 import { lookPage } from "./look.js";
+import { packLayers, readLayers } from "./layers.js";
 import type { AnsweredNote } from "./notes.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
@@ -227,15 +228,21 @@ export async function codeSheet({
 
   // Drafted with or without findings: whoever fixes them watches the film to tell what is wrong.
   const film = draft ? "draft.mp4" : null;
+  const made = new Map<number, PointedAt[]>();
   if (film)
     await renderVideo({
       serveUrl,
-      input: props,
+      input: { ...props, layers: true },
       composition: "Code",
       out: join(outDir, film),
       draft: true,
+      onLog: (text) => {
+        readLayers(text, made);
+      },
       ...(onDraftProgress && { onProgress: onDraftProgress }),
     });
+  const layers = packLayers(made, total);
+  writeFileSync(join(outDir, "layers.json"), JSON.stringify(layers));
   const faces = copyFaces(serveUrl, outDir);
   const stamp = randomBytes(8).toString("hex");
   const seconds = (performance.now() - started) / 1000;
@@ -281,6 +288,7 @@ export async function codeSheet({
           }
         : null,
       stamp,
+      layers,
       earlier,
       noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
       faces,
@@ -384,7 +392,13 @@ export async function codeStrip({
   }
 }
 
-export type NoteAsked = { note: number; frame: number; point: { x: number; y: number } | null };
+export type NoteAsked = {
+  note: number;
+  frame: number;
+  point: { x: number; y: number } | null;
+  /** What they picked, when they picked one thing. */
+  picked?: PointedAt;
+};
 export type NoteShown = {
   note: number;
   /** Its frame, with every note on that frame marked by its number. */
@@ -412,7 +426,16 @@ export async function codeNotes({
       ...props,
       inspect: true,
       marks: notes.flatMap((n) =>
-        n.point ? [{ frame: n.frame, ...n.point, label: String(n.note) }] : [],
+        n.point
+          ? [
+              {
+                frame: n.frame,
+                ...n.point,
+                label: String(n.note),
+                ...(n.picked ? { box: n.picked.box } : {}),
+              },
+            ]
+          : [],
       ),
     };
     const composition = await selectComposition({
@@ -438,7 +461,7 @@ export async function codeNotes({
     return notes.map((n) => ({
       note: n.note,
       picture: join(outDir, lookFile(n.frame)),
-      on: pointed.get(String(n.note)) ?? [],
+      on: n.picked ? [n.picked] : (pointed.get(String(n.note)) ?? []),
     }));
   } finally {
     await browser.close({ silent: true });

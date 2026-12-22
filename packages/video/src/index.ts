@@ -37,6 +37,7 @@ export {
   type CodeFilm,
   type CodeProps,
 } from "./code.js";
+export { LAYERS_LOG, layersOf } from "./code-layers.js";
 export {
   measureCodeFrame,
   partsAt,

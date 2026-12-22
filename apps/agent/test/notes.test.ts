@@ -141,6 +141,36 @@ describe("notes on a draft", () => {
     ]);
   });
 
+  it("about one thing picked in the frame, reach the agent with what it is", () => {
+    const at = Array.from({ length: 120 }, (_, i) => (i === 70 ? 60 : []) as unknown);
+    at[60] = [[0, 160, 690, 220, 8]];
+    writeFileSync(
+      join(workDir, "promo", "sheet", "layers.json"),
+      JSON.stringify({ names: [["drawing", "a shape in rgb(99, 82, 228)"]], at }),
+    );
+    const picked = {
+      kind: "drawing",
+      name: "a shape in rgb(99, 82, 228)",
+      box: { x: 160, y: 690, w: 220, h: 8 },
+    };
+    const sent = {
+      stamp: STAMP,
+      notes: [
+        { ...slower, layer: 0 },
+        { ...slower, layer: 9 },
+      ],
+    };
+    expect(saveNotes(workDir, "promo", sent)).toEqual({ ok: true });
+    const notes = notesOn(workDir, "promo")?.notes;
+    expect(notes?.[0]).toMatchObject({ picked });
+    // Nothing there by that number: the place they clicked still says it.
+    expect(notes?.[1]).not.toHaveProperty("picked");
+    // What it is about is part of what they sent.
+    const file = join(workDir, "promo", "notes.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace("690", "10"));
+    expect(notesOn(workDir, "promo")).toBeNull();
+  });
+
   it("are each answered before the next draft, and not as done on the same film", async () => {
     saveNotes(workDir, "promo", {
       stamp: STAMP,

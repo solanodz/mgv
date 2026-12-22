@@ -19,6 +19,8 @@ const Sent = z.strictObject({
         point: z
           .strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
           .nullable(),
+        /** Which of the things on that frame they picked: its place in the draft's layers. */
+        layer: z.number().int().min(0).optional(),
         text: z.string().trim().min(1, "A note says what to change.").max(600),
       }),
     )
@@ -30,6 +32,19 @@ type Saved = Notes & {
   seal: string;
   /** The beat each note falls in, on the draft it was written on. */
   beats: ({ id: string; frames: number } | null)[];
+  /** What each note is about, when they picked one thing: as it was measured on that draft. */
+  picked?: (Picked | null)[];
+};
+
+export type Picked = {
+  kind: "words" | "media" | "component" | "drawing";
+  name: string;
+  /** In frame pixels. */
+  box: { x: number; y: number; w: number; h: number };
+};
+type Layers = {
+  names: [Picked["kind"], string][];
+  at: ([number, number, number, number, number][] | number)[];
 };
 
 /** What the agent did with one note. */
@@ -63,13 +78,31 @@ type Drafted = {
 
 const notesFile = (workDir: string, name: string) => join(workDir, name, "notes.json");
 const answersFile = (workDir: string, name: string) => join(workDir, name, "answers.json");
-const statement = (name: string, at: string, n: Notes) =>
-  `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text])])}`;
+const statement = (name: string, at: string, n: Notes, picked?: (Picked | null)[]) =>
+  `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text]), ...(picked?.some(Boolean) ? [picked] : [])])}`;
 
 /** The film's draft as it was last rendered. */
 function draftOf(workDir: string, name: string): Drafted | null {
   const file = join(workDir, name, "stills.json");
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Drafted) : null;
+}
+
+/** One of the things on a frame of the draft, as it was measured when the draft was rendered. */
+function layerOf(workDir: string, name: string, frame: number, layer: number): Picked | null {
+  try {
+    const all = JSON.parse(
+      readFileSync(join(workDir, name, "sheet", "layers.json"), "utf8"),
+    ) as Layers;
+    const at = all.at[frame];
+    const list = typeof at === "number" ? all.at[at] : at;
+    const l = Array.isArray(list) ? list[layer] : undefined;
+    const known = l && all.names[l[0]];
+    return l && known
+      ? { kind: known[0], name: known[1], box: { x: l[1], y: l[2], w: l[3], h: l[4] } }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Saves what the person sent from the draft's page. Notes on an older draft are refused. */
@@ -109,14 +142,18 @@ export function saveNotes(
       errors: [{ path: `notes.${String(past)}.frame`, message: "That is after the film ends." }],
     };
   const at = new Date().toISOString();
+  const picked = parsed.data.notes.map((n) =>
+    n.layer === undefined ? null : layerOf(workDir, name, n.frame, n.layer),
+  );
   const saved: Saved = {
     ...parsed.data,
     at,
-    seal: seal(statement(name, at, parsed.data)),
+    seal: seal(statement(name, at, parsed.data, picked)),
     beats: parsed.data.notes.map((n) => {
       const b = draft.beats?.find((x) => n.frame >= x.from && n.frame < x.to);
       return b ? { id: b.id, frames: b.to - b.from } : null;
     }),
+    ...(picked.some(Boolean) ? { picked } : {}),
   };
   writeFileSync(notesFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
   return { ok: true };
@@ -127,10 +164,16 @@ function lastSent(workDir: string, name: string): Saved | null {
   const file = notesFile(workDir, name);
   if (!existsSync(file)) return null;
   try {
-    const { at, seal: mark, beats, ...rest } = JSON.parse(readFileSync(file, "utf8")) as Saved;
+    const {
+      at,
+      seal: mark,
+      beats,
+      picked,
+      ...rest
+    } = JSON.parse(readFileSync(file, "utf8")) as Saved;
     const parsed = Sent.safeParse(rest);
-    if (!parsed.success || !sealed(statement(name, at, parsed.data), mark)) return null;
-    return { ...parsed.data, at, seal: mark, beats };
+    if (!parsed.success || !sealed(statement(name, at, parsed.data, picked), mark)) return null;
+    return { ...parsed.data, at, seal: mark, beats, ...(picked ? { picked } : {}) };
   } catch {
     return null;
   }
@@ -151,11 +194,13 @@ function answersTo(workDir: string, name: string, sent: Saved): Answer[] {
 const told = (sent: Saved) =>
   sent.notes.map((n, i) => {
     const beat = sent.beats[i];
+    const picked = sent.picked?.[i];
     return {
       note: i + 1,
       frame: n.frame,
       ...(beat ? { beat: beat.id } : {}),
       point: n.point,
+      ...(picked ? { picked } : {}),
       text: n.text,
     };
   });

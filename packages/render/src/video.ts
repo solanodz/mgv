@@ -18,6 +18,8 @@ export type VideoOptions = {
   draft?: boolean;
   /** The composition, when the input doesn't say: "Code" for a film written as code. */
   composition?: string;
+  /** What the film's page logs while it renders. */
+  onLog?: (text: string) => void;
 };
 
 /** Half the frame each way: a quarter of the pixels to draw and to encode. */
@@ -32,6 +34,7 @@ export async function renderVideo({
   onProgress,
   draft = false,
   composition: id_,
+  onLog,
 }: VideoOptions): Promise<void> {
   const inputProps = { ...input, ...extra };
   const id = id_ ?? (input.kind === "film" ? "Film" : "Scene");
@@ -43,6 +46,11 @@ export async function renderVideo({
     inputProps,
     codec: "h264",
     outputLocation: out,
+    ...(onLog && {
+      onBrowserLog: (log: { text: string }) => {
+        onLog(log.text);
+      },
+    }),
     ...(draft && {
       scale: DRAFT_SCALE,
       crf: 30,
