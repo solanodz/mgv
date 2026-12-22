@@ -12,7 +12,7 @@ export const toolCss = `
   .tool .main { min-height: 36px; padding: 0 14px; background: var(--text); color: var(--bg); }
 
   .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--line); }
-  .bar h1 { font-size: 18px; letter-spacing: -0.02em; } .bar p { color: var(--muted); font-size: 13px; } .bar .see-rest { margin-left: 4px; padding: 0 10px; min-height: 32px; color: var(--muted); }
+  .bar h1 { font-size: 18px; letter-spacing: -0.02em; } .bar p { color: var(--muted); font-size: 13px; } .bar .see-rest { margin-left: 4px; padding: 0 10px; min-height: 32px; color: var(--muted); } .bar .caps { display: inline-flex; align-items: center; min-height: 32px; margin-left: 4px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: 13px; text-decoration: none; } .bar .caps[hidden] { display: none; } .bar .caps:hover { border-color: var(--muted); } .bar .caps:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
   .work { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 12px 20px 8px; }
   .tool .stage { flex: none; width: min(100%, calc((100dvh - 184px) * var(--ratio))); max-width: none; aspect-ratio: var(--ratio); }
@@ -59,9 +59,17 @@ export const toolCss = `
 
   @media (hover: hover) { .tool button:not(.main, .dot, :disabled):hover { background: #262622; color: var(--text); } .tool .main:not(:disabled):hover { background: #fff; } .tool .last li:hover { background: #1d1d1a; } .tool .last li button:hover { background: none; } .tool .mine .gone { opacity: 0; } .mine li:hover .gone, .mine .gone:focus-visible { opacity: 1; } }
   @media (max-width: 1100px) { .tool { grid-template-columns: minmax(0, 1fr) 300px; } }
+  /* The captions, over the draft: from the side, or from below on a phone. */
+  .capsheet { position: fixed; inset: 0 0 0 auto; width: min(920px, 100vw); height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--line); background: var(--bg); color: var(--text); overflow: hidden; transform: translateX(100%); transition: transform 180ms var(--out), overlay 180ms allow-discrete, display 180ms allow-discrete; }
+  .capsheet[open] { display: flex; flex-direction: column; transform: none; transition-duration: 280ms; } @starting-style { .capsheet[open] { transform: translateX(100%); } }
+  .capsheet::backdrop { background: rgb(0 0 0 / 0); transition: background-color 180ms ease, overlay 180ms allow-discrete, display 180ms allow-discrete; } .capsheet[open]::backdrop { background: rgb(0 0 0 / 0.55); } @starting-style { .capsheet[open]::backdrop { background: rgb(0 0 0 / 0); } }
+  .capsheet header { flex: none; display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 12px 0 24px; border-bottom: 1px solid var(--line); } .capsheet h2 { font-size: 18px; } .tool .shut { display: grid; place-items: center; width: 36px; height: 36px; }
+  .capsheet iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); color-scheme: dark; }
+  @media (max-width: 819px) { .capsheet { inset: auto 0 0; width: 100%; height: 94dvh; border: 0; border-radius: 16px 16px 0 0; transform: translateY(100%); } @starting-style { .capsheet[open] { transform: translateY(100%); } } .capsheet header { padding-left: 16px; } .tool .shut { width: 44px; height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { .capsheet, .capsheet::backdrop { transition: none; } }
   /* A phone: the film stays on top, the notes scroll under it, and writing happens in a sheet. */
   @media (max-width: 819px) {
-    .tool { display: flex; flex-direction: column; } .bar { flex: none; height: 48px; padding: 0 8px 0 16px; } .bar p { display: none; } .bar .see-rest { margin-left: auto; min-height: 44px; }
+    .tool { display: flex; flex-direction: column; } .bar { flex: none; height: 48px; padding: 0 8px 0 16px; } .bar p { display: none; } .bar .see-rest { margin-left: auto; min-height: 44px; } .bar .caps { margin-left: auto; min-height: 44px; } .bar .caps:not([hidden]) + .see-rest { margin-left: 0; }
     .work { flex: none; padding: 0 0 8px; } .tool .stage { width: min(100%, calc(46dvh * var(--ratio))); } .tool .stage video, .tool .aim { border-radius: 0; } .tool .strip { width: calc(100% - 24px); }
     .tool.writing .stage { width: min(100%, calc((var(--seen, 100dvh) - var(--sheet, 0px) - 72px) * var(--ratio))); } .tool.writing:not(.spanning) :is(.player, .strip) { display: none; } .tool.writing .notes { visibility: hidden; }
     .tool.spanning .stage { width: min(100%, calc((var(--seen, 100dvh) - var(--sheet, 0px) - 196px) * var(--ratio))); }

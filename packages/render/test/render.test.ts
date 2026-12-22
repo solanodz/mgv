@@ -17,6 +17,7 @@ import { anglesPage } from "../src/angles.js";
 import { storyPage } from "../src/story.js";
 import { lookPage, type LookInput } from "../src/look.js";
 import { stripScenes } from "../src/scenes-strip.js";
+import { transcriptPage } from "../src/transcript.js";
 import { proposalPage, type ProposalPageInput } from "../src/proposal.js";
 
 describe("render", () => {
@@ -122,6 +123,10 @@ describe("the Look page", () => {
     const stamp = "0123456789abcdef";
     expect(lookPage({ ...clean, draft, stamp })).toContain(`STAMP = "${stamp}"`);
     expect(lookPage({ ...clean, draft })).not.toContain('class="notes"');
+    // Its captions are a click away, only when there are any.
+    expect(lookPage({ ...clean, draft, stamp, captions: true })).toContain('href="captions"');
+    expect(lookPage({ ...clean, draft, stamp, captions: true })).toContain('class="capsheet"');
+    expect(lookPage({ ...clean, draft, stamp })).not.toContain('href="captions"');
     // What can be picked, by the film's own names: none of them ends the page's script.
     const layers = packLayers(
       new Map([
@@ -588,5 +593,33 @@ describe("where a thing the person dragged is now", () => {
     expect(shapeOf(p, { resize: { x: 0.5, y: 0.5 }, rotate: -5 })).toEqual({
       box: { x: 461, y: 361, w: 80, h: 80 },
     });
+  });
+});
+
+describe("the captions page", () => {
+  it("plays a video's captions to be corrected, whatever words are in them", () => {
+    const html = transcriptPage({
+      name: "acme",
+      src: "footage/talk-1.mp4",
+      clip: "video.mp4",
+      width: 1080,
+      height: 1920,
+      timed: "word",
+      version: "1",
+      lines: [
+        [
+          { text: '"Open"', from: 0, to: 0.4 },
+          { text: "</script>", from: 0.4, to: 1, sure: 0.3 },
+        ],
+      ],
+      accent: "#7fdcff",
+      style: "pop",
+      faces: false,
+    });
+    expect(html).toContain("Not sure of: &lt;/script&gt;");
+    expect(html).toContain("One word was hard to hear");
+    expect(html.split("</script>")).toHaveLength(3);
+    const script = /<main[\s\S]*<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+    expect(() => new Script(script)).not.toThrow();
   });
 });

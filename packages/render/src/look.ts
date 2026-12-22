@@ -32,6 +32,8 @@ export type LookInput = {
   layers?: Layers;
   /** The person's notes on the draft before this one, and what was done with each. */
   earlier?: AnsweredNote[];
+  /** Whether a video in it has captions the person can correct. */
+  captions?: boolean;
   /** Why there is no draft, said to the person. */
   noDraft: string;
   /** Whether our faces sit next to the page, in fonts/. */
@@ -158,6 +160,7 @@ export function lookPage(i: LookInput): string {
         secs: secs(i.frames),
         film: video,
         strip: stripHtml(strip, { fps: i.fps, frames: i.frames }),
+        captions: i.captions === true,
         answers: earlier.length,
         answered: answeredHtml(earlier, { fps: i.fps, frames: i.frames, beats: i.scenes }),
       })

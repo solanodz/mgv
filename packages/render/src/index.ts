@@ -63,3 +63,4 @@ export {
   type PartBox,
   type VideoFacts,
 } from "./cutout.js";
+export { transcriptPage, type TranscriptPageInput } from "./transcript.js";

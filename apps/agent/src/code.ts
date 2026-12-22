@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
 import { layersIn } from "./footage.ts";
+import { captionsFor } from "./transcript.ts";
 
 /** What a film may import, besides "mgv:brand". */
 export const HOST_IMPORTS = ["react", "react/jsx-runtime", "remotion", "mgv:kit"] as const;
@@ -110,6 +111,8 @@ export const layers = Object.fromEntries(
     { ...v, src: asset(v.src), back: asset(v.back), subjects: v.subjects.map(({ file, ...s }) => ({ ...s, src: asset(file) })) },
   ]),
 );
+/** What is said in the videos with a transcript, by their file: what <Captions> takes. */
+export const captions = ${JSON.stringify(captionsFor(dir, { font: brand.type.heading, weight: brand.type.headingWeight, accent: brand.colors.accent }))};
 if (typeof document !== "undefined" && !globalThis.__gtvFaces) {
   const handle = delayRender("Loading the page's faces");
   globalThis.__gtvFaces = Promise.all(
