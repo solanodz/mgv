@@ -38,6 +38,19 @@ function marked<P extends { src: string }>(Player: ComponentType<P>): ComponentT
   );
   return Marked;
 }
+/**
+ * When every video of the frame has its picture. While rendering, a player draws nothing until
+ * its frame arrives: measured before that, the video is not there. One that never comes is the
+ * player's own error to give, so this does not wait for it forever.
+ */
+async function pictured(root: HTMLElement | null, within = 5000) {
+  const until = performance.now() + within;
+  const missing = () =>
+    [...(root?.querySelectorAll("[data-gtv-src]") ?? [])].some((m) => m.childElementCount === 0);
+  while (missing() && performance.now() < until)
+    await new Promise((done) => requestAnimationFrame(done));
+}
+
 const lent = {
   ...remotion,
   OffthreadVideo: marked(remotion.OffthreadVideo as unknown as ComponentType<{ src: string }>),
@@ -141,19 +154,21 @@ function CodeInspector({
       open = false;
     };
     let cancelled = false;
-    void document.fonts.ready.then(() => {
-      requestAnimationFrame(() => {
+    void document.fonts.ready
+      .then(() => pictured(root.current))
+      .then(() => {
         requestAnimationFrame(() => {
-          if (!cancelled && root.current) {
-            const r = measureCodeFrame(root.current, allowed, frame, marks);
-            console.log(INSPECT_LOG + JSON.stringify(r));
-            setReport(r);
-          }
-          // Once more, so what it outlines is on the frame.
-          requestAnimationFrame(release);
+          requestAnimationFrame(() => {
+            if (!cancelled && root.current) {
+              const r = measureCodeFrame(root.current, allowed, frame, marks);
+              console.log(INSPECT_LOG + JSON.stringify(r));
+              setReport(r);
+            }
+            // Once more, so what it outlines is on the frame.
+            requestAnimationFrame(release);
+          });
         });
       });
-    });
     return () => {
       cancelled = true;
       release();
@@ -240,13 +255,17 @@ function CodeLayers({
       open = false;
     };
     let cancelled = false;
-    void document.fonts.ready.then(() => {
-      requestAnimationFrame(() => {
-        if (!cancelled && root.current)
-          console.log(LAYERS_LOG + JSON.stringify({ frame, layers: layersOf(root.current, base) }));
-        release();
+    void document.fonts.ready
+      .then(() => pictured(root.current))
+      .then(() => {
+        requestAnimationFrame(() => {
+          if (!cancelled && root.current)
+            console.log(
+              LAYERS_LOG + JSON.stringify({ frame, layers: layersOf(root.current, base) }),
+            );
+          release();
+        });
       });
-    });
     return () => {
       cancelled = true;
       release();

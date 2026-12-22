@@ -63,18 +63,37 @@ export function apart(parts: Part[]): Part[] {
   return kept;
 }
 
-type Run = { text: string; box: Box; el: Element; look: string };
+type Run = {
+  text: string;
+  box: Box;
+  el: Element;
+  look: string;
+  /** Whether a new word starts here: a space before it, or room for one. */
+  apart: boolean;
+  /** Whether its own text ends in a space. */
+  ends: boolean;
+};
 
-/** Runs in a row that are set the same way. */
-export function stretches<T extends { look: string }>(runs: T[]): T[][] {
+/** Whether what is at `b` is past the word that ends at `a`: beside it with a gap, or on another line. */
+export const gapped = (a: Box, b: Box): boolean =>
+  b.x - (a.x + a.w) > Math.min(a.h, b.h) * 0.12 ||
+  b.x < a.x ||
+  Math.abs(b.y + b.h / 2 - (a.y + a.h / 2)) > Math.max(a.h, b.h) * 0.6;
+
+/** Runs in a row that are set the same way. A word is never parted, whatever its letters do. */
+export function stretches<T extends { look: string; apart: boolean }>(runs: T[]): T[][] {
   const out: T[][] = [];
   for (const r of runs) {
     const last = out.at(-1);
-    if (last?.[0]?.look === r.look) last.push(r);
+    if (last && (!r.apart || last[0]?.look === r.look)) last.push(r);
     else out.push([r]);
   }
   return out;
 }
+
+/** What runs say together, with a space only where a word starts. */
+export const saying = (runs: { text: string; apart: boolean }[]): string =>
+  runs.map((r, i) => (i > 0 && r.apart ? " " : "") + r.text).join("");
 
 /** Everything on the frame a person could pick, bottom to top. */
 export function layersOf(root: HTMLElement, base: string): Part[] {
@@ -119,7 +138,11 @@ export function layersOf(root: HTMLElement, base: string): Part[] {
       const block = blockOf(el, root);
       const s = getComputedStyle(el);
       const look = [s.fontFamily, s.fontSize, s.fontWeight, s.color].join();
-      lines.set(block, [...(lines.get(block) ?? []), { text, box, el, look }]);
+      const before = lines.get(block) ?? [];
+      const last = before.at(-1);
+      const raw = node.textContent ?? "";
+      const apart = !last || last.ends || /^\s/.test(raw) || gapped(last.box, box);
+      lines.set(block, [...before, { text, box, el, look, apart, ends: /\s$/.test(raw) }]);
     }
     const putWords = (runs: Run[]) => {
       // The line, and over it each stretch set its own way: a name, and the dates next to it.
@@ -127,8 +150,7 @@ export function layersOf(root: HTMLElement, base: string): Part[] {
       for (const r of parts.length > 1 ? [runs, ...parts] : [runs])
         put(
           "words",
-          // Letters moved one by one are a word; words moved one by one are a line.
-          short(r.map((x) => x.text).join(r.every((x) => x.text.length === 1) ? "" : " ")),
+          short(saying(r)),
           r.map((x) => x.box).reduce(union),
           r.map((x) => x.el),
         );

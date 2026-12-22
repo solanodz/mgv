@@ -1,5 +1,5 @@
 import { insetOf, nearestIn, partsAt } from "../src/code-inspect.js";
-import { apart, inPaintOrder, stretches } from "../src/code-layers.js";
+import { apart, gapped, inPaintOrder, saying, stretches } from "../src/code-layers.js";
 import { backgroundTiming, deviceMockupTiming, subtitleTiming } from "@repo/core";
 import { components } from "@repo/schema";
 import { tokens } from "@repo/tokens";
@@ -222,8 +222,22 @@ describe("what a frame is made of", () => {
     expect(apart([video, card]).map((p) => p.name)).toEqual(["a.mp4"]);
   });
   it("parts a line where it is set another way", () => {
-    const runs = ["a", "a", "b", "a"].map((look) => ({ look }));
+    const runs = ["a", "a", "b", "a"].map((look) => ({ look, apart: true }));
     expect(stretches(runs).map((s) => s.length)).toEqual([2, 1, 1]);
+  });
+  it("keeps a word whole while a wave of color goes through its letters", () => {
+    const runs = Array.from("AI Eng").flatMap((text, i, all) =>
+      text === " " ? [] : [{ text, look: String(i), apart: i === 0 || all[i - 1] === " " }],
+    );
+    expect(stretches(runs).map(saying)).toEqual(["AI", "Eng"]);
+    expect(saying(runs)).toBe("AI Eng");
+  });
+  it("tells a new word by the room before it, not by a letter that rose", () => {
+    const at = (x: number, y = 0) => ({ x, y, w: 30, h: 70 });
+    expect(gapped(at(0), at(30))).toBe(false);
+    expect(gapped(at(0), at(30, 16))).toBe(false);
+    expect(gapped(at(0), at(47))).toBe(true);
+    expect(gapped(at(0), at(0, 80))).toBe(true);
   });
 });
 
