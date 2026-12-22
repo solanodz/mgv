@@ -43,16 +43,14 @@ describe("what each app covers", () => {
       expect(all[side]).toBe(Math.max(...PUBLISH_APP_IDS.map((id) => publishApps[id][side])));
     // The widest column, from where the first one starts.
     expect(all.buttons).toEqual({
-      width: publishApps.tiktok.buttons.width,
-      from: publishApps.tiktok.buttons.from,
+      width: Math.max(...PUBLISH_APP_IDS.map((id) => publishApps[id].buttons.width)),
+      from: Math.min(...PUBLISH_APP_IDS.map((id) => publishApps[id].buttons.from)),
     });
-    // A column no wider than what another app covers on the right anyway takes nothing more.
-    expect(safeAreaFor(["youtube"], W, H).buttons).toBeNull();
   });
 
   it("is the same part of a film of another size", () => {
     const { top, buttons } = safeAreaFor(["tiktok"], 720, 1280);
-    expect([top, buttons]).toEqual([160, { width: 200, from: 560 }]);
+    expect([top, buttons?.from]).toEqual([160, 520]);
   });
 
   it("comes as boxes that don't overlap and, with the free space, fill the frame", () => {

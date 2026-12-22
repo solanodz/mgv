@@ -189,6 +189,7 @@ const safe = useSafeArea();
 \`\`\`
 
 - \`safe.buttons\` is the column of buttons, \`{ width, from }\`, or null: from \`from\` down, that much of the right is covered, more than \`safe.right\`. What sits lower than that ends before it.
+- The measures are those of ordinary posts, and approximate: no app publishes its own. An ad covers more at the bottom; if they say it is one, tell them so.
 - Several apps at once is the space free in all of them. \`safe.apps\` has their names.
 - Make things smaller or move them rather than squeeze them: a line too wide for the space goes on two.
 - Look at where the captions land. In a close framing the lowest free line can be the person's mouth: give \`<Captions>\` a \`top\` over their head, or where the frame is empty, and their sides still stay in by themselves.

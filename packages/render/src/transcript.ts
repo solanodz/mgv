@@ -1,6 +1,8 @@
 // What is said in a video, for the person to read against it: the video plays with its captions
 // on, each line is corrected in place, and they pick how the captions look on their film. The same
 // words are how they cut the video: what they strike leaves it, and it plays here without it.
+import { captionsPlace } from "@repo/video";
+import { safeAreaFor } from "@repo/tokens";
 import { stretches, type Stretch } from "./cuts.js";
 import { baseCss, esc } from "./page.js";
 
@@ -30,7 +32,18 @@ export type TranscriptPageInput = {
   accent: string;
   style: string;
   faces: boolean;
+  /** Where the film it was opened from is published: the captions show where they go on it. */
+  apps?: string[];
 };
+
+/** Where the captions sit over the video, as <Captions> puts them on a film of its shape. */
+function placeCss(i: TranscriptPageInput): string {
+  const { width: w, height: h } = i;
+  const at = captionsPlace(safeAreaFor(i.apps, w, h), w, h);
+  if (!at) return `left: 7%; right: 7%; bottom: ${h > w ? "20%" : "14%"};`;
+  const part = (n: number, of: number) => `${((n / of) * 100).toFixed(2)}%`;
+  return `left: ${part(at.left, w)}; right: ${part(at.right, w)}; bottom: ${part(at.bottom, h)};`;
+}
 
 const STYLES = [
   { id: "plate", name: "Plate", says: "On a dark plate" },
@@ -137,7 +150,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
   .watch { position: sticky; top: 24px; }
   .screen { width: min(100%, calc((100svh - 390px) * ${(i.width / i.height).toFixed(4)})); min-width: 160px; margin: 0 auto; position: relative; overflow: hidden; border-radius: 14px; background: #000; container-type: inline-size; aspect-ratio: ${String(i.width)} / ${String(i.height)}; }
   .screen video { display: block; width: 100%; height: 100%; }
-  .over { position: absolute; left: 7%; right: 7%; bottom: ${i.height > i.width ? "20%" : "14%"}; text-align: center; pointer-events: none; font-size: ${i.height > i.width ? "5.6cqw" : `${((5.6 * i.height) / i.width).toFixed(2)}cqw`}; }
+  .over { position: absolute; ${placeCss(i)} text-align: center; pointer-events: none; font-size: ${i.height > i.width ? "5.6cqw" : `${((5.6 * i.height) / i.width).toFixed(2)}cqw`}; }
   .cap { display: inline-block; font-family: var(--sans); font-weight: 700; line-height: 1.18; color: #fff; text-wrap: balance; } .cap:empty { display: none; }
   .cap.plate { padding: 0.34em 0.62em 0.4em; border-radius: 0.46em; background: rgb(10 12 20 / 0.84); }
   .cap.pop { font-size: 1.3em; text-transform: uppercase; -webkit-text-stroke: 0.16em #0a0c14; paint-order: stroke fill; }

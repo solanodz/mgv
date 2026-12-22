@@ -2084,8 +2084,16 @@ const transcriptDir = (ctx: ToolContext, reference: string, src: string) =>
   join(ctx.workDir, ".transcripts", reference, slugOf(src));
 const slugOf = (src: string) => src.replace(/[^a-z0-9]+/gi, "-");
 
-/** Writes the page of a video's captions, with the words and the look as the person last left them. */
-async function layCaptions(ctx: ToolContext, reference: string, src: string): Promise<string> {
+/**
+ * Writes the page of a video's captions, with the words and the look as the person last left them,
+ * and at the height they have on the film it was opened from.
+ */
+async function layCaptions(
+  ctx: ToolContext,
+  reference: string,
+  src: string,
+  film?: string,
+): Promise<string> {
   const dir = referenceDir(ctx.workDir, reference);
   const dna = readDna(dir);
   const t = transcriptOf(dir, src);
@@ -2118,13 +2126,14 @@ async function layCaptions(ctx: ToolContext, reference: string, src: string): Pr
           : [
               {
                 label: footageIn(dir).find((f) => f.file === o.src)?.label ?? basename(o.src),
-                href: `captions/${String(i)}`,
+                href: `captions/${String(i)}${film ? `/${film}` : ""}`,
               },
             ],
       ),
       accent: captionAccent((dna.measured?.accent as { color?: string } | null | undefined)?.color),
       style: t.chosen?.style ?? "plate",
       faces: copyFaces(dirname(await ctx.publicDir()), out),
+      ...(film ? { apps: appsOf(ctx.workDir, film) } : {}),
     }),
   );
   return page;
@@ -2163,21 +2172,33 @@ const readySounds = (ctx: ToolContext, dir: string) =>
 const serveCaptions = (ctx: ToolContext, reference: string, src: string, page: string) =>
   servePage(ctx, `${reference}:${slugOf(src)}`, page, "transcript");
 
-/** Where "captions" leads from a film's draft, and "captions/1" from another video's captions. */
+/**
+ * Where "captions" leads from a film's draft, and "captions/1" from another video's captions, with
+ * the film they were opened from after it.
+ */
 export async function captionsPage(
   ctx: ToolContext,
   kind: string,
   name: string,
   file: string,
 ): Promise<string | null> {
-  const asked = /^captions(?:\/(\d+))?$/.exec(file);
+  const asked = /^captions(?:\/(\d+)(?:\/([a-z0-9-]+))?)?$/.exec(file);
   if (!asked || (kind !== "notes" && kind !== "transcript")) return null;
-  const film = kind === "notes" ? current(ctx, name) : null;
-  const reference = kind === "notes" ? film && filmReference(film.text) : name;
+  const from = kind === "notes" ? name : asked[2];
+  const film = from ? current(ctx, from) : null;
+  const of = film && filmReference(film.text);
+  const reference = kind === "notes" ? of : name;
   if (!reference) return null;
   const all = transcriptsIn(referenceDir(ctx.workDir, reference));
   const t = all[Number(asked[1] ?? 0)];
-  return t ? serveCaptions(ctx, reference, t.src, await layCaptions(ctx, reference, t.src)) : null;
+  return t
+    ? serveCaptions(
+        ctx,
+        reference,
+        t.src,
+        await layCaptions(ctx, reference, t.src, of === reference ? from : undefined),
+      )
+    : null;
 }
 
 /** The captions a film was written with, by video: which words, and which of the person's answers. */

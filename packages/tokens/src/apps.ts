@@ -1,8 +1,11 @@
 // Where a vertical film may be published, and how much of it each app covers with its own things:
 // the account's name, the description, the like and share buttons.
 //
-// None of the three says it for ordinary posts: what they publish is for ads, which cover more.
-// Those are the measures here, the cautious ones, except where it says otherwise. To update one, change its numbers, its source and its date: all else reads them.
+// These are for ordinary posts, and none is official: the three apps only publish theirs for ads,
+// which cover more (up to 672 at the bottom). They come from people who measured the apps or keep a
+// guide of them. Where they differ, the most any gives for ordinary posts, without what only one
+// says far from the rest. To update one, change its numbers, its sources and its date: all else
+// reads them.
 
 /** The frame the measures are in. A film of another size gets the same parts of its own. */
 const FRAME = { width: 1080, height: 1920 };
@@ -24,48 +27,53 @@ export type PublishApp = {
 export const publishApps = {
   instagram: {
     name: "Instagram Reels",
-    // Official, for ads: 14% of the top, 35% of the bottom and 6% of each side.
-    // https://www.facebook.com/business/ads-guide/update/video/instagram-reels
-    top: 269,
-    right: 65,
-    bottom: 672,
+    // 250 filmscribe.ai and reelsafezone.com; 210 to 220 others. Left out: 297, only kreatli.com.
+    top: 250,
+    // 130 filmscribe.ai; 49 to 84 others.
+    right: 130,
+    // 422 kreatli.com; 420 filmscribe.ai and ignitesocialmedia.com; 310 to 320 others. Left out:
+    // 461, only aicarousels.com.
+    bottom: 422,
+    // 65 krumzi.com and aicarousels.com; 49 to 60 others.
     left: 65,
-    // Not official: measured on Meta's own pictures of an ordinary Reel. Others say 84 to 173 wide.
-    // https://www.krumzi.com/tools/safe-zone-checker/instagram-reels
-    buttons: { width: 200, from: 1040 },
-    source: "Meta's Ads Guide; the buttons, measured by krumzi.com",
+    // 200 krumzi.com (from 1040) and markstudios.com (from 970), both measured on pictures of the
+    // app. Left out: from 720, only reelsafezone.com.
+    buttons: { width: 200, from: 970 },
+    source: "Not official: filmscribe.ai, kreatli.com, krumzi.com, markstudios.com",
     checked: "2026-12-22",
   },
   tiktok: {
     name: "TikTok",
-    // TikTok's template for ads, as read by others: it gives it only as files, not opened here.
-    // Its bottom is that of ordinary posts, chosen by the person: 440, the most of the 320 to 440
-    // found by those who measured them. The 660 of ads leaves captions on the face of who talks.
-    // The rest of ordinary posts, by the same: 108 to 220, 60 and 120 to 164.
-    // https://clear-cortex.com/insights/tiktok-safe-zones
-    // https://www.socialync.io/tools/safe-zones/tiktok
+    // 240 krumzi.com, measured; 220 aividpipeline.com; 108 to 150 others.
     top: 240,
-    right: 120,
+    // 150 aividpipeline.com; 140 filmscribe.ai; 120 others. Left out: 164, only postplanify.com,
+    // which also says 120.
+    right: 150,
+    // 440 aividpipeline.com; 380 krumzi.com, measured; 320 others. Left out: the 484 filmscribe.ai
+    // repeats, which cadenus.io traces to TikTok's files for ads.
     bottom: 440,
-    left: 120,
-    buttons: { width: 300, from: 840 },
-    source:
-      "TikTok's ad template, as read by clear-cortex.com and socialync.io; the bottom, ordinary posts",
+    // 65 krumzi.com; 40 to 60 others.
+    left: 65,
+    // 200 from 780 krumzi.com, measured; 180 from 840 socialync.io, measured.
+    buttons: { width: 200, from: 780 },
+    source: "Not official: krumzi.com, aividpipeline.com, filmscribe.ai, socialync.io",
     checked: "2026-12-22",
   },
   youtube: {
     name: "YouTube Shorts",
-    // Official, for ads: measured on Google's own template, 48 on the left.
-    // https://support.google.com/google-ads/answer/13547298
-    // The left is the 60 others found on ordinary Shorts. They don't agree on its top (180 to 380).
-    // https://filmscribe.ai/en/tools/youtube-shorts-safe-zone
-    top: 288,
-    right: 192,
-    bottom: 672,
+    // 182 reelsafezone.com; 180 filmscribe.ai and socialkit.tools. Left out: 380, only
+    // reformat.video.
+    top: 182,
+    // 120 filmscribe.ai, socialkit.tools and reformat.video.
+    right: 120,
+    // 390 filmscribe.ai and socialkit.tools; 380 reformat.video. Left out: 461 (aicarousels.com)
+    // and 480 (contentbanks.com), which don't say they are for ordinary Shorts.
+    bottom: 390,
+    // 60 filmscribe.ai and reformat.video; 45 to 48 others.
     left: 60,
-    // Its column is the whole right side.
-    buttons: null,
-    source: "Google Ads' vertical template; the left, filmscribe.ai",
+    // 149 from 720 reelsafezone.com, the only one to say where they start.
+    buttons: { width: 149, from: 720 },
+    source: "Not official: filmscribe.ai, socialkit.tools, reformat.video, reelsafezone.com",
     checked: "2026-12-22",
   },
 } as const satisfies Record<string, PublishApp>;

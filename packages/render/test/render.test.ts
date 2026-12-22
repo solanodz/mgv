@@ -623,6 +623,32 @@ describe("where a thing the person dragged is now", () => {
 });
 
 describe("the captions page", () => {
+  it("shows them at the height they have on the film, out of what the apps cover", () => {
+    const over = (size: { width: number; height: number }, apps?: string[]) =>
+      /\.over \{ position: absolute; (.*?) text-align/.exec(
+        transcriptPage({
+          ...size,
+          name: "acme",
+          src: "a.mp4",
+          clip: "a.mp4",
+          timed: "word",
+          version: "1",
+          seconds: 1,
+          lines: [[{ text: "a", from: 0, to: 1 }]],
+          accent: "#fff",
+          style: "plate",
+          faces: false,
+          ...(apps ? { apps } : {}),
+        }),
+      )?.[1];
+    const tall = { width: 1080, height: 1920 };
+    expect(over(tall)).toBe("left: 7%; right: 7%; bottom: 20%;");
+    expect(over(tall, [])).toBe(over(tall));
+    expect(over(tall, ["tiktok"])).toBe("left: 7.00%; right: 18.52%; bottom: 22.92%;");
+    const wide = { width: 1920, height: 1080 };
+    expect(over(wide, ["tiktok"])).toBe(over(wide));
+  });
+
   it("plays a video's captions to be corrected, whatever words are in them", () => {
     const html = transcriptPage({
       name: "acme",

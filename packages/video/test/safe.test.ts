@@ -33,13 +33,13 @@ describe("where captions go", () => {
     const at = (top: number) =>
       captionsPlace(safeAreaFor(["tiktok"], 1080, 1920), 1080, 1920, 6, top);
     // Over the buttons they have the whole width; beside them, not.
-    expect(at(300)).toMatchObject({ left: 120, right: 120 });
-    expect(at(800)).toMatchObject({ left: 120, right: 300 });
+    expect(at(300)).toMatchObject({ left: expect.closeTo(75.6) as number, right: 150 });
+    expect(at(800)).toMatchObject({ left: expect.closeTo(75.6) as number, right: 200 });
   });
 
   it("makes the letters smaller only for a word that wouldn't fit", () => {
     expect(place(["tiktok"], 6)?.most).toBeGreaterThan(80);
-    expect(place(["tiktok"], 18)?.most).toBeLessThan(50);
+    expect(place(["tiktok"], 18)?.most).toBeLessThan(60);
   });
 });
 
@@ -51,11 +51,11 @@ describe("what an app covers", () => {
       { app: "tiktok", parts: ["bottom"] },
     ]);
     // Beside the buttons of one app, and not of the other.
-    const right = box(500, 1000, 340, 60);
+    const right = box(560, 900, 370, 60);
     expect(words(right, ["instagram", "tiktok"])).toEqual([{ app: "tiktok", parts: ["buttons"] }]);
     const said = safeMessage(words(right), ["tiktok"], frame);
     expect(said).toContain("TikTok (the buttons on the right)");
-    expect(said).toContain("x 120 to 960 and y 240 to 1480, and only up to x 780 from y 840 down");
+    expect(said).toContain("x 65 to 930 and y 240 to 1480, and only up to x 880 from y 780 down");
   });
 
   it("is nothing with no app, in the free space, or for the room around the letters", () => {
