@@ -176,6 +176,7 @@ const composeHtml = `<form class="compose" hidden novalidate aria-label="Note">
       <div class="shape" hidden><label title="Size">${icon('<path d="M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500l-4.500 4.500M2.500 13.500l4.500-4.500"/>')}<input type="number" class="size" aria-label="Size, in percent" min="1" max="2000" step="5" inputmode="decimal"><i>%</i></label><label title="Turn">${icon('<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2v3.2H9.8"/>')}<input type="number" class="turn" aria-label="Turn, in degrees" min="-180" max="180" step="1"><i>°</i></label></div>
       <button type="button" class="many" aria-pressed="false" title="Pick several" aria-label="Pick several">${icon('<rect x="2.500" y="2.500" width="7" height="7" rx="1.500"/><path d="M12 6.500h1.500v7h-7V12"/>')}</button>
       <button type="button" class="back" hidden>${icon('<path d="M5.500 3L2.500 6l3 3M2.500 6H9.500a3.500 3.500 0 0 1 0 7H6"/>')}</button>
+      <button type="button" class="drop" hidden>${icon('<path d="M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.500"/>')}<span>Remove</span></button>
       <button class="main keep">Save <kbd>↵</kbd></button>
     </div>
   </form>`;
@@ -199,7 +200,7 @@ export function toolHtml(i: {
   </section>
   <aside class="notes" aria-label="Notes">
     <div class="tabs" role="tablist"><button type="button" role="tab" data-tab="mine">New notes <span class="count"></span></button>${i.answers ? `<button type="button" role="tab" data-tab="last">Your last notes <span>${String(i.answers)}</span></button>` : ""}</div>
-    <div class="page mine" data-page="mine"><div class="blank"><p>Nothing yet. Stop the film where something is off and click it, or click a whole scene under the film.</p><p>Your agent changes the film and shows you a new draft. The final video is rendered in full quality only when you ask for it.</p></div><ol></ol></div>
+    <div class="page mine" data-page="mine"><div class="blank"><p>Nothing yet. Stop the film where something is off and click it, or click a whole scene under the film, to change it or remove it.</p><p>Your agent changes the film and shows you a new draft. The final video is rendered in full quality only when you ask for it.</p></div><ol></ol></div>
     ${i.answered}
     <div class="foot"><button type="button" class="none">I wouldn't change anything</button><button type="button" class="main send" disabled>Send to your agent</button><p class="said" role="status"></p>
       <div class="copy" hidden><textarea readonly aria-label="Your notes, to paste in the chat"></textarea><button type="button">Copy</button></div></div>
@@ -251,6 +252,11 @@ export const notesScript = (i: {
       if (film.paused) return;
       // Being written about, a stretch plays over and over.
       if (open && open.span && (f >= open.span.to - 1 || f < open.span.from)) film.currentTime = (open.span.from + 0.5) / FPS;
+      else if (!(open && open.span) && !film.seeking) {
+        const on = goesOn(f);
+        if (on === null) { const s = stays(); film.pause(); go(s[s.length - 1].to - 1); return; }
+        if (on !== f) film.currentTime = (on + 0.5) / FPS;
+      }
       requestAnimationFrame(tick);
     };
     const playing = () => {
@@ -261,7 +267,10 @@ export const notesScript = (i: {
       if (film.ended && open && open.span) { film.currentTime = (open.span.from + 0.5) / FPS; film.play().catch(() => {}); return; }
       hover(null); tick();
     };
-    const play = () => { away(); if (film.paused) film.play().catch(() => {}); else film.pause(); };
+    const play = () => { away(); if (!film.paused) return film.pause();
+      // At the end of what is left, from its start: the film's own end may have been taken out.
+      const s = stays(); if (goesOn(Math.min(LAST, frameNow() + 1)) === null) film.currentTime = (s[0].from + 0.5) / FPS;
+      film.play().catch(() => {}); };
     toggle.onclick = play;
     $p(".back").onclick = () => { away(); go(frameNow() - 1); };
     $p(".on").onclick = () => { away(); go(frameNow() + 1); };
@@ -837,9 +846,10 @@ export const notesScript = (i: {
       list.replaceChildren(...notes.map((n, k) => {
         const li = el("li"), b = el("button", "note"), words = el("span", "words"); b.type = "button"; b.setAttribute("aria-label", "Edit note " + (k + 1) + ", at " + secs(n.frame));
         if (open && open.at === k) li.className = "now";
+        if (n.remove) b.setAttribute("aria-label", "See " + spanName(n.span) + ", removed");
         words.append(el("span", "text", n.text)); if (n.span || n.picks.length) words.append(el("span", "about", n.span ? spanName(n.span) + ", " + stretch(n.span) : names(n) + (moved(n) ? ", " + went(n) : ""))); b.append(el("span", "num", String(k + 1)), words, el("span", "at", n.span ? "" : secs(n.frame)));
         b.onclick = () => { leave(); const at = notes.indexOf(n); if (at >= 0) start(at); };
-        const x = el("button", "gone"); x.type = "button"; x.title = "Delete"; x.setAttribute("aria-label", "Delete note " + (k + 1)); x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+        const x = el("button", "gone"); x.type = "button"; x.title = n.remove ? "Put it back" : "Delete"; x.setAttribute("aria-label", n.remove ? "Put " + spanName(n.span) + " back" : "Delete note " + (k + 1)); x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
         x.onclick = () => { if (open && open.at === k) open = null; else leave(); const at = notes.indexOf(n); if (at >= 0) notes.splice(at, 1); say(""); draw(); };
         li.append(b, x);
         return li;
@@ -850,7 +860,7 @@ export const notesScript = (i: {
       
       compose.hidden = open === null;
       
-      place(); idle(); count();
+      place(); idle(); count(); markCuts();
       pins();
     };
     const tell = () => {
@@ -861,11 +871,15 @@ export const notesScript = (i: {
       text.placeholder = open.span ? (wholes(open.span).length === 1 ? "Do this scene another way" : "Make all of this faster") : moved(open) ? "Anything else about " + it + "? You can leave this empty" : n > 1 ? "Make these bigger" : "Hold this longer";
       $(".num").textContent = String(open.at === null ? notes.length + 1 : open.at + 1);
       $(".many").hidden = Boolean(open.span);
+      const all = open.span ? wholes(open.span) : []; $(".drop").hidden = !all.length || all.length >= stays().length;
+      $(".drop").title = all.length > 1 ? "Remove these scenes from the film" : "Remove this scene from the film";
       when.textContent = open.span ? spanName(open.span) : n > 2 ? n + " things" : n ? names(open) : open.point ? "This spot" : "This moment"; $(".did").textContent = open.span ? stretch(open.span) : moved(open) ? went(open) : secs(open.frame);
       hint.textContent = open.span ? "Drag its ends to change it, or Shift+click another scene. Play repeats it." : many ? "Click each thing, or draw a box around them." : !n ? "Click something in the film to pick it, or write about " + (open.point ? "this spot." : "the whole moment.") : open.behind ? "Click it again for what is behind it. Shift+click adds others." : "Drag to move, corners resize, the round handle turns. Shift+click adds others.";
     };
     const start = (at, quiet) => {
       film.pause();
+      // A scene taken out is only looked at: it is put back, not written about.
+      if (at !== null && notes[at].remove) return go(notes[at].frame);
       open = at === null
         ? { at, frame: frameNow(), point: null, picks: [], span: null }
         : { ...notes[at], at };
@@ -881,6 +895,8 @@ export const notesScript = (i: {
     const leave = () => { if (!open) return; const t = text.value.trim() || (touched(open) ? meant(open) : ""); if (t || touched(open)) keep(t); open = null; several(false); draw(); };
     add.onclick = () => start(null);
     $(".cancel").onclick = stop;
+    // What was being written about them goes with them.
+    $(".drop").onclick = () => { const all = wholes(open.span).map((s) => SCENES.indexOf(s)); if (open.at !== null) notes.splice(open.at, 1); open = null; cutScenes(all, true); };
     compose.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.stopPropagation(); stop(); }
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches("textarea, input")) { e.preventDefault(); compose.requestSubmit(); }
@@ -993,7 +1009,7 @@ export const notesScript = (i: {
     if (window.visualViewport) { visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
     new ResizeObserver(() => { fit(); pins(); }).observe(stage); new ResizeObserver(() => { fit(); place(); }).observe(pop); addEventListener("resize", () => { fit(); pins(); });
 
-    function idle() { tool.classList.toggle("writing", Boolean(open)); markSpan(); if (open) return; hint.textContent = film.paused ? "Click what you would change, or drag it. For a whole scene, click it below." : "Click the film to stop on a moment."; }
+    function idle() { tool.classList.toggle("writing", Boolean(open)); markSpan(); if (open) return; hint.textContent = film.paused ? "Click what you would change, or drag it. Scenes are below." : "Click the film to stop on a moment."; }
     const dots = tool.querySelector(".dots");
     function count() {
       tool.querySelector(".count").textContent = String(notes.length); tool.classList.toggle("none-yet", !notes.length);

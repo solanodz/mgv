@@ -138,6 +138,12 @@ describe("the Look page", () => {
     const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(picking)?.[1] ?? "";
     expect(script).toContain("STAMP");
     expect(() => new Script(script)).not.toThrow();
+    // Each scene can be taken out, unless it is the only one.
+    expect(picking.match(/class="cut"/g)).toHaveLength(input.scenes.length);
+    const [one] = clean.scenes;
+    expect(lookPage({ ...clean, draft, stamp, scenes: one ? [one] : [] })).not.toContain(
+      'class="cut"',
+    );
     // The scenes under the film leave no gaps, and one not told in scenes is one stretch.
     const two = [
       { id: "a", from: 0, to: 50 },
