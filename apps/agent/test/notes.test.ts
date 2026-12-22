@@ -15,7 +15,14 @@ import {
   shownDraft,
   unanswered,
 } from "../src/notes.ts";
-import { renderBlockers, renderStills, waitForNotes, type ToolContext } from "../src/tools.ts";
+import { appsOf } from "../src/publish.ts";
+import {
+  chooseApps,
+  renderBlockers,
+  renderStills,
+  waitForNotes,
+  type ToolContext,
+} from "../src/tools.ts";
 
 process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
@@ -428,5 +435,67 @@ describe("notes on a draft", () => {
     expect(await waitForNotes(ctx, "promo", { within: 0 })).toHaveProperty("error");
     drafted({ hash: "older" });
     expect(await waitForNotes(ctx, "promo", { within: 0 })).toHaveProperty("error");
+  });
+});
+
+describe("where a film is published", () => {
+  const send = (apps: unknown, notes: unknown[] = []) =>
+    saveNotes(workDir, "promo", { stamp: STAMP, notes, apps });
+
+  it("is nowhere in particular until the person says so", async () => {
+    expect(appsOf(workDir, "promo")).toEqual([]);
+    expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({ waiting: true });
+  });
+
+  it("sent from the page alone, reaches the agent, and isn't an answer to the draft", async () => {
+    const waiting = waitForNotes(ctx, "promo", { within: 5000, every: 10 });
+    expect(send(["tiktok", "instagram"])).toEqual({ ok: true });
+    const got = await waiting;
+    expect(got).toMatchObject({
+      sent: true,
+      notes: [],
+      publish: { apps: ["Instagram Reels", "TikTok"] },
+    });
+    expect((got as { next: string }).next).toContain("render_stills");
+    expect(notesOn(workDir, "promo")).toBeNull();
+    // The final video waits for a draft made for it.
+    expect(renderBlockers(ctx, "promo", false).join()).toContain("Where the film is published");
+    drafted({ apps: ["instagram", "tiktok"] });
+    expect(renderBlockers(ctx, "promo", false)).toEqual([]);
+    expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({ waiting: true });
+    // And back to the whole frame.
+    expect(send([])).toEqual({ ok: true });
+    expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({
+      sent: true,
+      publish: { apps: [] },
+    });
+  });
+
+  it("comes with the notes sent at the same time", async () => {
+    expect(send(["youtube"], [slower])).toEqual({ ok: true });
+    expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({
+      notes: [{ text: "Slower" }],
+      publish: { apps: ["YouTube Shorts"] },
+    });
+  });
+
+  it("said in the chat, is kept, before the film is written too", () => {
+    expect(chooseApps(ctx, "promo", ["tiktok"])).toMatchObject({ chosen: true, apps: ["TikTok"] });
+    expect(appsOf(workDir, "promo")).toEqual(["tiktok"]);
+    expect(chooseApps(ctx, "later", ["youtube"])).toMatchObject({ chosen: true });
+    expect(appsOf(workDir, "later")).toEqual(["youtube"]);
+    expect(chooseApps(ctx, "promo", ["myspace"])).toMatchObject({ chosen: false });
+    expect(chooseApps(ctx, "../out", ["tiktok"])).toMatchObject({ chosen: false });
+  });
+
+  it("written by hand, without the person's seal, doesn't count", () => {
+    send(["tiktok"]);
+    const file = join(workDir, "promo", "publish.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace("tiktok", "youtube"));
+    expect(appsOf(workDir, "promo")).toEqual([]);
+  });
+
+  it("an app that doesn't exist is refused", () => {
+    expect(send(["myspace"])).toMatchObject({ ok: false });
   });
 });

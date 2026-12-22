@@ -863,6 +863,7 @@ describe("over MCP", () => {
       "choose_angle",
       "choose_ending",
       "choose_material",
+      "choose_publish",
       "choose_redo",
       "choose_sketches",
       "choose_story",

@@ -48,6 +48,8 @@ export type CodeSheetOptions = {
   props: {
     code: string;
     allowed: { base: string; fonts: string[]; buttons: string[] };
+    /** Where the person will publish it, by id. */
+    apps?: string[];
     /** The person's track, under the bundle's public folder. */
     music?: string;
   };
@@ -337,6 +339,7 @@ export async function codeSheet({
       layers,
       earlier: answered,
       captions,
+      apps: props.apps ?? [],
       noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
       faces,
       ...(read?.length ? { read } : {}),

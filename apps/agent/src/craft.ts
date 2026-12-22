@@ -72,6 +72,7 @@ Helpers, none required:
 - \`<Captions of={captions["…"]} />\`: what is said, written as it is said. See Captions.
 - \`cutting(cuts["…"], { durationInFrames, fps })\` and \`<WithCuts by={talk}>…</WithCuts>\`: a video of someone talking, without what the person cut. See Cuts.
 - \`<Zoom of={layers["…"]} look={[0.5, 0.3]} on={[[84, 170]]}>…</Zoom>\`: moves in gently on someone talking, on the phrases that matter, and back out. See Moving in.
+- \`useSafeArea()\`: what the apps the person publishes on cover from each side. See Where it is published.
 - \`<Drawn from="card-ax6">…</Drawn>\`: wraps a component you redrew in code, so the frames know it is that component of the page. It takes no room. Use it on every redrawn component: a beat is checked for showing its material.
 
 ## Motion graphics, the craft
@@ -167,11 +168,32 @@ A video of someone talking is watched without sound more often than with it. Whe
 \`\`\`
 
 - Put it in the same Sequence as the video, with the same \`trimBefore\`: that keeps it in step. Both go inside \`<WithCuts>\`: see Cuts. It goes after the video or its \`<Layered>\`, over everything.
-- \`top\` is where it sits, in pixels from the top; left out, low in the frame. Keep it off faces, and off the words of the film. \`size\` scales it (1 as it is).
+- \`top\` is where it sits, in pixels from the top; left out, low in the frame, and clear of what the apps cover when the person said where they publish it: leave it out then. Keep it off faces, and off the words of the film. \`size\` scales it (1 as it is).
 - \`without={[["taxes", 279, 322]]}\` leaves out a word the film shows large, from one frame of the Sequence to another: nobody reads the same word twice, and said again later it is written. A word alone, \`without={["taxes"]}\`, is left out wherever it is said.
 - \`hide={[[90, 140]]}\` leaves stretches without captions, in frames of the Sequence, when something on screen already says it.
 - Its words and its look are the person's: don't rewrite them, and don't draw captions of your own.
 - Move with what is said: \`captions["…"].lines\` has when each word is said, so a word can land behind the person, or a drawing start, on its frame (seconds × fps, less \`trimBefore\`).
+
+### Where it is published
+
+On a vertical film, the person may say on the draft's page, or in the chat (choose_publish), that it goes to Instagram Reels, TikTok or YouTube Shorts. Each puts its own things over the film: a bar at the top, the name and the description at the bottom, buttons down the right. What has to be read or seen stays out of there; the person, their video and any ground still fill the whole frame. It is theirs to say: never pick an app for them. If they say nothing, nothing changes.
+
+\`<Captions>\` move by themselves. For your own words and drawings, \`useSafeArea()\` gives what is covered from each side, in the film's pixels, and 0 with no app: written with it from the start, a film follows whatever they choose later.
+
+\`\`\`tsx
+import { useSafeArea } from "mgv:kit";
+
+const safe = useSafeArea();
+// Where the film wants it, or lower when an app covers that.
+<div style={{ position: "absolute", top: Math.max(130, safe.top), left: Math.max(76, safe.left), right: Math.max(76, safe.right) }}>…</div>
+\`\`\`
+
+- \`safe.buttons\` is the column of buttons, \`{ width, from }\`, or null: from \`from\` down, that much of the right is covered, more than \`safe.right\`. What sits lower than that ends before it.
+- Several apps at once is the space free in all of them. \`safe.apps\` has their names.
+- Make things smaller or move them rather than squeeze them: a line too wide for the space goes on two.
+- Look at where the captions land. In a close framing the lowest free line can be the person's mouth: give \`<Captions>\` a \`top\` over their head, or where the frame is empty, and their sides still stay in by themselves.
+- Large words partly behind the person may reach under an app at their sides, as long as most of them is seen.
+- When the person themselves puts something under an app, or asks to keep it there, it stays: wrap it in \`<Covered>\`, and it isn't a finding. Only then. A drawing that only decorates takes \`aria-hidden="true"\`.
 
 ### Cuts
 
@@ -281,6 +303,7 @@ Sketches and films are played and measured every six frames. Only what holds is 
 - two lines on top of each other for longer than a moment;
 - ink that doesn't read on its ground;
 - words mostly hidden behind the person or thing in front of them;
+- when the person said where they publish it, words, drawings and small pictures under what those apps cover;
 - buttons, and a button's words from the page;
 - a picture or video that isn't from the extraction or the person;
 - a face the page doesn't use;
