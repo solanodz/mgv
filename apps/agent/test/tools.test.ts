@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -534,6 +534,34 @@ describe("choosing on the page", () => {
       body: JSON.stringify(body),
     });
 
+  it("makes the pieces a page asks for once, and nothing outside their folder", async () => {
+    const asked: string[] = [];
+    const dir = join(ctx.workDir, "sheet");
+    mkdirSync(dir, { recursive: true });
+    const pages = choicePages(
+      () => ({ ok: true }),
+      (key, file, out) => {
+        asked.push(`${key} ${file}`);
+        if (!file.endsWith("alone1.png")) return Promise.resolve(false);
+        mkdirSync(dirname(out), { recursive: true });
+        writeFileSync(out, "drawn");
+        return Promise.resolve(true);
+      },
+    );
+    try {
+      const at = await pages.serve("notes:example", dir);
+      for (let i = 0; i < 2; i++)
+        expect(await (await fetch(`${at}parts/ab/0-1-alone1.png`)).text()).toBe("drawn");
+      expect(asked).toEqual(["notes:example ab/0-1-alone1.png"]);
+      expect((await fetch(`${at}parts/ab/0-1-over1.png`)).status).toBe(404);
+      expect((await fetch(`${at}other/0-1-alone1.png`)).status).toBe(404);
+      expect((await fetch(`${at}parts/..%2F..%2F0-1-alone1.png`)).status).toBe(404);
+      expect(asked).toHaveLength(2);
+    } finally {
+      await pages.close();
+    }
+  });
+
   it("serves the page, and what the person sends from it comes back to the agent, sealed", async () => {
     const { pages, c } = served();
     try {
@@ -829,6 +857,7 @@ describe("over MCP", () => {
     expect(client.getInstructions()).toContain("extract_reference");
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "add_video",
       "choose",
       "choose_angle",
       "choose_ending",
@@ -851,6 +880,7 @@ describe("over MCP", () => {
       "redo_beat",
       "render_stills",
       "render_video",
+      "separate_video",
       "show_material",
       "wait_for_choice",
       "wait_for_notes",

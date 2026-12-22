@@ -5,6 +5,7 @@ import {
   blockOf,
   boxOf,
   clipOf,
+  cutoutsOf,
   intersect,
   lookAt,
   rgba,
@@ -12,10 +13,14 @@ import {
   short,
   shown,
   sourceOf,
+  takes,
+  turnOf,
   union,
   type Box,
   type Part,
 } from "./code-inspect.js";
+
+export { takes };
 
 export const LAYERS_LOG = "__layers__";
 
@@ -44,7 +49,13 @@ export function inPaintOrder(count: number, stacks: number[][]): number[] {
   return out;
 }
 
-const RANK: Record<Part["kind"], number> = { component: 3, media: 2, words: 1, drawing: 0 };
+const RANK: Record<Part["kind"], number> = {
+  cutout: 4,
+  component: 3,
+  media: 2,
+  words: 1,
+  drawing: 0,
+};
 const same = (a: Box, b: Box) =>
   Math.abs(a.x - b.x) <= 2 &&
   Math.abs(a.y - b.y) <= 2 &&
@@ -52,17 +63,20 @@ const same = (a: Box, b: Box) =>
   Math.abs(a.h - b.h) <= 2;
 
 /** One thing once: a card and the video that fills it are the video to whoever points at it. */
-export function apart(parts: Part[]): Part[] {
-  const kept: Part[] = [];
+export function apart<T extends Part & { els?: Element[] }>(parts: T[]): T[] {
+  const kept: T[] = [];
   for (const p of parts) {
-    const i = kept.findIndex((k) => same(k.box, p.box));
+    const i = kept.findIndex(
+      (k) => k.kind !== "cutout" && p.kind !== "cutout" && same(k.box, p.box),
+    );
     const twin = kept[i];
     if (!twin) kept.push(p);
     else {
       // The roundest of the two is what is seen: a card cuts the video that fills it.
       const radius = Math.max(p.radius ?? 0, twin.radius ?? 0);
       const one = RANK[p.kind] >= RANK[twin.kind] ? p : twin;
-      kept[i] = radius ? { ...one, radius } : one;
+      const els = [...(twin.els ?? []), ...(p.els ?? [])];
+      kept[i] = { ...one, ...(radius ? { radius } : {}), ...(els.length ? { els } : {}) };
     }
   }
   return kept;
@@ -100,13 +114,6 @@ export function stretches<T extends { look: string; apart: boolean }>(runs: T[])
 export const saying = (runs: { text: string; apart: boolean }[]): string =>
   runs.map((r, i) => (i > 0 && r.apart ? " " : "") + r.text).join("");
 
-/** The room a thing of this size takes up once it is turned. */
-export function takes({ w, h }: { w: number; h: number }, turn: number) {
-  const c = Math.abs(Math.cos((turn * Math.PI) / 180));
-  const s = Math.abs(Math.sin((turn * Math.PI) / 180));
-  return { w: w * c + h * s, h: w * s + h * c };
-}
-
 /** The size of what takes up this room turned; null near 45 degrees, where many would. */
 export function straight({ w, h }: { w: number; h: number }, turn: number) {
   const c = Math.abs(Math.cos((turn * Math.PI) / 180));
@@ -117,19 +124,7 @@ export function straight({ w, h }: { w: number; h: number }, turn: number) {
 
 /** How far a thing is turned by itself and what it is in, and its size as if it weren't. */
 function tiltOf(el: Element, root: Element, box: Box, words: boolean): Pick<Part, "turn" | "size"> {
-  let turn = 0;
-  let scale = 1;
-  for (let e: Element | null = el; e && e !== root; e = e.parentElement) {
-    const s = getComputedStyle(e);
-    if (s.transform !== "none") {
-      const m = new DOMMatrix(s.transform);
-      turn += (Math.atan2(m.b, m.a) * 180) / Math.PI;
-      scale *= Math.hypot(m.a, m.b);
-    }
-    if (s.rotate !== "none") turn += parseFloat(s.rotate) || 0;
-    if (s.scale !== "none") scale *= parseFloat(s.scale) || 1;
-  }
-  turn = Math.round((turn - 360 * Math.round(turn / 360)) * 10) / 10;
+  const { turn, scale } = turnOf(el, root);
   if (Math.abs(turn) < 0.5) return {};
   const own = el instanceof HTMLElement && !words;
   const size = own
@@ -143,23 +138,46 @@ function tiltOf(el: Element, root: Element, box: Box, words: boolean): Pick<Part
   return { turn, size: { w: Math.round(size.w), h: Math.round(size.h) } };
 }
 
+/** A thing on the frame, and the elements that draw it. */
+export type Piece = Part & { els: Element[] };
+
 /** Everything on the frame a person could pick, bottom to top. */
-export function layersOf(root: HTMLElement, base: string): Part[] {
+export const layersOf = (root: HTMLElement, base: string): Part[] =>
+  piecesOf(root, base).map((p) => {
+    const part: Part & { els?: Element[] } = { ...p };
+    delete part.els;
+    return part;
+  });
+
+export function piecesOf(root: HTMLElement, base: string): Piece[] {
   const frame = boxOf(root.getBoundingClientRect());
   const hits = document.createElement("style");
   hits.textContent = "* { pointer-events: auto !important; }";
   document.head.append(hits);
   try {
-    const found: Part[] = [];
+    const found: Piece[] = [];
     const at = new Map<Element, number[]>();
     const looks: { x: number; y: number }[] = [];
-    const put = (kind: Part["kind"], name: string, box: Box, els: Element[], radius = 0) => {
+    const put = (
+      kind: Part["kind"],
+      name: string,
+      box: Box,
+      els: Element[],
+      radius = 0,
+      drawn = els,
+    ) => {
       if (area(box) < 1 || found.length >= MOST) return;
       for (const e of els) at.set(e, [found.length, ...(at.get(e) ?? [])]);
       const [el] = els;
       const tilt = el ? tiltOf(el, root, box, kind === "words") : {};
-      found.push({ kind, name, box, ...(radius ? { radius } : {}), ...tilt });
+      found.push({ kind, name, box, els: drawn, ...(radius ? { radius } : {}), ...tilt });
     };
+    const fileOf = (url: string) => {
+      const path = sourceOf(url);
+      const i = path.indexOf(base);
+      return i >= 0 ? decodeURIComponent(path.slice(i + base.length)) : path;
+    };
+    const cutouts = new Map(cutoutsOf(root, true).map((c) => [c.el, c]));
     /** Whether any of a few places of it is what a viewer sees. */
     const seen = (el: Element, b: Box) =>
       [0.5, 0.15, 0.85].some((k) =>
@@ -213,12 +231,32 @@ export function layersOf(root: HTMLElement, base: string): Part[] {
     for (const el of root.querySelectorAll("*")) {
       const line = lines.get(el);
       const mark = el.getAttribute("data-gtv-component");
-      if (mark !== null) {
+      const cutout = cutouts.get(el);
+      if (cutout) {
+        // Its layer fills the frame, and it is only where its body is.
+        const { part, src } = cutout;
+        const places = part?.places.filter((p) => lookAt(p, el, root).seen) ?? [];
+        if (part && places.length && found.length < MOST) {
+          looks.push(...places);
+          at.set(el, [found.length]);
+          const { box, turn, size, outline } = part;
+          found.push({
+            kind: "cutout",
+            name: fileOf(src),
+            box,
+            outline,
+            els: [el],
+            ...(turn && size ? { turn, size } : {}),
+          });
+        }
+      } else if (el.parentElement?.hasAttribute("data-gtv-cutout")) {
+        // Not loaded, or fading: its layer is still not something to pick.
+      } else if (mark !== null) {
         const boxes = [...el.querySelectorAll("*")]
           .filter((e) => shown(e, root) >= DIM)
           .map(boxed)
           .filter((b) => area(b) > 64);
-        if (boxes.length) put("component", mark, boxes.reduce(union), []);
+        if (boxes.length) put("component", mark, boxes.reduce(union), [], 0, [el]);
       } else if (!el.parentElement?.closest("svg") && shown(el, root) >= DIM) {
         const s = getComputedStyle(el);
         const tag = el.tagName.toLowerCase();
@@ -245,15 +283,7 @@ export function layersOf(root: HTMLElement, base: string): Part[] {
               ),
             );
             if (picture) {
-              const path = sourceOf(from);
-              const i = path.indexOf(base);
-              put(
-                "media",
-                i >= 0 ? decodeURIComponent(path.slice(i + base.length)) : path,
-                box,
-                [el],
-                radius,
-              );
+              put("media", fileOf(from), box, [el], radius);
             } else {
               const text = art ? "" : el.textContent.trim();
               put(

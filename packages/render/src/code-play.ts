@@ -24,7 +24,7 @@ export type HeldFinding = InspectFinding & {
 /** Pixels something may drift between two looks and still be holding: a slow camera, not an exit. */
 const STILL = 8;
 /** These are judged only on what holds: passing, they are how things move. */
-const HOLDS = new Set(["cut", "ink"]);
+const HOLDS = new Set(["cut", "ink", "behind"]);
 
 const near = (a: InspectFinding, b: InspectFinding) =>
   !a.box ||

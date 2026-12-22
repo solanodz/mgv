@@ -6,6 +6,7 @@
 // on the page it was found, so a claim in the video can point back at it.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { ensureBrowser } from "@remotion/renderer";
 import puppeteer, { type Browser } from "puppeteer-core";
 import { assertPublicUrl, guardPage, publicFetch } from "./public-url.js";
@@ -538,7 +539,7 @@ export async function screenshot(html: string, out: string): Promise<void> {
     const page = await browser.newPage();
     await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 });
 
-    await page.goto(`file://${html}`, { waitUntil: "networkidle0" });
+    await page.goto(pathToFileURL(html).href, { waitUntil: "networkidle0" });
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: out, fullPage: true });
   } finally {

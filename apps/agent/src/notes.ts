@@ -71,7 +71,7 @@ type Saved = Notes & {
 type Over = { id: string; frames: number; whole: boolean };
 
 export type Picked = {
-  kind: "words" | "media" | "component" | "drawing";
+  kind: "words" | "media" | "component" | "drawing" | "cutout";
   name: string;
   /** In frame pixels. */
   box: { x: number; y: number; w: number; h: number };

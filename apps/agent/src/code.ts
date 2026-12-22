@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
+import { layersIn } from "./footage.ts";
 
 /** What a film may import, besides "mgv:brand". */
 export const HOST_IMPORTS = ["react", "react/jsx-runtime", "remotion", "mgv:kit"] as const;
@@ -102,6 +103,13 @@ export const brand = ${JSON.stringify(brand, null, 2)};
 export const { reference, colors, type, radius, fonts, components, files } = brand;
 /** A file of the page's extraction, such as "videos/abc.webm" or "components/card-ax6.png". */
 export const asset = (path) => staticFile("films/" + reference + "/" + String(path).replace(/^\\/+/, ""));
+/** The videos taken apart by separate_video, by their file: what <Layered> takes. */
+export const layers = Object.fromEntries(
+  ${JSON.stringify(layersIn(dir))}.map((v) => [
+    v.src,
+    { ...v, src: asset(v.src), back: asset(v.back), subjects: v.subjects.map(({ file, ...s }) => ({ ...s, src: asset(file) })) },
+  ]),
+);
 if (typeof document !== "undefined" && !globalThis.__gtvFaces) {
   const handle = delayRender("Loading the page's faces");
   globalThis.__gtvFaces = Promise.all(

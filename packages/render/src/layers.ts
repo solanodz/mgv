@@ -13,6 +13,8 @@ export type Layers = {
    * A number is the earlier frame it is equal to.
    */
   at: (Layer[] | number)[];
+  /** The shape of what isn't its box: by frame, then by its place in that frame. */
+  outlines?: Record<number, Record<number, number[][]>>;
 };
 type Layer = [number, number, number, number, number, ...number[]];
 
@@ -20,7 +22,11 @@ export function packLayers(byFrame: Map<number, PointedAt[]>, total: number): La
   const names: Layers["names"] = [];
   const known = new Map<string, number>();
   const seen = new Map<string, number>();
+  const outlines: NonNullable<Layers["outlines"]> = {};
   const at = Array.from({ length: total }, (_, frame) => {
+    const shapes = Object.fromEntries(
+      (byFrame.get(frame) ?? []).flatMap((l, i) => (l.outline ? [[i, l.outline]] : [])),
+    );
     const list = (byFrame.get(frame) ?? []).map((l): Layer => {
       const key = `${l.kind}:${l.name}`;
       const i = known.get(key) ?? names.push([l.kind, l.name]) - 1;
@@ -30,13 +36,15 @@ export function packLayers(byFrame: Map<number, PointedAt[]>, total: number): La
       if (l.turn) at.push(l.turn, ...(l.size ? [l.size.w, l.size.h] : []));
       return at;
     });
-    const key = JSON.stringify(list);
+    const some = Object.keys(shapes).length > 0;
+    const key = JSON.stringify(some ? [list, shapes] : list);
     const before = seen.get(key);
     if (before !== undefined) return before;
     seen.set(key, frame);
+    if (some) outlines[frame] = shapes;
     return list;
   });
-  return { names, at };
+  return { names, at, ...(Object.keys(outlines).length ? { outlines } : {}) };
 }
 
 /** What is on one frame, bottom to top. */

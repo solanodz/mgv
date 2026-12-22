@@ -20,6 +20,7 @@ import {
 import * as kit from "./code-kit.js";
 import { measureCodeFrame, type Allowed, type CodeReport, type Mark } from "./code-inspect.js";
 import { LAYERS_LOG, layersOf } from "./code-layers.js";
+import { PART_LOG, showPart, type PartAsked } from "./code-parts.js";
 import { INSPECT_LOG } from "./inspect.js";
 
 /** Where a compiled film finds the modules it may import. */
@@ -83,6 +84,8 @@ export type CodeProps = {
   allowed?: Allowed;
   /** Say what each frame is made of as it is rendered (the draft only). */
   layers?: boolean;
+  /** One piece of the frame, for the Look page to move (its stills only). */
+  part?: PartAsked;
   /** The findings to outline on the frame, as "rule:item"; every one when left out. */
   outline?: string[];
   /** Where the person pointed in their notes: drawn on their frames, and what is there said. */
@@ -296,6 +299,36 @@ function CodeLayers({
   return null;
 }
 
+/** Leaves one piece of the frame on it, before it is taken. Draws nothing. */
+function CodePart({
+  root,
+  base,
+  part,
+}: {
+  root: React.RefObject<HTMLDivElement | null>;
+  base: string;
+  part: PartAsked;
+}): null {
+  const [handle] = useState(() => delayRender("Taking a piece of the frame"));
+  useLayoutEffect(() => {
+    void document.fonts.ready
+      .then(() => pictured(root.current))
+      .then(() => {
+        requestAnimationFrame(() => {
+          if (root.current)
+            console.log(PART_LOG + JSON.stringify(showPart(root.current, base, part)));
+          requestAnimationFrame(() => {
+            continueRender(handle);
+          });
+        });
+      })
+      .catch((e: unknown) => {
+        cancelRender(e instanceof Error ? e : new Error(String(e)));
+      });
+  }, [root, base, part, handle]);
+  return null;
+}
+
 /** The person's track under the film: in over half a second, out over the last second and a half. */
 function Music({ src }: { src: string }): ReactElement {
   const { durationInFrames, fps } = useVideoConfig();
@@ -318,6 +351,7 @@ export function CodeComposition({
   code,
   inspect = false,
   layers = false,
+  part,
   allowed,
   outline,
   marks,
@@ -343,11 +377,14 @@ export function CodeComposition({
     <AbsoluteFill>
       <AbsoluteFill ref={root} style={{ overflow: "hidden" }}>
         <kit.Muted.Provider value={inspect}>
-          <Film />
+          <kit.Reading.Provider value={layers || part !== undefined}>
+            <Film />
+          </kit.Reading.Provider>
         </kit.Muted.Provider>
       </AbsoluteFill>
       {music && !inspect && <Music src={music} />}
       {layers && allowed && <CodeLayers root={root} base={allowed.base} />}
+      {part && allowed && <CodePart root={root} base={allowed.base} part={part} />}
       {inspect && allowed && (
         <CodeInspector root={root} allowed={allowed} outline={outline} marks={marks} />
       )}

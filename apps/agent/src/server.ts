@@ -36,7 +36,9 @@ import {
   writeFilm,
   writeCodeFilm,
   proposeSketches,
+  addVideo,
   lookAtVideo,
+  separateVideo,
   chooseSketches,
   CODE_FILM_SHAPE,
   readComponent,
@@ -47,7 +49,7 @@ import {
 declare const PACKAGE_VERSION: string | undefined;
 
 /** What a client shows its agent about the server before any tool: the one way a film is made. */
-const INSTRUCTIONS = `mgv makes a promo film of a web page from that page's own material: its words, colors, faces, images, videos and components. Nothing else goes in, no templates and no stock parts.
+const INSTRUCTIONS = `mgv makes a promo film of a web page from that page's own material: its words, colors, faces, images, videos and components, and any video the person gives you for it. Nothing else goes in, no templates and no stock parts.
 
 The flow, always in this order:
 1. extract_reference with the page's URL. Read its guide: it says how a film is written.
@@ -62,6 +64,8 @@ The flow, always in this order:
 10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean it opens its Look page in front of the person.
 11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, so call wait_for_notes right away. What they say in the chat counts the same. Answer each note in the next render_stills: they read what you did next to the new draft. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
 12. Only when they ask for the final video: render_video. It asks them to approve, with Accept and Decline (you can't approve it), and renders in full quality.
+
+A video of the person's (someone explaining the service, the product in use) goes in with add_video, before show_material. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole.
 
 Ask the person whether they have a music track of their own, and which format they want (16:9 unless they say).`;
 
@@ -488,6 +492,61 @@ export function createServer(ctx: ToolContext): McpServer {
       },
     },
     async ({ reference, src }) => reply(await lookAtVideo(ctx, reference, src)),
+  );
+
+  server.registerTool(
+    "add_video",
+    {
+      description:
+        "Takes in a video the person gave you for their film, such as someone explaining the service or the product in use: turned upright, in a film's colors and rate, with its sound. It joins the page's material, and show_material offers it with the rest. Only a video the person gave you, by its full path: never look for one yourself.",
+      inputSchema: {
+        reference: z.string().describe("The extraction's name."),
+        path: z.string().describe("The video's full path on this computer, as the person gave it."),
+        label: z
+          .string()
+          .trim()
+          .max(80)
+          .optional()
+          .describe("What it shows, in a few words the person reads: 'Ana explains the service'."),
+      },
+    },
+    async ({ reference, path, label }) => reply(await addVideo(ctx, reference, path, label)),
+  );
+
+  const part = z.number().min(0).max(1);
+  server.registerTool(
+    "separate_video",
+    {
+      description:
+        "Takes a video of the material apart: each person, and each thing that stands out, alone with transparency, and what is behind them with the hole filled in. A film can then put words or graphics behind a person (<Layered> in mgv:kit), or part the layers as the camera moves. Returns the subjects, the room each takes up, and a picture of the layers to look at. It works on this machine: on a Mac with macOS 14 or later it takes about five times the video's length; on Windows, Linux and older Macs twenty times or more, and the first time it downloads its models (67 MB), so tell the person before. There only people are found by themselves: give any object in things. The film still plays the video whole, and apart only in the frames that use it; on the draft the person can pick whoever is in it, move them, resize them or say what to change.",
+      inputSchema: {
+        reference: z.string().describe("The extraction's name."),
+        src: z
+          .string()
+          .describe(
+            'The video as the material names it: "footage/talk-1a2b3c4d.mp4", "videos/abc.webm".',
+          ),
+        things: z
+          .array(z.tuple([part, part, part, part]))
+          .max(3)
+          .optional()
+          .describe(
+            "Things to take apart that don't stand out on their own (a laptop on the desk): a box around each at the start of the video, [x, y, w, h] in parts of it from the top left, a little larger than the thing. People are found without this.",
+          ),
+      },
+    },
+    async ({ reference, src, things }, extra) => {
+      let waited = 0;
+      const say = keepAlive(extra, "Taking the video apart");
+      const beat = setInterval(() => {
+        say((waited += 10_000));
+      }, 10_000);
+      try {
+        return reply(await separateVideo(ctx, reference, src, things));
+      } finally {
+        clearInterval(beat);
+      }
+    },
   );
 
   server.registerTool(

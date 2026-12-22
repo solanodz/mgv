@@ -39,7 +39,7 @@ export type InspectReport = {
 };
 /** Something a person pointed at, with its box in frame pixels. */
 export type PointedAt = {
-  kind: "words" | "media" | "component" | "drawing";
+  kind: "words" | "media" | "component" | "drawing" | "cutout";
   name: string;
   box: { x: number; y: number; w: number; h: number };
   /** How round its corners are, in frame pixels, when they are. */
@@ -48,6 +48,8 @@ export type PointedAt = {
   turn?: number;
   /** Its own size when it is turned, as it would be straight. */
   size?: { w: number; h: number };
+  /** Its shape when it isn't its box, from 0 to 1000 across it: see the film's own Part. */
+  outline?: number[][];
 };
 
 export type Still = {

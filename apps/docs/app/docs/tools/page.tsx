@@ -35,6 +35,18 @@ const reading: Tool[] = [
     does: "Plays one of the page's videos as a picture of its frames.",
     returns: "The picture, each frame with its time.",
   },
+  {
+    name: "add_video",
+    takes: ["reference", "path", "label"],
+    does: "Takes in a video you give for the film, such as someone explaining your service.",
+    returns: "Its name in the material, its size, its length and a picture of it.",
+  },
+  {
+    name: "separate_video",
+    takes: ["reference", "src", "things"],
+    does: "Takes a video apart into who is in it and what is behind them. Faster and finer on macOS 14 or later.",
+    returns: "Each person and thing, the room it takes up, and a picture of the layers.",
+  },
 ];
 
 const deciding: Tool[] = [

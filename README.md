@@ -84,6 +84,7 @@ flowchart LR
 
 - The checks don't compare every word on screen with the page. Read the draft before you approve it.
 - A film is code your agent wrote, and it runs in a browser on your machine with network access. Use it with an agent and pages you trust.
+- Taking a video apart (a person from their background) uses the models built into macOS 14 or later. On Windows, Linux and older Macs it uses [MODNet](https://github.com/ZHKKKe/MODNet) and [EdgeTAM](https://github.com/facebookresearch/EdgeTAM) (both Apache 2.0), downloaded once (67 MB): slower, with rougher edges, and objects have to be pointed at. People come out cleaner than things everywhere, and what was behind them is a soft guess.
 - Approval stops an agent that works through mgv's tools. It can't stop a program with full access to your files.
 
 ## Repository

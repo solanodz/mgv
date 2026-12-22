@@ -43,9 +43,11 @@ export function materialOf(dna: DnaLike): MaterialItem[] {
           {
             id: v.file,
             kind: "video" as const,
-            label: v.file.startsWith("videos/canvas-")
-              ? "A graphic the page moves"
-              : "A video the page plays",
+            label: v.file.startsWith("footage/")
+              ? `Your video${v.label ? `: ${v.label}` : ""}`
+              : v.file.startsWith("videos/canvas-")
+                ? "A graphic the page moves"
+                : "A video the page plays",
             picture: v.poster ?? null,
             size: `${String(Math.round(v.w || v.natural?.[0] || 0))}x${String(Math.round(v.h || v.natural?.[1] || 0))}`,
           },

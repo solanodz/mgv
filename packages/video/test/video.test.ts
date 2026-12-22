@@ -8,6 +8,7 @@ import {
   stretches,
   takes,
 } from "../src/code-layers.js";
+import { overIt } from "../src/code-parts.js";
 import { backgroundTiming, deviceMockupTiming, subtitleTiming } from "@repo/core";
 import { components } from "@repo/schema";
 import { tokens } from "@repo/tokens";
@@ -228,6 +229,28 @@ describe("what a frame is made of", () => {
     const words = { kind: "words" as const, name: "hi", box: { ...box, w: 40 } };
     expect(apart([card, video, words]).map((p) => p.name)).toEqual(["a.mp4", "hi"]);
     expect(apart([video, card]).map((p) => p.name)).toEqual(["a.mp4"]);
+  });
+  it("knows what passes in front of a thing it takes off the frame", () => {
+    const element = (...inside: unknown[]) => {
+      const e = { contains: (x: unknown) => x === e || inside.includes(x) };
+      return e as unknown as Element;
+    };
+    const [letters, person, other] = [element(), element(), element()];
+    const piece = (name: string, els: Element[]) => ({ kind: "words" as const, name, box, els });
+    const card = piece("card", [element(letters)]);
+    const all = [
+      card,
+      piece("its words", [letters]),
+      piece("person", [person]),
+      piece("caption", [other]),
+    ];
+    const over = (of: number, taken: number[]) => overIt(all, of, taken).map((p) => p.name);
+    // Its own words go with a card, and the card isn't in front of them.
+    expect(over(0, [0])).toEqual(["person", "caption"]);
+    expect(over(1, [1])).toEqual(["person", "caption"]);
+    // What is taken with it isn't there to cover it.
+    expect(over(0, [0, 3])).toEqual(["person"]);
+    expect(over(3, [3])).toEqual([]);
   });
   it("parts a line where it is set another way", () => {
     const runs = ["a", "a", "b", "a"].map((look) => ({ look, apart: true }));

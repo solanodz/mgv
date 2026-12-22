@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   addBrand,
   brands,
@@ -411,7 +412,7 @@ function cardHtml(
     ref.look.logo && ref.look.logo.endsWith(".svg")
       ? readFileSync(ref.look.logo, "utf8")
       : ref.look.logo
-        ? `<img src="file://${esc(ref.look.logo)}" alt="" style="height:28px">`
+        ? `<img src="${esc(pathToFileURL(ref.look.logo).href)}" alt="" style="height:28px">`
         : "";
   const panel = (t: "dark" | "light") => {
     const c = kit[t];

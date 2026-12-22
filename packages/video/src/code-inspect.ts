@@ -2,7 +2,9 @@
 // was written: words cut by the frame or by their own box, ink a viewer can't read on its ground,
 // a button a video can't be clicked through, a picture or a face that isn't the page's.
 
-export type CodeRule = "cut" | "ink" | "overlap" | "button" | "material" | "font";
+import { outlineOf } from "./outline.js";
+
+export type CodeRule = "cut" | "ink" | "overlap" | "behind" | "button" | "material" | "font";
 
 export type CodeFinding = {
   rule: CodeRule;
@@ -28,7 +30,8 @@ export type Mark = {
 
 /** Something on the frame a person could be pointing at. */
 export type Part = {
-  kind: "words" | "media" | "component" | "drawing";
+  /** A cutout is a person or a thing told apart in a video. */
+  kind: "words" | "media" | "component" | "drawing" | "cutout";
   /** The words, the file in the extraction, the component, or what a drawing says or is. */
   name: string;
   /** In frame pixels. */
@@ -39,6 +42,11 @@ export type Part = {
   turn?: number;
   /** Its own size when it is turned, as it would be straight. */
   size?: { w: number; h: number };
+  /**
+   * Its shape when it isn't its box: lines [x, y, x, y…] from 0 to 1000 across its own width and
+   * height, filled together with the even-odd rule.
+   */
+  outline?: number[][];
 };
 
 export type CodeReport = {
@@ -197,6 +205,148 @@ export function lookAt(
   return { seen: true, ground: null };
 }
 
+/** Where a point of a box falls on a picture that covers it, as parts of the picture. */
+export function onCover(p: Point, box: Box, natural: { w: number; h: number }): Point {
+  const k = Math.max(box.w / natural.w, box.h / natural.h);
+  return {
+    x: 0.5 + (p.x - box.x - box.w / 2) / (natural.w * k),
+    y: 0.5 + (p.y - box.y - box.h / 2) / (natural.h * k),
+  };
+}
+
+/** The room a thing of this size takes up once it is turned. */
+export function takes({ w, h }: { w: number; h: number }, turn: number) {
+  const c = Math.abs(Math.cos((turn * Math.PI) / 180));
+  const s = Math.abs(Math.sin((turn * Math.PI) / 180));
+  return { w: w * c + h * s, h: w * s + h * c };
+}
+
+/** How far a thing is turned, in degrees to the right, and scaled, by itself and what it is in. */
+export function turnOf(el: Element, root: Element): { turn: number; scale: number } {
+  let turn = 0;
+  let scale = 1;
+  for (let e: Element | null = el; e && e !== root; e = e.parentElement) {
+    const s = getComputedStyle(e);
+    if (s.transform !== "none") {
+      const m = new DOMMatrix(s.transform);
+      turn += (Math.atan2(m.b, m.a) * 180) / Math.PI;
+      scale *= Math.hypot(m.a, m.b);
+    }
+    if (s.rotate !== "none") turn += parseFloat(s.rotate) || 0;
+    if (s.scale !== "none") scale *= parseFloat(s.scale) || 1;
+  }
+  return { turn: Math.round((turn - 360 * Math.round(turn / 360)) * 10) / 10, scale };
+}
+
+/** Someone or something cut out of a video, where it is on the frame. */
+export type Cutout = {
+  el: Element;
+  /** The address of its layer. */
+  src: string;
+  /** Whether it is at a point, its own shape and not its box. */
+  at: (p: Point) => boolean;
+  /** Its shape and the room it takes; null when none of it is on the frame. */
+  part: (Pick<Part, "box" | "turn" | "size"> & { outline: number[][]; places: Point[] }) | null;
+};
+
+/**
+ * The people and things cut out of a video on this frame. Read for the person to pick from, those
+ * in a video that plays whole too, and those not all there yet.
+ */
+export function cutoutsOf(root: Element, reading = false): Cutout[] {
+  const least = reading ? 0.3 : SEEN;
+  const frame = boxOf(root.getBoundingClientRect());
+  return [...root.querySelectorAll("[data-gtv-cutout] > *")].flatMap((el): Cutout[] => {
+    const picture = el as HTMLImageElement & HTMLCanvasElement;
+    const natural = {
+      w: picture.naturalWidth || picture.width,
+      h: picture.naturalHeight || picture.height,
+    };
+    // In a video that plays whole its layer is there to be read, not seen: what shows is the video.
+    const showing = el.closest("[data-gtv-unseen]")?.parentElement ?? el;
+    if (showing !== el && !reading) return [];
+    if (!natural.w || !natural.h || !picture.offsetWidth || shown(showing, root) < least) return [];
+    const canvas = document.createElement("canvas");
+    // Small: where a body is, not the shape of its hair.
+    const k = Math.min(1, 360 / Math.max(natural.w, natural.h));
+    const w = (canvas.width = Math.max(1, Math.round(natural.w * k)));
+    const h = (canvas.height = Math.max(1, Math.round(natural.h * k)));
+    const draw = canvas.getContext("2d", { willReadFrequently: true });
+    if (!draw) return [];
+    draw.drawImage(picture, 0, 0, w, h);
+    const { data } = draw.getImageData(0, 0, w, h);
+
+    const { turn, scale } = turnOf(el, root);
+    const own = { x: 0, y: 0, w: picture.offsetWidth, h: picture.offsetHeight };
+    const around = boxOf(el.getBoundingClientRect());
+    const middle = { x: around.x + around.w / 2, y: around.y + around.h / 2 };
+    const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+    const cover = Math.max(own.w / natural.w, own.h / natural.h);
+    /** A place of the picture, in cells, on the frame. */
+    const onFrame = (x: number, y: number): Point => {
+      const dx = (x / w - 0.5) * natural.w * cover * scale;
+      const dy = (y / h - 0.5) * natural.h * cover * scale;
+      return { x: middle.x + dx * c - dy * s, y: middle.y + dx * s + dy * c };
+    };
+    const at = (p: Point) => {
+      const [dx, dy] = [(p.x - middle.x) / scale, (p.y - middle.y) / scale];
+      const inside = { x: own.w / 2 + dx * c + dy * s, y: own.h / 2 - dx * s + dy * c };
+      const on = onCover(inside, own, natural);
+      if (on.x < 0 || on.x >= 1 || on.y < 0 || on.y >= 1) return false;
+      return (data[(Math.floor(on.y * h) * w + Math.floor(on.x * w)) * 4 + 3] ?? 0) > 127;
+    };
+
+    // What of it is on the frame: its box and its shape are of that.
+    const limit = intersect(clipOf(el, root), frame);
+    const on = new Uint8Array(w * h);
+    let [x0, y0, x1, y1] = [w, h, -1, -1];
+    const cells: number[] = [];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if ((data[(y * w + x) * 4 + 3] ?? 0) <= 127) continue;
+        const p = onFrame(x + 0.5, y + 0.5);
+        if (p.x < limit.x || p.y < limit.y || p.x > limit.x + limit.w || p.y > limit.y + limit.h)
+          continue;
+        on[y * w + x] = 1;
+        cells.push(y * w + x);
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x + 1);
+        y1 = Math.max(y1, y + 1);
+      }
+    const src = el.closest("[data-gtv-src]")?.getAttribute("data-gtv-src") ?? "";
+    // A few cells are an edge that hasn't left yet, not someone.
+    if (cells.length < w * h * 0.0005) return [{ el, src, at, part: null }];
+    const size = {
+      w: ((x1 - x0) / w) * natural.w * cover * scale,
+      h: ((y1 - y0) / h) * natural.h * cover * scale,
+    };
+    const turned = Math.abs(turn) >= 0.5;
+    const room = turned ? takes(size, turn) : size;
+    const mid = onFrame((x0 + x1) / 2, (y0 + y1) / 2);
+    return [
+      {
+        el,
+        src,
+        at,
+        part: {
+          box: { x: mid.x - room.w / 2, y: mid.y - room.h / 2, ...room },
+          ...(turned ? { turn, size: { w: Math.round(size.w), h: Math.round(size.h) } } : {}),
+          outline: outlineOf(on, w, h).map((line) =>
+            line.map((v, i) =>
+              Math.round(i % 2 ? ((v - y0) / (y1 - y0)) * 1000 : ((v - x0) / (x1 - x0)) * 1000),
+            ),
+          ),
+          places: Array.from({ length: 12 }, (_, i) => {
+            const cell = cells[Math.floor(((i + 0.5) / 12) * cells.length)] ?? 0;
+            return onFrame((cell % w) + 0.5, Math.floor(cell / w) + 0.5);
+          }),
+        },
+      },
+    ];
+  });
+}
+
 /** The address a picture really comes from: a video frame is served through the renderer's proxy. */
 export function sourceOf(url: string): string {
   try {
@@ -307,6 +457,7 @@ export function measureCodeFrame(
   hits.textContent = "* { pointer-events: auto !important; }";
   document.head.append(hits);
 
+  const cutouts = cutoutsOf(root);
   const said: string[] = [];
   const runs: { text: string; el: Element; box: Box }[] = [];
   const media = new Set<string>();
@@ -356,6 +507,36 @@ export function measureCodeFrame(
     if (opacity < SEEN) continue;
     const words = short(text);
     const style = getComputedStyle(el);
+
+    // Behind a person is where some words go; lost behind them, they say nothing. Looked at
+    // finely: a head between two words hides neither.
+    if (cutouts.length) {
+      const places = rects.flatMap((r) => {
+        const row = intersect(intersect(boxOf(r), clip), frameBox);
+        if (area(row) <= 0) return [];
+        return [0.35, 0.5, 0.65].flatMap((v) =>
+          Array.from({ length: 16 }, (_, i) => ({
+            x: row.x + (row.w * (i + 0.5)) / 16,
+            y: row.y + row.h * v,
+          })),
+        );
+      });
+      const lost = places.filter((p) => {
+        const stack = document.elementsFromPoint(p.x, p.y);
+        const me = stack.indexOf(el);
+        return cutouts.some((c) => {
+          const over = stack.indexOf(c.el);
+          return over >= 0 && (me < 0 || over < me) && c.at(p);
+        });
+      });
+      if (lost.length > places.length * 0.4)
+        addWords(el, text, {
+          rule: "behind",
+          message:
+            "is mostly hidden behind the person or thing in front of it: move it to where they aren't (their reach says where they are), or make it larger than they are.",
+          box: onFrame,
+        });
+    }
 
     // A run's box is its font's whole height, above the caps and below the descenders: a sliver
     // past the top or bottom is room, not words. Its sides are tight: a tenth of its height lost
@@ -558,6 +739,13 @@ export function measureCodeFrame(
       if (!sees(el) || url.startsWith("data:")) continue;
       const path = sourceOf(url);
       const from = path.indexOf(allowed.base);
+      if (el.closest("[data-gtv-cutout]")) {
+        // Its layer is as large as the video: it is only where its body is.
+        const c = cutouts.find((x) => x.el === el);
+        const file = from >= 0 ? path.slice(from + allowed.base.length) : path;
+        if (c?.part && c.at(at)) put("cutout", decodeURIComponent(file), c.part.box, depthOf([el]));
+        continue;
+      }
       put(
         "media",
         from >= 0 ? decodeURIComponent(path.slice(from + allowed.base.length)) : path,

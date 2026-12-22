@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { portableCutter, shippedCutter } from "@repo/render";
 import { main } from "./cli.ts";
 import { bundleCopy, createContext } from "./context.ts";
 
@@ -29,6 +30,11 @@ const ctx = createContext({
   brandsDir: join(home, "brands"),
   command: (args) => `npx @solanodz/mgv ${args}`,
   filmsOnly: true,
+  cutter: async (log) =>
+    shippedCutter(
+      fileURLToPath(new URL("./cutout-macos", import.meta.url)),
+      join(home, "bin", PACKAGE_VERSION),
+    ) ?? portableCutter(join(home, "models"), log),
   bundle: bundleCopy(
     fileURLToPath(new URL("./render", import.meta.url)),
     join(home, "render", PACKAGE_VERSION),

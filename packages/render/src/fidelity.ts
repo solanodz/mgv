@@ -4,6 +4,7 @@
 // open, a zoom). Only looking tells them apart, so the copy's own picture is kept for the agent.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Browser, Page } from "puppeteer-core";
 
 export type Likeness = {
@@ -28,7 +29,7 @@ export async function likeness(
     const out: (Likeness | null)[] = [];
     for (const item of items) {
       try {
-        await page.goto(`file://${resolve(dir, item.html)}`, { waitUntil: "networkidle0" });
+        await page.goto(pathToFileURL(resolve(dir, item.html)).href, { waitUntil: "networkidle0" });
         await page.evaluate(() => document.fonts.ready);
         const root = await page.$("body > div > :first-child");
         const copy = root ? await root.screenshot({ encoding: "base64" }) : null;

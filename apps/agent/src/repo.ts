@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compiledCutter, portableCutter } from "@repo/render";
 import { createContext } from "./context.ts";
 
 /**
@@ -33,6 +34,11 @@ export const studioContext = createContext({
       ? `node ${join(root, "apps", "agent", "scripts", "setup.ts")}`
       : `pnpm --filter @repo/agent ${args}`,
   brandsDir: join(root, "packages", "tokens", "brands"),
+  cutter: async (log) =>
+    (await compiledCutter(
+      join(root, "packages", "render", "native", "cutout.swift"),
+      join(work, ".bin"),
+    )) ?? portableCutter(join(work, ".models"), log),
   async bundle() {
     await fonts();
     const { bundle } = await import("@remotion/bundler");

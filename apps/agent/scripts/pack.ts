@@ -1,5 +1,7 @@
 // Builds the installable package in pkg/ and packs it: pnpm --filter @repo/agent package
 // - pkg/cli.js: the CLI and server, with every @repo package bundled in.
+// - pkg/cutout-macos: the program that takes videos apart on a Mac, when packed on one.
+// - pkg/cutter.js: the one that does it on any machine, with the runtime of its models.
 // - pkg/render/: the studio, bundled once by Remotion, with the open fonts in its public/.
 // - pkg/package.json: what npm installs next to it (the renderer, the browser driver, esbuild, MCP, zod).
 import { execFileSync } from "node:child_process";
@@ -17,6 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { build } from "esbuild";
+import { runTool } from "./run.ts";
 
 const VERSION = "0.3.2";
 const agent = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,9 +27,13 @@ const root = join(agent, "..", "..");
 const studio = join(root, "apps", "studio");
 const pkg = join(agent, "pkg");
 // Build workspace packages first so the bundle and CLI never pack stale dist/ outputs.
-execFileSync("pnpm", ["--filter", "./packages/*", "build"], { cwd: root, stdio: "inherit" });
+runTool("pnpm", ["--filter", "./packages/*", "build"], { cwd: root, stdio: "inherit" });
 rmSync(pkg, { recursive: true, force: true });
 mkdirSync(pkg, { recursive: true });
+
+// This machine's folder as the built files may write it: as it is, with the slashes of an address,
+// or inside a string of code, where Windows' own are doubled.
+const written = [...new Set([JSON.stringify(root).slice(1, -1), root, root.replaceAll("\\", "/")])];
 
 // What npm installs, at the versions this repo is tested with.
 const own = JSON.parse(readFileSync(join(agent, "package.json"), "utf8")) as {
@@ -82,8 +89,8 @@ for (const file of readdirSync(join(pkg, "render"), { recursive: true, encoding:
   if (!/\.(html|js|map)$/.test(file)) continue;
   const path = join(pkg, "render", file);
   const text = readFileSync(path, "utf8");
-  if (text.includes(root))
-    writeFileSync(path, text.replaceAll(`${root}/`, "").replaceAll(root, "."));
+  const clean = written.reduce((t, w) => t.replaceAll(`${w}/`, "").replaceAll(w, "."), text);
+  if (clean !== text) writeFileSync(path, clean);
 }
 
 // 2. The CLI.
@@ -104,6 +111,45 @@ await build({
   logLevel: "warning",
 });
 
+// The program that takes videos apart on any machine. Its models are downloaded when they are
+// first needed; what runs them, WebAssembly the same everywhere, ships next to it.
+const runtime = dirname(
+  createRequire(join(root, "packages", "render", "package.json")).resolve("onnxruntime-web"),
+);
+await build({
+  entryPoints: [join(root, "packages", "render", "dist", "cutter.js")],
+  outfile: join(pkg, "cutter.js"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  external: ["./ort-wasm-simd-threaded.mjs"],
+  minify: true,
+  legalComments: "none",
+  logLevel: "warning",
+});
+const RUNTIME = ["ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"];
+for (const file of RUNTIME) copyFileSync(join(runtime, file), join(pkg, file));
+
+// The one for both kinds of Mac, which does it better. Only a Mac can build it: a package packed
+// elsewhere uses the other everywhere.
+const cutout = join(pkg, "cutout-macos");
+if (process.platform === "darwin") {
+  const source = join(root, "packages", "render", "native", "cutout.swift");
+  const slices = ["arm64", "x86_64"].map((arch) => {
+    const out = `${cutout}-${arch}`;
+    const target = `${arch}-apple-macos14.0`;
+    execFileSync("swiftc", ["-Ounchecked", "-target", target, "-o", out, source], {
+      stdio: "inherit",
+    });
+    return out;
+  });
+  execFileSync("lipo", ["-create", "-output", cutout, ...slices]);
+  for (const s of slices) rmSync(s);
+} else {
+  console.warn("Not on a Mac: packed without cutout-macos. Don't publish this one.");
+}
+
 // The ideas catalogue's pictures, stills of our own landing, sit next to the tool.
 cpSync(join(agent, "ideas"), join(pkg, "ideas"), { recursive: true });
 
@@ -120,7 +166,7 @@ writeFileSync(
         "Motion graphics films made from your own web page, through your agent: an MCP server that reads the page, checks every film against rules and renders only after a person approves.",
       type: "module",
       bin: { mgv: "cli.js" },
-      files: ["cli.js", "render", "ideas", "LICENSE.md"],
+      files: ["cli.js", "cutter.js", ...RUNTIME, "cutout-macos", "render", "ideas", "LICENSE.md"],
       engines: { node: ">=22.6" },
       dependencies: external,
       license: "MIT",
@@ -133,10 +179,20 @@ writeFileSync(
   ) + "\n",
 );
 writeFileSync(join(pkg, "README.md"), readFileSync(join(agent, "package", "README.md"), "utf8"));
-writeFileSync(join(pkg, "LICENSE.md"), readFileSync(join(root, "LICENSE"), "utf8"));
+writeFileSync(
+  join(pkg, "LICENSE.md"),
+  `${readFileSync(join(root, "LICENSE"), "utf8").trimEnd()}
+
+---
+
+cutter.js and ort-wasm-simd-threaded.* contain ONNX Runtime, Copyright (c) Microsoft Corporation, under the same MIT license.
+`,
+);
 for (const file of readdirSync(pkg, { recursive: true, encoding: "utf8" })) {
-  if (/\.(html|js|map|json|md)$/.test(file) && readFileSync(join(pkg, file), "utf8").includes(root))
+  if (!/\.(html|js|map|json|md)$/.test(file)) continue;
+  const text = readFileSync(join(pkg, file), "utf8");
+  if (written.some((w) => text.includes(w)))
     throw new Error(`${file} still names a folder of this machine (${root}).`);
 }
-execFileSync("npm", ["pack", "--pack-destination", agent], { cwd: pkg, stdio: "inherit" });
+runTool("npm", ["pack", "--pack-destination", agent], { cwd: pkg, stdio: "inherit" });
 console.log(`Packed ${join(agent, `solanodz-mgv-${VERSION}.tgz`)}`);

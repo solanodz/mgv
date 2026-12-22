@@ -18,14 +18,23 @@ import {
   codeSketches,
   codeStrip,
   contactSheet,
+  cutVideo,
+  type Cutter,
   ensureFonts,
   extract,
   installBrowser,
+  LONGEST_VIDEO,
+  partMaker,
+  partOf,
+  type PartMaker,
+  posterOf,
   proposalSheet,
   readComponent,
   readPage,
   renderVideo,
   screenshot,
+  takeVideo,
+  videoFacts,
 } from "@repo/render";
 import { validateFilm } from "@repo/schema";
 import { brands } from "@repo/tokens";
@@ -61,6 +70,8 @@ export type Setup = {
    * screens). Called once, when first needed; returns its folder.
    */
   bundle: () => Promise<string>;
+  /** The program that takes videos apart, ready to run: what it needs is downloaded here. */
+  cutter: (log: (line: string) => void) => Promise<Cutter>;
   /** Progress lines. stdout is the MCP channel, so they go to stderr. */
   log?: (line: string) => void;
   /** Only films are rendered: the published tool. */
@@ -138,6 +149,18 @@ export function createContext(setup: Setup): ToolContext {
     };
   };
 
+  /** Each film's last draft, ready to give the pieces of its frames its page moves. */
+  const drafts = new Map<string, { stamp: string; parts: PartMaker }>();
+  const drawPart = async (key: string, file: string, out: string) => {
+    const [kind, name = ""] = key.split(":");
+    const [stamp, piece = "", ...more] = file.split("/");
+    const draft = kind === "notes" ? drafts.get(name) : undefined;
+    const part = partOf(piece);
+    // A page still open on an older draft asks for things this one may not have.
+    if (!draft || draft.stamp !== stamp || !part || more.length) return false;
+    return draft.parts.draw(part, out);
+  };
+
   // What the person sends from a page, recorded as theirs: the angle, the material, or how the
   // film is told.
   const pages = choicePages((key, body) => {
@@ -159,7 +182,7 @@ export function createContext(setup: Setup): ToolContext {
                     ? saveNotes(setup.workDir, reference, body)
                     : saveChoice(setup.workDir, reference, body, "page");
     return r.ok ? { ok: true } : { ok: false, errors: r.errors };
-  });
+  }, drawPart);
   const ctx: ToolContext = {
     workDir: setup.workDir,
     command: setup.command,
@@ -209,9 +232,13 @@ export function createContext(setup: Setup): ToolContext {
         ...(picked ? sketchesForPerson(picked) : []),
       ];
       if (input.kind === "code") {
+        const props = await codeProps(file, input);
+        const film = basename(dirname(file));
+        await drafts.get(film)?.parts.close();
+        drafts.delete(film);
         const made = await codeSheet({
           serveUrl: await bundle(),
-          props: await codeProps(file, input),
+          props,
           name: basename(dirname(file)),
           outDir: join(dirname(file), "sheet"),
           ...(read.length ? { read } : {}),
@@ -228,6 +255,11 @@ export function createContext(setup: Setup): ToolContext {
             }
           },
         });
+        if (made.draft && made.stamp)
+          drafts.set(film, {
+            stamp: made.stamp,
+            parts: partMaker({ serveUrl: await bundle(), props, layers: made.layers }),
+          });
         const beatAt = (f: number) => made.beats.find((b) => f >= b.from && f < b.to)?.id ?? "film";
         const findings: StillFinding[] = made.findings.map((f) => ({
           frame: f.at,
@@ -406,6 +438,34 @@ export function createContext(setup: Setup): ToolContext {
         title: p.title,
         out: p.out,
         dir: p.out.replace(/\.png$/, "-looks"),
+      });
+    },
+    async takeVideo(from, to, poster) {
+      const was = await videoFacts(from);
+      if (was.seconds > LONGEST_VIDEO)
+        throw new Error(
+          `The video lasts ${String(Math.round(was.seconds))} seconds, and a film takes at most ${String(LONGEST_VIDEO)}: ask the person for the part that matters.`,
+        );
+      log("Taking the video in");
+      const facts = await takeVideo(from, to);
+      await posterOf(to, facts.seconds / 3, poster);
+      return facts;
+    },
+    async cutVideo({ file, outDir, pointed, onProgress }) {
+      let shown = -1;
+      return cutVideo({
+        cutter: await setup.cutter(log),
+        file,
+        outDir,
+        pointed,
+        onProgress: (p) => {
+          onProgress?.(p);
+          const step = Math.floor(p * 10);
+          if (step > shown) {
+            shown = step;
+            log(`Taking the video apart ${String(step * 10)}%`);
+          }
+        },
       });
     },
     async renderProposal(p) {

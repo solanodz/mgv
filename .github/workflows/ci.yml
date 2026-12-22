@@ -25,9 +25,15 @@ jobs:
       - run: pnpm turbo run lint typecheck build test
 
   # The package as a person gets it: packed, installed in an empty folder and used up to the draft.
+  # On Windows too: its paths and its npm are their own. A Mac packs it to publish, so it is
+  # tested there by hand.
   package:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

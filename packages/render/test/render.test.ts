@@ -8,6 +8,7 @@ import {
   type Change,
 } from "../src/layers.js";
 import { INSPECT_LOG as fromVideo } from "@repo/video";
+import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { weightRange } from "../src/font-axes.js";
 import { codeFrames, heldFindings, INSPECT_LOG } from "../src/index.js";
@@ -133,6 +134,10 @@ describe("the Look page", () => {
     const picking = lookPage({ ...clean, draft, stamp, layers });
     expect(picking).toContain("\\u003c/script>");
     expect(picking.split("</script>")).toHaveLength(2);
+    // The page's script is one text put together here: that it reads as one is checked here too.
+    const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(picking)?.[1] ?? "";
+    expect(script).toContain("STAMP");
+    expect(() => new Script(script)).not.toThrow();
     // The scenes under the film leave no gaps, and one not told in scenes is one stretch.
     const two = [
       { id: "a", from: 0, to: 50 },
@@ -513,6 +518,26 @@ describe("where a thing the person dragged is now", () => {
       radius: 8,
     };
     expect(packLayers(new Map([[0, [card]]]), 1).at).toEqual([[[0, 1, 2, 3, 4, 8]]]);
+  });
+  it("keeps the shape of someone cut out of a video, once for the frames alike", () => {
+    const body = (outline: number[][]) => ({
+      kind: "cutout" as const,
+      name: "layers/talk/person-1.webm",
+      box: { x: 1, y: 2, w: 3, h: 4 },
+      outline,
+    });
+    const line = [[0, 0, 1000, 0, 500, 1000]];
+    const other = [[0, 0, 1000, 0, 0, 1000]];
+    const packed = packLayers(
+      new Map([
+        [0, [body(line)]],
+        [1, [body(line)]],
+        [2, [body(other)]],
+      ]),
+      3,
+    );
+    expect(packed.at[1]).toBe(0);
+    expect(packed.outlines).toEqual({ 0: { 0: line }, 2: { 0: other } });
   });
   it("is said in words", () => {
     expect(wayOf({ move: { dx: -5, dy: 12 } })).toBe("5 px left and 12 px down");

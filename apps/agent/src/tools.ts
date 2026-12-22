@@ -21,7 +21,14 @@ import {
   type ComponentMeta,
   type LintFinding,
 } from "@repo/schema";
-import type { ComponentReading, ScriptAct, ScriptFinding } from "@repo/render";
+import type {
+  ComponentReading,
+  CutVideo,
+  PartBox,
+  ScriptAct,
+  ScriptFinding,
+  VideoFacts,
+} from "@repo/render";
 import { z } from "zod";
 import { loadReference, syncBrands } from "./brand.ts";
 import {
@@ -115,6 +122,14 @@ import {
   sameOptions,
 } from "./variety.ts";
 import { compileFilm } from "./code.ts";
+import {
+  footagePlace,
+  footageProblem,
+  layersFolder,
+  layersLook,
+  saveFootage,
+  saveLayers,
+} from "./footage.ts";
 import { READING_GUIDE } from "./craft.ts";
 import {
   checkSketches,
@@ -274,6 +289,15 @@ export type ToolContext = {
     title: string;
     out: string;
   }) => Promise<string>;
+  /** Brings a person's video to what a film plays, at `to`, with a picture of it. */
+  takeVideo?: (from: string, to: string, poster: string) => Promise<VideoFacts>;
+  /** Tells who and what is in a video apart from what is behind; null when nothing stands out. */
+  cutVideo?: (p: {
+    file: string;
+    outDir: string;
+    pointed: PartBox[];
+    onProgress?: (part: number) => void;
+  }) => Promise<CutVideo | null>;
   /** Renders a proposal's sketches, measured and then playing, and the page that shows them. */
   renderProposal: (proposal: ProposalToRender) => Promise<ProposalReport>;
   /** The renderer's public/ folder: a storyboard's `src` paths are relative to it. */
@@ -1902,18 +1926,7 @@ export async function lookAtVideo(ctx: ToolContext, reference: string, src: stri
   const dir = referenceDir(ctx.workDir, reference);
   if (!existsSync(join(dir, "dna.json")))
     return { error: `There is no extraction "${reference}". Run extract_reference first.` };
-  const dna = JSON.parse(readFileSync(join(dir, "dna.json"), "utf8")) as {
-    media: {
-      videos: {
-        file?: string | null;
-        seconds?: number | null;
-        w: number;
-        h: number;
-        natural?: number[];
-      }[];
-    };
-  };
-  const videos = dna.media.videos.filter((v) => v.file);
+  const videos = readDna(dir).media.videos.filter((v) => v.file);
   const v = videos.find((x) => x.file === src);
   if (!v)
     return {
@@ -1958,6 +1971,108 @@ export default function Look() {
     size: `${String(width)}x${String(height)}`,
     strip,
     next: "Look at the strip. Choose the stretch that shows what the beat says, with no button in it (a video can't be clicked, and no check reads the words inside one), and play only that: trimBefore and trimAfter on OffthreadVideo, in frames.",
+  };
+}
+
+/**
+ * Takes in a video the person gave for their film: someone explaining the service, the product in
+ * use. It joins the page's material, for the person to pick from.
+ */
+export async function addVideo(ctx: ToolContext, reference: string, path: string, label = "") {
+  if (!VIDEO_NAME.test(reference))
+    return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
+  const dir = referenceDir(ctx.workDir, reference);
+  if (!existsSync(join(dir, "dna.json")))
+    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  if (!isAbsolute(path)) return { error: "Give the video's full path, as the person gave it." };
+  const problem = footageProblem(path);
+  if (problem) return { error: problem };
+  if (!ctx.takeVideo) return { error: "Videos can't be taken in here." };
+  const place = await footagePlace(path);
+  mkdirSync(join(dir, "footage"), { recursive: true });
+  let facts: VideoFacts;
+  try {
+    facts = await ctx.takeVideo(path, join(dir, place.file), join(dir, place.poster));
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  const one = saveFootage(dir, place, label, facts);
+  return {
+    added: true,
+    src: one.file,
+    size: `${String(one.w)}x${String(one.h)}`,
+    seconds: one.seconds,
+    sound: facts.sound,
+    poster: join(dir, one.poster ?? ""),
+    next: `It is part of the page's material now, as "${one.file}": show_material again if the person already saw it, so they can pick it. look_at_video shows what happens in it and when. If someone or something in it matters to the film, separate_video: the film can put things behind them, and the person can pick them on the draft to say what to change.`,
+  };
+}
+
+/** Takes a video of the material apart: who and what is in it, and what is behind them. */
+export async function separateVideo(
+  ctx: ToolContext,
+  reference: string,
+  src: string,
+  things: PartBox[] = [],
+  onProgress?: (part: number) => void,
+) {
+  if (!VIDEO_NAME.test(reference))
+    return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
+  const dir = referenceDir(ctx.workDir, reference);
+  if (!existsSync(join(dir, "dna.json")))
+    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  const videos = readDna(dir).media.videos.flatMap((v) => (v.file ? [v.file] : []));
+  if (!videos.includes(src))
+    return {
+      error: `The extraction has no video "${src}". It has: ${videos.join(", ") || "none"}. A video the person gives goes in with add_video.`,
+    };
+  if (!ctx.cutVideo || !ctx.renderCodeStrip) return { error: "Videos can't be taken apart here." };
+  let cut: CutVideo | null;
+  try {
+    cut = await ctx.cutVideo({
+      file: join(dir, src),
+      outDir: join(dir, layersFolder(src)),
+      pointed: things,
+      ...(onProgress ? { onProgress } : {}),
+    });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  if (!cut)
+    return {
+      separated: false,
+      error: `Nobody and nothing stands out in "${src}". If there is someone or something in it you want apart, say where with things: a box around it, a little larger than it is.`,
+    };
+  const layers = saveLayers(dir, src, cut);
+  const at = join(ctx.workDir, ".sketches", reference, "videos");
+  mkdirSync(at, { recursive: true });
+  const id = `layers-${src.replace(/[^a-z0-9]+/gi, "-")}`;
+  const entry = join(at, `${id}.tsx`);
+  writeFileSync(entry, layersLook(layers));
+  const compiled = await compileFilm(entry, dir, reference);
+  if (!compiled.ok) return { error: "The layers can't be played.", errors: compiled.errors };
+  const module = join(at, `${id}.js`);
+  writeFileSync(module, compiled.code);
+  await stage(ctx, reference);
+  const strip = await ctx.renderCodeStrip({
+    reference,
+    module,
+    title: `${src}, taken apart`,
+    out: join(at, `${id}.png`),
+  });
+  return {
+    separated: true,
+    src,
+    size: `${String(layers.width)}x${String(layers.height)}`,
+    seconds: layers.seconds,
+    subjects: layers.subjects.map(({ id: name, kind, reach, onScreen }) => ({
+      id: name,
+      kind,
+      reach,
+      onScreen,
+    })),
+    strip,
+    next: `Look at the strip: each moment has the video whole, what is behind, and each subject alone over pink. Check that nobody is missing a part and nothing else came along, and that each person is one (something that stands out can be taken for somebody); people come out cleaner than things. In a film or a sketch, <Layered video={layers["${src}"]} during={[from, to]}> puts its children behind the subjects for those frames, and plays the video whole on the rest (get_film_craft, "Behind the person"). reach is the room each one takes up as it moves, [x, y, w, h] in parts of the video: what goes behind has to show outside it.`,
   };
 }
 
@@ -2346,7 +2461,7 @@ async function notesFor(ctx: ToolContext, name: string) {
       };
     }),
     next: sent.notes.length
-      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. span is the stretch of the film a note is about, from its first frame up to "to", with the beats it goes over: the note is about all that happens in it, not about one frame. whole: true is all of that beat: they may want it done another way from start to end, so rewrite that beat if their words ask for it, still arriving from the one before and handing on to the next. Without whole, it is those frames of it. The rest of the film stays as it is; when a beat gets longer or shorter, the ones after it move along.${shown ? " across is that stretch as pictures, in order: look at them all." : ""} picked is what they chose in the frame, each thing with its box in frame pixels: the note is about all of them, and only them. turn is how far it was already turned, in degrees to the right, and size its size as if it weren't. What they did to a thing comes with it. move: how far its middle went, dx to the right and dy down in frame pixels. resize: its new width and height as parts of what they were, x and y (0.7 is 70%): change its real size (a font size, a width), its corners and border keeping their look, rather than scaling it. rotate: how many degrees more it turns to the right, about its middle. Leave it exactly so, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are how they left it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
+      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. span is the stretch of the film a note is about, from its first frame up to "to", with the beats it goes over: the note is about all that happens in it, not about one frame. whole: true is all of that beat: they may want it done another way from start to end, so rewrite that beat if their words ask for it, still arriving from the one before and handing on to the next. Without whole, it is those frames of it. The rest of the film stays as it is; when a beat gets longer or shorter, the ones after it move along.${shown ? " across is that stretch as pictures, in order: look at them all." : ""} picked is what they chose in the frame, each thing with its box in frame pixels: the note is about all of them, and only them. turn is how far it was already turned, in degrees to the right, and size its size as if it weren't. What they did to a thing comes with it. move: how far its middle went, dx to the right and dy down in frame pixels. resize: its new width and height as parts of what they were, x and y (0.7 is 70%): change its real size (a font size, a width), its corners and border keeping their look, rather than scaling it. rotate: how many degrees more it turns to the right, about its middle. One of kind cutout is a person or an object told apart in a video, by its layer's file (layers/…/person-1.webm): change it with <Layered>'s place (get_film_craft, "Behind the person"), not the video. Leave it exactly so, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are how they left it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
       : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
   };
 }

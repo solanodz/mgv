@@ -16,7 +16,16 @@ import {
   type HeldFinding,
 } from "./code-play.js";
 import { lookPage } from "./look.js";
-import { inPlace, landed, packLayers, readLayers, shapeOf, wayOf, type Change } from "./layers.js";
+import {
+  inPlace,
+  landed,
+  packLayers,
+  readLayers,
+  shapeOf,
+  wayOf,
+  type Change,
+  type Layers,
+} from "./layers.js";
 import type { AnsweredNote } from "./notes.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
@@ -63,6 +72,8 @@ export type CodeSheet = {
   draft: string | null;
   /** Which draft this is, new every time: what the person's notes are about. */
   stamp: string;
+  /** What each frame of the draft is made of. */
+  layers: Layers;
   /** How many frames the film has. */
   frames: number;
   beats: CodeBeat[];
@@ -330,6 +341,7 @@ export async function codeSheet({
     stills,
     draft: film ? join(outDir, film) : null,
     stamp,
+    layers,
     frames: total,
     beats,
     seconds,

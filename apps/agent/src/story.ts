@@ -31,7 +31,7 @@ const Material = z.discriminatedUnion("kind", [
     src: z
       .string()
       .describe(
-        'One of the page\'s moving graphics or videos, as the extraction has it: "videos/canvas-ax1.mp4".',
+        'One of the page\'s moving graphics or videos, as the extraction has it: "videos/canvas-ax1.mp4". Or a video the person gave: "footage/talk-1a2b3c4d.mp4".',
       ),
   }),
   z.strictObject({
@@ -204,7 +204,7 @@ export function checkStories(
         if ((m.kind === "image" || m.kind === "video") && !page.files.includes(m.src))
           errors.push({
             path: `${mp}.src`,
-            message: `The page has no file "${m.src}". ${m.kind === "image" ? 'Images are named as the extraction has them: "images/<file>".' : 'Videos are named as the extraction has them: "videos/<file>".'}`,
+            message: `The page has no file "${m.src}". ${m.kind === "image" ? 'Images are named as the extraction has them: "images/<file>".' : 'Videos are named as the extraction has them: "videos/<file>", or "footage/<file>" for the person\'s own.'}`,
           });
         const id = m.kind === "component" ? m.name : m.kind === "words" ? null : m.src;
         if (id && page.picked && !page.picked.includes(id))

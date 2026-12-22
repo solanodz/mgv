@@ -11,6 +11,9 @@ export const notesCss = `
   .aim:focus-visible { outline: 1px solid var(--text); outline-offset: 3px; }
   .veil, .ghost { position: absolute; pointer-events: none; } .ghost { filter: drop-shadow(0 6px 16px rgb(0 0 0 / 0.22)); border-radius: var(--r, 0); }
   .veil { border-radius: calc(var(--r, 0px) + 3px); } .veil::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; border: 1.5px dashed rgb(26 109 255 / 0.55); background: repeating-linear-gradient(135deg, rgb(26 109 255 / 0.16) 0 1.5px, transparent 1.5px 8px); }
+  /* The frame without what is being changed, each thing by itself on it, and nothing of a thing where something passes in front. */
+  .lifted, .lifted > * { position: absolute; inset: 0; width: 100%; height: 100%; } .lifted { overflow: hidden; border-radius: 10px; pointer-events: none; } .lifted img { background: none; border: 0; border-radius: 0; }
+  .was { position: absolute; pointer-events: none; border-radius: calc(var(--r, 0px) + 3px); outline: 1.5px dashed rgb(26 109 255 / 0.7); outline-offset: 2px; }
   .guide { position: absolute; z-index: 1; background: #ff3d71; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.5); pointer-events: none; } .guide.v { top: 0; bottom: 0; width: 1px; } .guide.h { left: 0; right: 0; height: 1px; }
   /* One color, kept for what is picked: it reads on light and dark films, and a white hairline parts it from a film of its own hue. */
   .stage { --pick: #1a6dff; --glide: 140ms cubic-bezier(0.23, 1, 0.32, 1); }
@@ -41,6 +44,10 @@ export const notesCss = `
   .corners .knob { position: absolute; width: 22px; height: 22px; margin: -11px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--pick); box-shadow: 0 0 0 1.5px var(--pick), 0 2px 8px rgb(0 0 0 / 0.28); cursor: grab; }
   .corners .knob svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   @media (max-width: 640px) { .tag { height: 22px; padding: 0 7px 0 5px; border-radius: 7px; font-size: 11px; } .tag svg { width: 11px; height: 11px; } }
+  /* Someone cut out of a video is picked by their shape, not the box around it. */
+  .ring.shaped::before { display: none; } .ring > svg.contour { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .contour path { fill: none; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .contour path:first-child { stroke: rgb(255 255 255 / 0.65); stroke-width: 4.5px; } .contour path:last-child { stroke: var(--pick); stroke-width: 2px; }
+  .ring.on .contour path:last-child { fill: rgb(26 109 255 / 0.1); fill-rule: evenodd; } .ring.on.went .contour path:last-child { fill: none; }
   .lasso { position: absolute; z-index: 2; border-radius: 5px; background: rgb(26 109 255 / 0.1); box-shadow: 0 0 0 1.5px var(--pick), 0 0 0 2.5px rgb(255 255 255 / 0.6); pointer-events: none; }
   .compose[hidden], .copy[hidden] { display: none; }
   .pin { position: absolute; z-index: 1; width: 28px; height: 28px; margin: -28px 0 0 0; display: grid; place-items: center; border-radius: 999px 999px 999px 5px; background: var(--pick); color: #fff; box-shadow: 0 0 0 2px #fff, 0 4px 14px rgb(0 0 0 / 0.3); font: 600 12px/1 var(--sans); pointer-events: none; }
@@ -99,6 +106,7 @@ export function answeredHtml(
         media: "the picture",
         component: picked.name,
         drawing: "the shape",
+        cutout: picked.name.includes("person-") ? "the person" : "the object",
       };
       const it = things.length > 1 ? called[picked.kind] : "it";
       const asked = `You ${only ? "moved" : "wanted"} ${it} ${wayOf(change)}`;
@@ -279,10 +287,46 @@ export const notesScript = (i: {
       const [kind, name] = LAYERS.names[l[0]];
       if (kind === "words") return name;
       if (kind === "media") return /\\.(mp4|webm|mov)$/i.test(name) ? "Video" : "Picture";
+      if (kind === "cutout") {
+        const [, what, n] = /(person|thing)-(\\d+)/.exec(name) || [], called = what === "person" ? "Person" : "Object";
+        // Numbered only when the film has more than one.
+        return LAYERS.names.some(([k, other]) => k === "cutout" && other !== name && other.includes(what + "-")) ? called + " " + n : called;
+      }
       if (kind === "component") { const k = name.split(/[-/.]/)[0]; return k.charAt(0).toUpperCase() + k.slice(1); }
       if (name === "svg" || name === "canvas") return "Drawing";
       if (name.startsWith("with ")) return "Box " + name;
       return Math.min(l[3], l[4]) <= 12 ? "Line" : "Shape";
+    };
+    /** The shape of a thing that isn't its box: lines from 0 to 1000 across it. */
+    const shapeAt = (f, k) => { const v = LAYERS.at[f], all = LAYERS.outlines && LAYERS.outlines[typeof v === "number" ? v : f]; return all && all[k]; };
+    /** Whether a place across a thing, 0 to 1000, is in its shape: how many of its sides are to the right. */
+    const inShape = (lines, x, y) => {
+      let on = false;
+      for (const l of lines) for (let i = 0, j = l.length - 2; i < l.length; j = i, i += 2)
+        if ((l[i + 1] > y) !== (l[j + 1] > y) && x < (l[j] - l[i]) * (y - l[i + 1]) / (l[j + 1] - l[i + 1]) + l[i]) on = !on;
+      return on;
+    };
+    /** Whether a place of the frame is on a thing's own shape, however it was turned. */
+    const onShape = (f, k, s, x, y) => {
+      const lines = shapeAt(f, k);
+      if (!lines) return true;
+      const at = spin(x - s.cx, y - s.cy, -s.turn);
+      return inShape(lines, (at.x / s.w + 0.5) * 1000, (at.y / s.h + 0.5) * 1000);
+    };
+    /** Draws a ring as the shape of what it is on. */
+    const contour = (e, f, k) => {
+      const lines = shapeAt(f, k), id = lines ? f + ":" + k : "";
+      if ((e.dataset.shape || "") === id) return;
+      e.dataset.shape = id; e.classList.toggle("shaped", Boolean(lines));
+      e.querySelector("svg.contour")?.remove();
+      if (!lines) return;
+      const d = lines.map((l) => "M" + l.join(" ") + "Z").join("");
+      e.insertAdjacentHTML("afterbegin", '<svg class="contour" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '"/><path d="' + d + '"/></svg>');
+    };
+    /** The same shape to clip with. Each line goes back to the first point, so one polygon holds them all. */
+    const clipTo = (lines) => {
+      const at = (l, i) => l[i] / 10 + "% " + l[i + 1] / 10 + "%", home = at(lines[0], 0);
+      return "polygon(evenodd, " + lines.map((l) => [...Array(l.length / 2).keys()].map((i) => at(l, i * 2)).concat(at(l, 0), home).join(", ")).join(", ") + ")";
     };
     /** What is under a place of the frame, from the top down. Thin things take a finger's room. */
     const under = (f, x, y) => {
@@ -293,17 +337,19 @@ export const notesScript = (i: {
       return all.filter(({ l: [, bx, by, bw, bh] }) => {
         const px = Math.max(0, (least - bw) / 2), py = Math.max(0, (least - bh) / 2);
         return x >= bx - px && x <= bx + bw + px && y >= by - py && y <= by + bh + py;
-      }).reverse();
+      }).filter(({ l, k }) => onShape(f, k, baseOf(l), x, y)).reverse();
     };
     const ICONS = {
       words: '<path d="M3 4.5V3h10v1.5M8 3v10M6 13h4"/>',
       Picture: '<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="m2.5 11 3-3 2.5 2.5 2-2 3.5 3.5"/>',
       Video: '<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6.8 5.800v4.400L10.3 8z"/>',
       Line: '<path d="M2.5 13.500l11-11"/>',
+      Person: '<circle cx="8" cy="5" r="2.8"/><path d="M2.8 13.800c.4-3 2.500-4.600 5.200-4.600s4.800 1.600 5.200 4.600"/>',
+      Object: '<path d="m8 1.800 5.500 3v6.400L8 14.200l-5.500-3V4.800zM2.700 4.900 8 7.900l5.300-3M8 7.900v6.200"/>',
       many: '<path d="m8 2 6 3.2-6 3.2-6-3.200z"/><path d="m2.5 8.5 5.5 3 5.5-3M2.5 11.300l5.5 3 5.5-3"/>',
       shape: '<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/>',
     };
-    const iconOf = (l) => LAYERS.names[l[0]][0] === "words" ? ICONS.words : ICONS[named(l)] || ICONS.shape;
+    const iconOf = (l) => LAYERS.names[l[0]][0] === "words" ? ICONS.words : ICONS[named(l).split(" ")[0]] || ICONS.shape;
     const lay = (e, b, r, turn) => {
       e.style.transform = turn ? "rotate(" + turn + "deg)" : "";
       e.style.left = b.x / W * 100 + "%"; e.style.top = b.y / H * 100 + "%"; e.style.width = b.w / W * 100 + "%"; e.style.height = b.h / H * 100 + "%";
@@ -318,13 +364,13 @@ export const notesScript = (i: {
     const plain = ([, x, y, w, h]) => ({ x, y, w, h });
     const over = el("div", "ring over"); over.dataset.off = ""; stage.append(over);
     let hovered = null;
-    const hover = (l) => {
+    const hover = (l, k) => {
       if (l === hovered) return;
       hovered = l;
       if (!l) { over.dataset.off = ""; return; }
       const s = baseOf(l), px = aim.clientWidth / W;
       over.style.setProperty("--ix", (l[3] - s.w) / 2 * px + "px"); over.style.setProperty("--iy", (l[4] - s.h) / 2 * px + "px"); over.style.setProperty("--a", s.turn + "deg");
-      lay(over, plain(l), l[5]); seat(over, plain(l)); over.replaceChildren(tag(iconOf(l), named(l)));
+      lay(over, plain(l), l[5]); seat(over, plain(l)); over.replaceChildren(tag(iconOf(l), named(l))); delete over.dataset.shape; contour(over, shownAt(), k);
       // The first one appears in place; from one to the next it glides.
       over.getBoundingClientRect(); delete over.dataset.off;
     };
@@ -374,7 +420,7 @@ export const notesScript = (i: {
       const x = p.x * W, y = p.y * H, m = 8 * W / aim.clientWidth;
       return open && [...open.picks].sort((a, b) => b.layer - a.layer).find((q) => {
         const s = shapeOf(open, q), at = spin(x - s.cx, y - s.cy, -s.turn);
-        return Math.abs(at.x) <= s.w / 2 + m && Math.abs(at.y) <= s.h / 2 + m;
+        return Math.abs(at.x) <= s.w / 2 + m && Math.abs(at.y) <= s.h / 2 + m && onShape(open.frame, q.layer, s, x, y);
       });
     };
     const changed = (q) => Boolean(q.move || q.resize || q.rotate);
@@ -413,7 +459,7 @@ export const notesScript = (i: {
       if (e.pointerType === "touch" || !film.paused || busy || drag) return;
       const p = placeOf(e), f = shownAt(), top = under(f, p.x * W, p.y * H)[0], held = heldAt(p);
       aim.classList.toggle("can", Boolean(top || held) && !adds(e));
-      hover(top && !(open && open.picks.some((q) => q.layer === top.k)) && !(held && changed(held)) ? top.l : null);
+      hover(top && !(open && open.picks.some((q) => q.layer === top.k)) && !(held && changed(held)) ? top.l : null, top && top.k);
     });
     aim.addEventListener("pointerleave", () => hover(null));
 
@@ -466,20 +512,65 @@ export const notesScript = (i: {
           }
         }
       } catch {}
-      const made = { c, ground };
+      const lines = shapeAt(n.frame, layer);
+      if (lines) c.style.clipPath = clipTo(lines);
+      const made = { c, ground, clip: c.style.clipPath };
       cuts.set(id, made);
       return made;
     };
+    // Served by mgv, the page asks it to draw the frame's things by themselves: null while they come,
+    // false when they can't. Opened as a file, a piece cut out of the draft's picture stands in for them.
+    const drawn = new Map();
+    const piece = (id) => {
+      if (!location.protocol.startsWith("http") || !STAMP) return false;
+      if (!drawn.has(id)) {
+        drawn.set(id, null);
+        fetch("parts/" + STAMP + "/" + id + ".png").then((r) => (r.ok ? r.blob() : Promise.reject())).then(async (b) => {
+          const img = new Image(); img.src = URL.createObjectURL(b); await img.decode();
+          drawn.set(id, img);
+        }).catch(() => drawn.set(id, false)).finally(() => { if (!busy) pins(); });
+      }
+      return drawn.get(id);
+    };
+    const lifted = el("div", "lifted");
+    /** The frame with its changed things lifted off it; false when its pieces can't be had. */
+    const lift = (all, now) => {
+      const mine = new Set(open ? open.picks.map((q) => q.layer) : []);
+      const taken = all.flatMap((n) => n.picks.filter((q) => n === open || (changed(q) && !mine.has(q.layer))).map((q) => ({ n, q }))).sort((a, b) => a.q.layer - b.q.layer);
+      // Someone cut out of a video has their own shape already, and the ground behind them is the film's to fill.
+      if (!taken.length || taken.length > 8 || taken.some(({ q }) => q.layer > 99 || LAYERS.names[layersAt(now)[q.layer][0]][0] === "cutout")) return false;
+      const id = now + "-" + taken.map(({ q }) => q.layer).join(".") + "-", ground = piece(id + "without");
+      const things = taken.map(({ n, q }) => ({ n, q, alone: piece(id + "alone" + q.layer), over: piece(id + "over" + q.layer) }));
+      const pieces = [ground, ...things.flatMap((t) => [t.alone, t.over])];
+      if (pieces.includes(false)) return false;
+      if (!taken.some(({ q }) => changed(q))) return true;
+      // While they come only the outline moves, over what was already lifted: never a piece of the picture.
+      if (pieces.includes(null)) { if (lifted.dataset.frame === String(now)) stage.append(lifted); return true; }
+      lifted.dataset.frame = now;
+      lifted.replaceChildren(ground, ...things.map(({ n, q, alone, over }) => {
+        const b = baseOf(layersAt(now)[q.layer]), { x, y } = q.resize || { x: 1, y: 1 }, m = q.move || { dx: 0, dy: 0 };
+        alone.style.transformOrigin = b.cx / W * 100 + "% " + b.cy / H * 100 + "%";
+        alone.style.transform = "translate(" + m.dx / W * 100 + "%, " + m.dy / H * 100 + "%) rotate(" + (b.turn + (q.rotate || 0)) + "deg) scale(" + x + ", " + y + ") rotate(" + -b.turn + "deg)";
+        const behind = el("div");
+        behind.style.mask = "url(" + over.src + ") 0 0 / 100% 100% no-repeat exclude, linear-gradient(#000 0 0)";
+        behind.append(alone); alone.style.width = alone.style.height = "100%";
+        return behind;
+      }));
+      stage.append(lifted);
+      for (const { n, q } of taken) if (changed(q)) { const e = el("div", "was"), s = shapeOf(n, { layer: q.layer }); lay(e, straight(s), s.r, s.turn); stage.append(e); }
+      return true;
+    };
     /** Everything changed on this frame, as it was left. */
     const ghosts = () => {
-      stage.querySelectorAll(".veil, .ghost").forEach((g) => g.remove());
+      lifted.remove(); stage.querySelectorAll(".veil, .ghost, .was").forEach((g) => g.remove());
       const now = shownAt();
       if (!film.paused) return;
       const all = notes.filter((n, k) => !(open && open.at === k)).concat(open || []).filter((n) => n.frame === now);
+      if (lift(all, now)) return;
       const mine = new Set(open ? open.picks.map((q) => q.layer) : []);
       const made = all.flatMap((n) => [...n.picks].filter((q) => changed(q) && (n === open || !mine.has(q.layer))).sort((a, b) => a.layer - b.layer).map((q) => ({ n, q, m: cut(n, q) }))).filter(({ m }) => m);
       const put = (e, s) => { lay(e, straight(s), s.r, s.turn); stage.append(e); };
-      for (const t of made) { const v = el("div", "veil"); v.style.backgroundColor = t.m.ground; put(v, shapeOf(t.n, { layer: t.q.layer })); }
+      for (const t of made) { const v = el("div", "veil"); v.style.backgroundColor = t.m.ground; v.style.clipPath = t.m.clip; put(v, shapeOf(t.n, { layer: t.q.layer })); }
       for (const t of made) put(t.m.c, shapeOf(t.n, t.q));
     };
     /** Lines worth stopping at: the frame's middle, where it was, and the sides of what is around. */
@@ -695,7 +786,7 @@ export const notesScript = (i: {
       for (const q of picks) {
         const r = rings.get(q.layer) || el("div", "ring on"), s = shapeOf(open, q);
         r.classList.toggle("of", picks.length > 1); r.classList.toggle("went", changed(q));
-        lay(r, straight(s), s.r, s.turn);
+        lay(r, straight(s), s.r, s.turn); contour(r, open.frame, q.layer);
         if (!r.parentElement) { rings.set(q.layer, r); stage.append(r); }
       }
       if (!picks.length) { if (corners) { corners.remove(); flag.remove(); } corners = flag = null; return; }
@@ -871,8 +962,8 @@ export const notesScript = (i: {
       const of = (list) => { const r = list.map((e) => e.getBoundingClientRect()).filter((r) => r.width || r.height); return r.length ? { l: Math.min(...r.map((q) => q.left)), t: Math.min(...r.map((q) => q.top)), r: Math.max(...r.map((q) => q.right)), b: Math.max(...r.map((q) => q.bottom)) } : null; };
       const w = pop.offsetWidth, h = pop.offsetHeight, G = 12, bar = tool.querySelector(".bar").getBoundingClientRect().bottom;
       const wall = panel.getBoundingClientRect().left, floor = player.getBoundingClientRect().top;
-      const thing = open.picks.length ? of([...stage.querySelectorAll(".ring.on, .veil")]) : of([...stage.querySelectorAll(".pin")]);
-      const all = open.picks.length ? of([...stage.querySelectorAll(".ring.on, .veil, .corners > *, .flag .tag")]) : thing;
+      const thing = open.picks.length ? of([...stage.querySelectorAll(".ring.on, .veil, .was")]) : of([...stage.querySelectorAll(".pin")]);
+      const all = open.picks.length ? of([...stage.querySelectorAll(".ring.on, .veil, .was, .corners > *, .flag .tag")]) : thing;
       const put = (x, y, from) => { pop.style.left = Math.round(x) + "px"; pop.style.top = Math.round(y) + "px"; pop.style.transformOrigin = from; };
       const hits = (x, y, o) => x < o.r + 4 && x + w > o.l - 4 && y < o.b + 4 && y + h > o.t - 4;
       pop.classList.remove("docked");
