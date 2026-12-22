@@ -8,6 +8,8 @@ import {
   answeredNotes,
   noteBeats,
   notesOn,
+  removedBeats,
+  saidRemoved,
   saveAnswers,
   saveNotes,
   unanswered,
@@ -269,6 +271,48 @@ describe("notes on a draft", () => {
       { from: 0, to: 60 },
     ])
       expect(send({ span, text: "Faster" }).ok).toBe(false);
+  });
+
+  it("that take a scene out reach the agent as that, and last after the next notes", () => {
+    const hook = { frame: 0, point: null, text: "Remove this scene", remove: true };
+    const send = (stamp: string, ...notes: unknown[]) =>
+      saveNotes(workDir, "promo", { stamp, notes });
+    expect(send(STAMP, { ...hook, span: { from: 0, to: 60 } })).toEqual({ ok: true });
+    expect(notesOn(workDir, "promo")?.notes).toMatchObject([
+      { remove: true, span: { from: 0, to: 60, beats: [{ id: "hook", whole: true }] } },
+    ]);
+    // Said to be done, it is checked on the film.
+    expect(saidRemoved(workDir, "promo").size).toBe(0);
+    saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "It is out." }]);
+    expect([...saidRemoved(workDir, "promo")]).toEqual(["hook"]);
+    // The notes on the next draft replace these, and the scene stays out.
+    const next = "fedcba9876543210";
+    drafted({ stamp: next, beats: [{ id: "ending", from: 0, to: 60 }], frames: 60 });
+    expect(send(next, { frame: 3, point: null, text: "Slower" })).toEqual({ ok: true });
+    expect([...removedBeats(workDir, "promo")]).toEqual(["hook"]);
+    // Written by hand, it isn't the person's.
+    const file = join(workDir, "promo", "removed.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace("hook", "ending"));
+    expect(removedBeats(workDir, "promo").size).toBe(0);
+  });
+
+  it("take out whole scenes only, never all of them, and what was sent last on a draft counts", () => {
+    const out = (from: number, to: number) => ({
+      frame: from,
+      point: null,
+      text: "Remove this scene",
+      remove: true,
+      span: { from, to },
+    });
+    const send = (...notes: unknown[]) => saveNotes(workDir, "promo", { stamp: STAMP, notes });
+    expect(send(out(0, 30))).toMatchObject({ ok: false });
+    expect(send({ frame: 0, point: null, text: "Out", remove: true })).toMatchObject({ ok: false });
+    expect(send(out(0, 60), out(60, 120))).toMatchObject({ ok: false });
+    expect(send(out(0, 120))).toMatchObject({ ok: false });
+    expect(send(out(60, 120))).toEqual({ ok: true });
+    expect([...removedBeats(workDir, "promo")]).toEqual(["ending"]);
+    expect(send()).toEqual({ ok: true });
+    expect(removedBeats(workDir, "promo").size).toBe(0);
   });
 
   it("that resize and turn a thing reach the agent with both, and how it was already turned", () => {

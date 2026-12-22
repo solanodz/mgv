@@ -61,7 +61,16 @@ import {
   saveMaterial,
   saveMaterialChoice,
 } from "./material.ts";
-import { noteBeats, notesOn, saveAnswers, unanswered, type Answer, type Picked } from "./notes.ts";
+import {
+  noteBeats,
+  notesOn,
+  removedBeats,
+  saidRemoved,
+  saveAnswers,
+  unanswered,
+  type Answer,
+  type Picked,
+} from "./notes.ts";
 import {
   type Carries,
   castOf,
@@ -2619,8 +2628,11 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
   // they put in it.
   if (ref && isCode(story.text)) {
     const kept = loadSketches(ctx.workDir, ref)?.story ?? [];
-    const want = [...kept.map((b) => b.id), ENDING];
     const beats = report.beats ?? [];
+    // What the person took out on a draft may be gone; nothing else may.
+    const out = removedBeats(ctx.workDir, name);
+    const gone = (id: string) => out.has(id) && !beats.some((b) => b.id === id);
+    const want = [...kept.map((b) => b.id), ENDING].filter((id) => !gone(id));
     const told: StillFinding[] = [];
     const say = (label: string, message: string) =>
       told.push({ frame: -1, label, rule: "story", message });
@@ -2628,6 +2640,12 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
       say(
         "beats",
         `The film's beats are ${beats.map((b) => b.id).join(", ") || "none"}: they are the person's story, in its order, then the ending (${want.join(", ")}).`,
+      );
+    const left = beats.filter((b) => saidRemoved(ctx.workDir, name).has(b.id)).map((b) => b.id);
+    if (left.length)
+      say(
+        "beats",
+        `The person removed ${left.join(", ")} and you answered that it is done, but the film still has it: take it out of film.tsx and of its beats. If they asked for it back since, answer that note again with done: false.`,
       );
     const picks = chosenSketches(ctx.workDir, ref);
     const wrote = readPicks(ctx, name);
@@ -2637,16 +2655,16 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
         "picks",
         `The person changed their picks after this film was written: ${changed.join("; ")}. Write it again from what they picked now.`,
       );
-    for (const b of kept) {
+    for (const b of kept.filter((x) => !gone(x.id))) {
       const span = beats.find((x) => x.id === b.id);
       const seen = (report.looks ?? [])
         .filter((l) => span && l.frame >= span.from && l.frame < span.to)
         .map((l) => l.seen);
-      const gone = unshown(referenceDir(ctx.workDir, ref), b, seen);
-      if (gone.length)
+      const missing = unshown(referenceDir(ctx.workDir, ref), b, seen);
+      if (missing.length)
         say(
           b.id,
-          `The beat "${b.id}" doesn't show ${gone.join(", ")}, which the person put in it: show it, held long enough to see.`,
+          `The beat "${b.id}" doesn't show ${missing.join(", ")}, which the person put in it: show it, held long enough to see.`,
         );
     }
     report = { ...report, findings: [...report.findings, ...told] };
@@ -2740,7 +2758,7 @@ async function notesFor(ctx: ToolContext, name: string) {
       };
     }),
     next: sent.notes.length
-      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. span is the stretch of the film a note is about, from its first frame up to "to", with the beats it goes over: the note is about all that happens in it, not about one frame. whole: true is all of that beat: they may want it done another way from start to end, so rewrite that beat if their words ask for it, still arriving from the one before and handing on to the next. Without whole, it is those frames of it. The rest of the film stays as it is; when a beat gets longer or shorter, the ones after it move along.${shown ? " across is that stretch as pictures, in order: look at them all." : ""} picked is what they chose in the frame, each thing with its box in frame pixels: the note is about all of them, and only them. turn is how far it was already turned, in degrees to the right, and size its size as if it weren't. What they did to a thing comes with it. move: how far its middle went, dx to the right and dy down in frame pixels. resize: its new width and height as parts of what they were, x and y (0.7 is 70%): change its real size (a font size, a width), its corners and border keeping their look, rather than scaling it. rotate: how many degrees more it turns to the right, about its middle. One of kind cutout is a person or an object told apart in a video, by its layer's file (layers/…/person-1.webm): change it with <Layered>'s place (get_film_craft, "Behind the person"), not the video. Leave it exactly so, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are how they left it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
+      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. span is the stretch of the film a note is about, from its first frame up to "to", with the beats it goes over: the note is about all that happens in it, not about one frame. whole: true is all of that beat: they may want it done another way from start to end, so rewrite that beat if their words ask for it, still arriving from the one before and handing on to the next. Without whole, it is those frames of it. The rest of the film stays as it is; when a beat gets longer or shorter, the ones after it move along.${shown ? " across is that stretch as pictures, in order: look at them all." : ""} remove: true is a scene they took out: take it out of film.tsx and of its beats, and move the ones after it up. The beat before it hands on to the one after it. When one video plays across them, that stretch of it goes too, with its sound: what comes after plays on from where it did (trimBefore). Any other note on that scene goes with it. picked is what they chose in the frame, each thing with its box in frame pixels: the note is about all of them, and only them. turn is how far it was already turned, in degrees to the right, and size its size as if it weren't. What they did to a thing comes with it. move: how far its middle went, dx to the right and dy down in frame pixels. resize: its new width and height as parts of what they were, x and y (0.7 is 70%): change its real size (a font size, a width), its corners and border keeping their look, rather than scaling it. rotate: how many degrees more it turns to the right, about its middle. One of kind cutout is a person or an object told apart in a video, by its layer's file (layers/…/person-1.webm): change it with <Layered>'s place (get_film_craft, "Behind the person"), not the video. Leave it exactly so, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are how they left it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
       : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
   };
 }

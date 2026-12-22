@@ -197,7 +197,7 @@ An ending is never a button.
 
 ## The film
 
-Write the film from the sketches the person picked, in their order, then the ending. Start from each picked sketch's source, and join them so every beat hands on to the next without a cut. Its beats export names the person's beats in order, then "ending". Each beat must show the material the person put in it.
+Write the film from the sketches the person picked, in their order, then the ending. Start from each picked sketch's source, and join them so every beat hands on to the next without a cut. Its beats export names the person's beats in order, then "ending"; a beat they removed on a draft is gone from both. Each beat must show the material the person put in it.
 
 ## What the film is checked for
 
