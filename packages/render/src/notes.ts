@@ -189,12 +189,14 @@ export function toolHtml(i: {
   strip: string;
   /** Whether there are captions to correct. */
   captions: boolean;
+  /** Where it will be published: its control and what it opens; null when it can't be said. */
+  publish: { button: string; panel: string } | null;
   /** How many notes the last draft had, and what was done with each. */
   answers: number;
   answered: string;
 }): string {
   return `<div class="tool none-yet">
-  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p>${i.captions ? `<a class="caps" href="captions" hidden>Captions</a>` : ""}<button type="button" class="see-rest">Scene by scene</button></header>
+  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p>${i.captions ? `<a class="caps" href="captions" hidden>Captions</a>` : ""}${i.publish?.button ?? ""}<button type="button" class="see-rest">Scene by scene</button></header>
   <section class="work" aria-label="The draft">
     <div class="stage">${i.film}<div class="aim"></div></div>
     ${playerHtml}
@@ -209,6 +211,7 @@ export function toolHtml(i: {
   </aside>
   ${composeHtml}
   ${i.captions ? `<dialog class="capsheet" aria-label="Captions"><header><h2>Captions</h2><button type="button" class="shut" aria-label="Close" title="Close">${icon('<path d="M4 4l8 8M12 4l-8 8"/>')}</button></header><iframe title="Captions"></iframe></dialog>` : ""}
+  ${i.publish?.panel ?? ""}
 </div>`;
 }
 
@@ -222,6 +225,8 @@ export const notesScript = (i: {
   scenes: StripScene[];
   /** Frames where something begins or ends, besides the scenes: a stretch catches on them. */
   stops: number[];
+  /** What runs where it will be published, when that can be said. */
+  publish: string;
 }) => `
   (() => {
     const STAMP = ${JSON.stringify(i.stamp)}, FPS = ${String(i.fps)}, LAST = ${String(Math.max(0, i.frames - 1))}, W = ${String(i.width)}, H = ${String(i.height)};
@@ -256,6 +261,8 @@ export const notesScript = (i: {
     }
     const key = "mgv-notes-" + STAMP;
     let notes = [], open = null, busy = false;
+    // Where it will be published, when they changed it: null until then.
+    let newApps = () => null, appsTaken = () => {};
     // A reload doesn't lose what was written on this draft.
     try { notes = JSON.parse(sessionStorage.getItem(key)) || []; } catch {}
     // What was sent isn't lost with this page: only the rest goes on to the next draft.
@@ -884,8 +891,8 @@ export const notesScript = (i: {
         return li;
       }));
       add.disabled = open !== null || notes.length >= 30;
-      send.disabled = busy || notes.length === 0;
-      none.hidden = notes.length > 0; none.disabled = busy || open !== null;
+      send.disabled = busy || (notes.length === 0 && !newApps());
+      none.hidden = notes.length > 0 || Boolean(newApps()); none.disabled = busy || open !== null;
       
       compose.hidden = open === null;
       
@@ -973,9 +980,10 @@ export const notesScript = (i: {
     const offer = (body) => {
       copy.hidden = false;
       const t = copy.querySelector("textarea");
-      t.value = body.notes.length
+      const goesTo = body.apps ? (body.apps.length ? "I will publish it on " + goes.getAttribute("aria-label").replace("Publish to ", "") + "." : "It isn't for any app in particular: use the whole frame.") : "";
+      t.value = (goesTo && body.notes.length ? goesTo + "\\n" : goesTo) + (goesTo && !body.notes.length ? "" : body.notes.length
         ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + n.picks.map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (changed(q) ? " (" + saying(q) + ")" : "")).join("") + (n.span ? ", on " + spanName(n.span) + ", from " + stretch(n.span) : "") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
-        : "I wouldn't change anything in the draft.";
+        : "I wouldn't change anything in the draft.");
       copy.querySelector("button").onclick = async () => {
         t.select();
         try { await navigator.clipboard.writeText(t.value); say("Copied. Paste it to your agent in the chat."); } catch { say("Select the text and copy it."); }
@@ -988,13 +996,13 @@ export const notesScript = (i: {
       try {
         const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const answer = await r.json().catch(() => null);
-        if (r.ok && answer && answer.ok) { copy.hidden = true; sent = new Set(notes.map((n) => JSON.stringify(n))); try { sessionStorage.setItem(key + "-sent", JSON.stringify([...sent])); } catch {} say(body.notes.length ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
+        if (r.ok && answer && answer.ok) { copy.hidden = true; sent = new Set(notes.map((n) => JSON.stringify(n))); try { sessionStorage.setItem(key + "-sent", JSON.stringify([...sent])); } catch {} if (body.apps) appsTaken(body.apps); say(body.notes.length || body.apps ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
         else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
         if (!r.ok) look();
       } catch { offer(body); }
       finally { busy = false; draw(); if (fresh) tellFresh(); }
     };
-    send.onclick = () => (leave(), post)({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)) });
+    send.onclick = () => (leave(), post)({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)), ...(newApps() ? { apps: newApps() } : {}) });
     none.onclick = () => post({ stamp: STAMP, notes: [] });
     
     ${stripScript(i.scenes, i.stops)}
@@ -1065,7 +1073,7 @@ export const notesScript = (i: {
       const n = unsent().length + (open && (text.value.trim() || touched(open)) && open.at === null ? 1 : 0);
       let captions = false;
       try { captions = Object.keys(sessionStorage).some((k) => k.startsWith("mgv-captions-")); } catch {}
-      fresh.querySelector("p").textContent = [n ? (n === 1 ? "The note you haven't sent goes with you." : "The " + n + " notes you haven't sent go with you.") : "", captions ? "What you changed in the captions is kept too." : ""].filter(Boolean).join(" ");
+      fresh.querySelector("p").textContent = [n ? (n === 1 ? "The note you haven't sent goes with you." : "The " + n + " notes you haven't sent go with you.") : "", captions ? "What you changed in the captions is kept too." : "", newApps() ? "Where you publish it is kept too." : ""].filter(Boolean).join(" ");
     }
     /** What they hadn't sent, told by its scene: on the next draft the frames are others. */
     const carry = () => {
@@ -1115,5 +1123,6 @@ export const notesScript = (i: {
       document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
     }
     text.addEventListener("input", () => { if (fresh) tellFresh(); });
+    ${i.publish}
     bring(); fit(); draw(); tick();
   })();`;

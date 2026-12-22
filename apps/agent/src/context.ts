@@ -46,6 +46,7 @@ import { pageText, referenceDir } from "./film.ts";
 import { saveAngleChoice } from "./angles.ts";
 import { saveMaterialChoice } from "./material.ts";
 import { answeredNotes, saveNotes, shownDraft } from "./notes.ts";
+import { appsOf } from "./publish.ts";
 import { transcriptsIn } from "./transcript.ts";
 import { choicePages } from "./choice-server.ts";
 import { chosenForPerson, chosenOf, saveChoice, saveRedoChoice } from "./proposal.ts";
@@ -131,8 +132,14 @@ export function createContext(setup: Setup): ToolContext {
    * A film written as code, served: its compiled module copied where the bundle serves it, and
    * what its frames may show.
    */
-  const codeProps = async (file: string, input: Record<string, unknown>) => {
+  const codeProps = async (
+    file: string,
+    input: Record<string, unknown>,
+    apps?: readonly string[],
+  ) => {
     const name = basename(dirname(file));
+    // Where the person will publish it, now or on the draft it is about.
+    const goes = [...(apps ?? appsOf(setup.workDir, name))];
     const code = typeof input.code === "string" ? input.code : "";
     const ref = typeof input.reference === "string" ? input.reference : "";
     if (!/^film-[0-9a-f]+\.js$/.test(code) || !VIDEO_NAME.test(ref))
@@ -149,6 +156,7 @@ export function createContext(setup: Setup): ToolContext {
     return {
       code: served,
       allowed: allowedFor(referenceDir(setup.workDir, ref), ref),
+      ...(goes.length ? { apps: goes } : {}),
       ...(music ? { music } : {}),
     };
   };
@@ -198,7 +206,9 @@ export function createContext(setup: Setup): ToolContext {
     // The draft's page asks which one is the last, to tell the person of a newer one.
     (key) => {
       const [kind, name = ""] = key.split(":");
-      return kind === "notes" ? { stamp: shownDraft(setup.workDir, name) } : null;
+      return kind === "notes"
+        ? { stamp: shownDraft(setup.workDir, name), apps: appsOf(setup.workDir, name) }
+        : null;
     },
   );
   const ctx: ToolContext = {
@@ -297,6 +307,7 @@ export function createContext(setup: Setup): ToolContext {
           })),
           findings,
           unmeasured: made.unmeasured,
+          apps: props.apps ?? [],
           ...(made.draft ? { draft: made.draft, stamp: made.stamp } : {}),
           frames: made.frames,
           ...(made.moves ? { moves: made.moves } : {}),
@@ -429,14 +440,14 @@ export function createContext(setup: Setup): ToolContext {
         strips: Object.fromEntries(made.sketches.map((s) => [s.id, s.strip])),
       };
     },
-    async showNotes(file, notes) {
+    async showNotes(file, notes, apps) {
       await installBrowser();
       syncBrands(ctx);
       await ensureFonts(await publicDir(), brands, log);
       const input = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
       return codeNotes({
         serveUrl: await bundle(),
-        props: await codeProps(file, input),
+        props: await codeProps(file, input, apps),
         notes,
         outDir: join(dirname(file), "notes"),
       });

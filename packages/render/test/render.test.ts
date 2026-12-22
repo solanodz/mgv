@@ -241,6 +241,22 @@ describe("the Look page", () => {
     expect(lookPage({ ...clean, draft: null, stamp })).not.toContain('class="notes"');
   });
 
+  it("asks where a vertical film goes, and draws what is covered only on the page", () => {
+    const clean = { ...input, stills: [], lint: [], stamp: "0123456789abcdef" };
+    const tall = { ...clean, width: 1080, height: 1920, apps: ["tiktok"] };
+    const html = lookPage(tall);
+    for (const name of ["Instagram Reels", "TikTok", "YouTube Shorts"])
+      expect(html).toContain(`>${name}</label>`);
+    expect(html).toContain('toldApps = ["tiktok"]');
+    const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+    expect(() => new Script(script)).not.toThrow();
+    // A click goes through it, to what is under.
+    expect(html).toMatch(/\.covers \{[^}]*pointer-events: none/);
+    // Not for a film no app shows whole, nor for one with no choice to keep.
+    expect(lookPage({ ...clean, apps: [] })).not.toContain('class="goes"');
+    expect(lookPage({ ...clean, width: 1080, height: 1920 })).not.toContain('class="goes"');
+  });
+
   it("without a draft, shows the frames and says why nothing moves", () => {
     const html = lookPage({ ...input, draft: null });
     expect(html).not.toContain("<video");
