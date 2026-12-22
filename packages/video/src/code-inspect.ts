@@ -214,6 +214,15 @@ export function partsAt(parts: (Part & { depth: number })[], p: Point, frameWidt
     .map(({ kind, name, box }) => ({ kind, name, box }));
 }
 
+/** The place in a box nearest to a point, a little inside its edges: a click beside a thin line is about the line. */
+export function nearestIn(b: Box, p: Point): Point {
+  const room = Math.min(8, b.w / 2, b.h / 2);
+  return {
+    x: Math.min(Math.max(p.x, b.x + room), b.x + b.w - room),
+    y: Math.min(Math.max(p.y, b.y + room), b.y + b.h - room),
+  };
+}
+
 const union = (a: Box, b: Box): Box => {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
@@ -521,7 +530,11 @@ export function measureCodeFrame(
         );
     }
     // What something opaque covers isn't what they see there.
-    const sees = (el: Element) => shown(el, root) >= 0.3 && lookAt(at, el, root).seen;
+    const sees = (el: Element) => {
+      if (shown(el, root) < 0.3) return false;
+      const box = intersect(boxOf(el.getBoundingClientRect()), frameBox);
+      return area(box) >= 1 && lookAt(nearestIn(box, at), el, root).seen;
+    };
     const taken = new Set<Element>();
     for (const { el, url } of pictures) {
       taken.add(el);

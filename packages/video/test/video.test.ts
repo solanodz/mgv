@@ -1,4 +1,4 @@
-import { insetOf, partsAt } from "../src/code-inspect.js";
+import { insetOf, nearestIn, partsAt } from "../src/code-inspect.js";
 import { backgroundTiming, deviceMockupTiming, subtitleTiming } from "@repo/core";
 import { components } from "@repo/schema";
 import { tokens } from "@repo/tokens";
@@ -240,5 +240,11 @@ describe("what a person pointed at", () => {
   it("is what is near when nothing is under it, and nothing when it is far", () => {
     expect(partsAt([line], { x: 460, y: 180 }, 1920)).toMatchObject([{ name: "line" }]);
     expect(partsAt([line], { x: 900, y: 800 }, 1920)).toEqual([]);
+  });
+
+  it("is looked for in the nearest place of a thin line, not only right under the point", () => {
+    const thin = { x: 160, y: 690, w: 220, h: 8 };
+    expect(nearestIn(thin, { x: 190, y: 688 })).toEqual({ x: 190, y: 694 });
+    expect(nearestIn(thin, { x: 500, y: 694 })).toEqual({ x: 376, y: 694 });
   });
 });
