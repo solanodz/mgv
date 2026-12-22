@@ -1,11 +1,14 @@
 // The notes on the Look page: the person pauses the draft, points at what they would change, says
 // it and sends it to the agent. Without a server behind the page, the notes are copied instead.
-import type { Layers } from "./layers.js";
+import { inPlace, wayOf, type Layers, type Moved } from "./layers.js";
 import { esc } from "./page.js";
 
 export const notesCss = `
   .stage { position: relative; }
-  .aim { position: absolute; inset: 0; border-radius: 10px; cursor: crosshair; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } .aim.playing { cursor: pointer; }
+  .aim { position: absolute; inset: 0; border-radius: 10px; cursor: crosshair; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } .aim.playing { cursor: pointer; } .aim.can { cursor: grab; } .aim.held { cursor: grabbing; } .aim.picked { touch-action: none; }
+  .aim:focus-visible { outline: 1px solid var(--text); outline-offset: 3px; }
+  .veil, .ghost { position: absolute; pointer-events: none; } .veil { opacity: 0.8; } .ghost { filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.25)); }
+  .guide { position: absolute; z-index: 1; background: #ff2d78; pointer-events: none; } .guide.v { top: 0; bottom: 0; width: 1px; } .guide.h { left: 0; right: 0; height: 1px; }
   .mark { position: absolute; z-index: 1; box-sizing: content-box; margin: -4px 0 0 -4px; padding: 2px; border: 2px solid #fff; outline: 1px solid #000; box-shadow: inset 0 0 0 1px #000; border-radius: 3px; pointer-events: none; }
   .mark.over { border-style: dashed; opacity: 0.9; }
   .mark span { position: absolute; left: -3px; bottom: calc(100% + 5px); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; border-radius: 5px; background: #000; color: #fff; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35); font: 400 12px/1.4 var(--mono); }
@@ -53,6 +56,10 @@ export type AnsweredNote = {
   frame?: number | undefined;
   /** The beat it was about, and how long it was on that draft. */
   beat?: { id: string; frames: number };
+  /** What they dragged, when they did. */
+  moved?: Moved;
+  /** How far it is now from where it was, measured in this draft; null when it isn't found. */
+  landed?: Moved["move"] | null;
 };
 
 /** The person's last notes, answered: read first, then checked on the film. */
@@ -73,6 +80,16 @@ export function answeredHtml(
       ? `<p class="time">${esc(beat.id)}: ${secs(beat.frames)} s before, ${secs(now.to - now.from)} s now</p>`
       : "";
   };
+  /** Measured too: where what they dragged is now. */
+  const place = ({ moved, landed, done }: AnsweredNote) => {
+    if (!moved || landed === undefined || !done) return "";
+    const said = !landed
+      ? `You moved it ${wayOf(moved.move)}. It couldn't be measured in this draft.`
+      : inPlace(moved.move, landed)
+        ? `Now where you put it, ${wayOf(moved.move)}`
+        : `You moved it ${wayOf(moved.move)}. Now it is ${wayOf(landed)} from where it was`;
+    return `<p class="time">${esc(said)}</p>`;
+  };
   /** The agent's frame, unless it falls outside the beat the note is about: then its middle. */
   const seenAt = ({ frame, beat }: AnsweredNote) => {
     if (frame === undefined) return null;
@@ -83,7 +100,7 @@ export function answeredHtml(
   const items = earlier
     .map((n) => {
       const at = seenAt(n);
-      return `<li><span class="n">${String(n.note)}</span><div><p>${esc(n.text)}</p><p class="did">${n.done ? "" : "<b>Not changed.</b> "}${esc(n.did)}</p>${length(n)}</div>${at === null ? "" : `<div class="acts"><button type="button" data-see="${String(at)}" aria-label="See note ${String(n.note)} in this draft">See ${(at / fps).toFixed(1)} s</button></div>`}</li>`;
+      return `<li><span class="n">${String(n.note)}</span><div><p>${esc(n.text)}</p><p class="did">${n.done ? "" : "<b>Not changed.</b> "}${esc(n.did)}</p>${length(n)}${place(n)}</div>${at === null ? "" : `<div class="acts"><button type="button" data-see="${String(at)}" aria-label="See note ${String(n.note)} in this draft">See ${(at / fps).toFixed(1)} s</button></div>`}</li>`;
     })
     .join("");
   return `<section class="notes earlier" aria-label="Your last notes">
@@ -106,12 +123,12 @@ export const playerHtml = `<div class="player" hidden>
 
 export const notesHtml = `<section class="notes" aria-label="Your notes">
       <h2>What would you change?</h2>
-      <p class="note">Pause where something is off and click what you would change. Your agent changes the film and shows you a new draft.</p>
+      <p class="note">Pause where something is off and click what you would change, or drag it where you want it. Your agent changes the film and shows you a new draft.</p>
       <div class="row"><button type="button" class="add">Add a note on this moment</button></div>
       <form class="compose" hidden>
         <p class="note when"></p>
         <textarea maxlength="600" aria-label="What to change" placeholder="Hold this longer"></textarea>
-        <div class="row"><button class="main keep">Save note</button><button type="button" class="cancel">Cancel</button></div>
+        <div class="row"><button class="main keep">Save note</button><button type="button" class="cancel">Cancel</button><button type="button" class="back" hidden>Put it back</button></div>
       </form>
       <ol></ol>
       <div class="row"><button type="button" class="main send" disabled>Send to your agent</button><button type="button" class="none">I wouldn't change anything</button></div>
@@ -198,7 +215,7 @@ export const notesScript = (i: {
       }).reverse();
     };
     const clear = (cls) => stage.querySelectorAll(".mark." + cls).forEach((m) => m.remove());
-    const mark = (cls, l) => {
+    const mark = (cls, l, says) => {
       clear(cls);
       if (!l) return;
       const [, x, y, w, h] = l, m = el("div", "mark " + cls), size = aim.clientWidth / W;
@@ -206,7 +223,7 @@ export const notesScript = (i: {
       m.style.width = w / W * 100 + "%"; m.style.height = h / H * 100 + "%";
       if (y * size < 34) m.classList.add("low");
       if (x > W * 0.7) m.classList.add("right");
-      m.append(el("span", "", named(l)));
+      m.append(el("span", "", says || named(l)));
       stage.append(m);
     };
     const placeOf = (e) => {
@@ -216,10 +233,132 @@ export const notesScript = (i: {
     };
     aim.addEventListener("pointermove", (e) => {
       if (e.pointerType === "touch" || !film.paused || busy) return;
+      if (drag) return;
       const p = placeOf(e), f = open ? open.frame : frameNow(), top = under(f, p.x * W, p.y * H)[0];
+      const on = open && open.move && holds(p);
+      aim.classList.toggle("can", Boolean(top) || Boolean(on));
+      if (on) return clear("over");
       if (open && top && top.k === open.layer) clear("over"); else mark("over", top && top.l);
     });
     aim.addEventListener("pointerleave", () => clear("over"));
+
+    // ── Dragging: a copy of what is on the frame follows the pointer. The film isn't changed
+    // here: the note says how far, and the agent moves the real thing.
+    let drag = null, dropped = false;
+    const cuts = new Map();
+    const way = ({ dx, dy }) => [dx ? Math.abs(dx) + " px " + (dx > 0 ? "right" : "left") : "", dy ? Math.abs(dy) + " px " + (dy > 0 ? "down" : "up") : ""].filter(Boolean).join(" and ");
+    const boxOf = (n) => { const [, x, y, w, h] = layersAt(n.frame)[n.layer]; return { x: x + (n.move ? n.move.dx : 0), y: y + (n.move ? n.move.dy : 0), w, h }; };
+    const holds = (p) => { const b = boxOf(open), x = p.x * W, y = p.y * H, m = 8 * W / aim.clientWidth; return x >= b.x - m && x <= b.x + b.w + m && y >= b.y - m && y <= b.y + b.h + m; };
+    /** What is in a box of the frame shown now, cut out of it; words lose the ground behind them. */
+    const cut = (n) => {
+      const id = n.frame + ":" + n.layer;
+      if (cuts.has(id)) return cuts.get(id);
+      if (film.seeking || film.readyState < 2 || frameNow() !== n.frame) return null;
+      const [name, x, y, w, h] = layersAt(n.frame)[n.layer], k = film.videoWidth / W, c = el("canvas", "ghost");
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(film, x * k, y * k, w * k, h * k, 0, 0, c.width, c.height);
+      let ground = "rgb(127 127 127)";
+      // Opened as a file, the page may not read the film's pixels: then the copy keeps its ground.
+      try {
+        const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+        const at = (px, py) => { const i = (py * c.width + px) * 4; return [a[i], a[i + 1], a[i + 2]]; };
+        const far = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]));
+        const [one, ...rest] = [at(0, 0), at(c.width - 1, 0), at(0, c.height - 1), at(c.width - 1, c.height - 1)];
+        if (LAYERS.names[name][0] === "words" && rest.every((q) => far(one, q) < 24)) {
+          ground = "rgb(" + one.join(" ") + ")";
+          for (let i = 0; i < a.length; i += 4) a[i + 3] = Math.min(255, Math.max(0, far(one, [a[i], a[i + 1], a[i + 2]]) - 8) * 5);
+          g.putImageData(d, 0, 0);
+        }
+      } catch {}
+      const made = { c, ground };
+      cuts.set(id, made);
+      return made;
+    };
+    const lay = (e, b) => { e.style.left = b.x / W * 100 + "%"; e.style.top = b.y / H * 100 + "%"; e.style.width = b.w / W * 100 + "%"; e.style.height = b.h / H * 100 + "%"; };
+    /** Everything moved on this frame, where it was moved to. */
+    const ghosts = () => {
+      stage.querySelectorAll(".veil, .ghost").forEach((g) => g.remove());
+      const now = open ? open.frame : frameNow();
+      if (!film.paused) return;
+      const all = notes.filter((n, k) => !(open && open.at === k)).concat(open || []).filter((n) => n.move && n.frame === now);
+      const made = all.map((n) => [n, cut(n)]).filter(([, m]) => m);
+      for (const [n, m] of made) { const v = el("div", "veil"); v.style.background = m.ground; lay(v, boxOf({ ...n, move: null })); stage.append(v); }
+      for (const [n, m] of made) { lay(m.c, boxOf(n)); stage.append(m.c); }
+    };
+    /** Lines worth stopping at: the frame's middle, where it was, and the sides of what is around. */
+    const stops = (n) => {
+      const own = boxOf({ ...n, move: null });
+      const inside = ([, x, y, w, h]) => x >= own.x - 2 && y >= own.y - 2 && x + w <= own.x + own.w + 2 && y + h <= own.y + own.h + 2;
+      // What they moved already counts where they put it.
+      const put = (l, k) => { const m = notes.find((o, i) => o.move && o.frame === n.frame && o.layer === k && i !== n.at); return m ? [l[0], l[1] + m.move.dx, l[2] + m.move.dy, l[3], l[4]] : l; };
+      const around = layersAt(n.frame).map((l, k) => [l, k]).filter(([l, k]) => k !== n.layer && !inside(l)).map(([l, k]) => put(l, k));
+      return {
+        x: [W / 2, ...around.flatMap(([, x, , w]) => [x, x + w / 2, x + w])],
+        y: [H / 2, ...around.flatMap(([, , y, , h]) => [y, y + h / 2, y + h])],
+      };
+    };
+    const snap = (from, size, delta, lines, near) => {
+      if (Math.abs(delta) <= near) return { delta: 0, line: null };
+      let best = { delta: Math.round(delta), line: null }, least = near;
+      for (const line of lines) for (const side of [0, size / 2, size]) {
+        const off = line - (from + delta + side);
+        if (Math.abs(off) < least) { least = Math.abs(off); best = { delta: Math.round(delta + off), line }; }
+      }
+      return best;
+    };
+    const guide = (cls, v, of) => { if (v === null) return; const g = el("div", "guide " + cls); g.style[cls === "v" ? "left" : "top"] = v / of * 100 + "%"; stage.append(g); };
+    const unguide = () => stage.querySelectorAll(".guide").forEach((g) => g.remove());
+    /** Its middle stays on the frame. */
+    const move = (dx, dy) => {
+      const b = boxOf({ ...open, move: null }), keep = (v, from, size, end) => Math.round(Math.min(end - from - size / 2, Math.max(-from - size / 2, v)));
+      const to = { dx: keep(dx, b.x, b.w, W), dy: keep(dy, b.y, b.h, H) };
+      open.move = to.dx || to.dy ? to : null;
+      tell(); pins();
+    };
+    aim.addEventListener("pointerdown", (e) => {
+      dropped = false;
+      if (e.button !== 0 || !e.isPrimary || busy || !film.paused || drag) return;
+      const p = placeOf(e), f = open ? open.frame : frameNow();
+      const held = open && open.layer !== undefined && holds(p);
+      // A finger scrolls the page, until it has picked something.
+      if (e.pointerType === "touch" && !held) return;
+      const top = held ? { k: open.layer } : under(f, p.x * W, p.y * H)[0];
+      if (!top || (!open && notes.length >= 30)) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, k: top.k, p, on: false, held };
+    });
+    aim.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const cx = e.clientX - drag.x, cy = e.clientY - drag.y;
+      if (!drag.on) {
+        if (Math.hypot(cx, cy) < 5) return;
+        if (!open) start(null, true);
+        if (!drag.held) { open.layer = drag.k; open.point = drag.p; open.behind = false; open.move = null; }
+        drag.on = true; drag.was = open.move || { dx: 0, dy: 0 }; drag.stops = stops(open);
+        aim.setPointerCapture(e.pointerId); aim.classList.add("held"); clear("over");
+      }
+      const k = W / aim.clientWidth, b = boxOf({ ...open, move: null }), near = e.altKey ? 0 : 6 * k;
+      const x = snap(b.x, b.w, drag.was.dx + cx * k, drag.stops.x, near), y = snap(b.y, b.h, drag.was.dy + cy * k, drag.stops.y, near);
+      move(x.delta, y.delta);
+      unguide(); guide("v", x.line, W); guide("h", y.line, H);
+    });
+    const drop = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (drag.on) { if (e.type === "pointercancel") move(drag.was.dx, drag.was.dy); else dropped = true; }
+      const moved = drag.on;
+      drag = null; aim.classList.remove("held"); unguide();
+      if (moved && e.pointerType !== "touch") text.focus({ preventScroll: true });
+    };
+    aim.addEventListener("pointerup", drop); aim.addEventListener("pointercancel", drop);
+    // The same with the keyboard, a pixel at a time.
+    aim.addEventListener("keydown", (e) => {
+      const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!by || !open || open.layer === undefined || busy) return;
+      e.preventDefault();
+      const was = open.move || { dx: 0, dy: 0 }, step = e.shiftKey ? 10 : 1;
+      move(was.dx + by[0] * step, was.dy + by[1] * step);
+    });
+    $(".back").onclick = () => { move(0, 0); text.focus({ preventScroll: true }); };
 
     const pins = () => {
       stage.querySelectorAll(".pin").forEach((p) => p.remove());
@@ -227,10 +366,15 @@ export const notesScript = (i: {
       const put = (n, label) => {
         if (!n.point) return;
         const p = el("span", "pin", label);
-        p.style.left = n.point.x * 100 + "%"; p.style.top = n.point.y * 100 + "%";
+        p.style.left = n.point.x * 100 + (n.move ? n.move.dx / W * 100 : 0) + "%"; p.style.top = n.point.y * 100 + (n.move ? n.move.dy / H * 100 : 0) + "%";
         stage.append(p);
       };
-      mark("picked", open && open.layer !== undefined ? layersAt(open.frame)[open.layer] : null);
+      ghosts();
+      const l = open && open.layer !== undefined ? layersAt(open.frame)[open.layer] : null, m = l && open.move;
+      mark("picked", m ? [l[0], l[1] + m.dx, l[2] + m.dy, l[3], l[4]] : l, m && way(m));
+      aim.classList.toggle("picked", Boolean(l));
+      if (l) { aim.tabIndex = 0; aim.setAttribute("role", "group"); aim.setAttribute("aria-label", named(l) + ". The arrow keys move it."); }
+      else { aim.removeAttribute("tabindex"); aim.removeAttribute("role"); aim.removeAttribute("aria-label"); }
       if (open) { if (open.layer === undefined) put(open, String(open.at === null ? notes.length + 1 : open.at + 1)); }
       else notes.forEach((n, k) => { if (Math.abs(n.frame - now) <= FPS / 2) put(n, String(k + 1)); });
     };
@@ -243,7 +387,7 @@ export const notesScript = (i: {
         act("Edit", "Edit", () => start(k));
         act("Delete", "Delete", () => { notes.splice(k, 1); say(""); draw(); add.focus(); });
         const words = el("div"), l = n.layer === undefined ? null : layersAt(n.frame)[n.layer];
-        if (l) words.append(el("p", "on", named(l)));
+        if (l) words.append(el("p", "on", named(l) + (n.move ? ", " + way(n.move) : "")));
         words.append(el("p", "", n.text));
         li.append(el("span", "n", String(k + 1)), words, acts);
         return li;
@@ -257,18 +401,23 @@ export const notesScript = (i: {
       add.parentElement.hidden = send.parentElement.hidden = open !== null;
       pins();
     };
-    const tell = () => { when.textContent = "At " + secs(open.frame) + (open.layer !== undefined
-      ? ", on " + named(layersAt(open.frame)[open.layer]) + "." + (open.behind ? " Click it again for what is behind it." : "")
+    const tell = () => {
+      $(".back").hidden = !open.move;
+      text.placeholder = open.move ? "Anything else about it? You can leave this empty" : "Hold this longer";
+      when.textContent = "At " + secs(open.frame) + (open.move
+      ? ", " + named(layersAt(open.frame)[open.layer]) + " moved " + way(open.move) + "."
+      : open.layer !== undefined
+      ? ", on " + named(layersAt(open.frame)[open.layer]) + ". Drag it to move it." + (open.behind ? " Click it again for what is behind it." : "")
       : open.point ? ", where you clicked." : ". Click something in the film, or leave it for the whole moment."); };
-    const start = (at) => {
+    const start = (at, quiet) => {
       film.pause();
       open = at === null
         ? { at, frame: frameNow(), point: null }
-        : { at, frame: notes[at].frame, point: notes[at].point, layer: notes[at].layer };
+        : { at, frame: notes[at].frame, point: notes[at].point, layer: notes[at].layer, move: notes[at].move };
       go(open.frame);
       text.value = at === null ? "" : notes[at].text;
       say(""); copy.hidden = true;
-      draw(); tell(); text.focus({ preventScroll: true });
+      draw(); tell(); if (!quiet) text.focus({ preventScroll: true });
     };
     const stop = () => { open = null; draw(); add.focus({ preventScroll: true }); };
     add.onclick = () => start(null);
@@ -278,22 +427,26 @@ export const notesScript = (i: {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) compose.requestSubmit();
     });
     aim.onclick = (e) => {
+      if (dropped) { dropped = false; return; }
       if (busy) return;
       if (!film.paused) { film.pause(); return; }
       if (!open) { if (notes.length >= 30) return; start(null); }
       const p = placeOf(e), here = under(open.frame, p.x * W, p.y * H);
+      // On the copy they moved: it stays theirs.
+      if (open.move && holds(p)) return;
       // Again in the same place: what is behind.
       const again = here.findIndex((h) => h.k === open.layer);
       const next = again >= 0 && open.point && Math.hypot(p.x - open.point.x, (p.y - open.point.y) * H / W) < 0.01 ? (again + 1) % here.length : 0;
-      open.point = p; open.layer = here[next] && here[next].k; open.behind = here.length > 1;
+      open.point = p; open.layer = here[next] && here[next].k; open.behind = here.length > 1; open.move = null;
       clear("over"); tell(); pins(); text.focus({ preventScroll: true });
     };
     compose.addEventListener("submit", (e) => {
       e.preventDefault();
-      const t = text.value.trim();
+      const t = text.value.trim() || (open.move ? "Move it here." : "");
       if (!t) { say("Write what you would change.", true); text.focus(); return; }
       const n = { frame: open.frame, point: open.point, text: t };
       if (open.layer !== undefined) n.layer = open.layer;
+      if (open.move) n.move = open.move;
       if (open.at === null) notes.push(n); else notes[open.at] = n;
       say(""); stop();
     });
@@ -308,7 +461,7 @@ export const notesScript = (i: {
       copy.hidden = false;
       const t = copy.querySelector("textarea");
       t.value = body.notes.length
-        ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + (n.layer !== undefined ? ", on " + named(layersAt(n.frame)[n.layer]) : "") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
+        ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + (n.layer !== undefined ? ", on " + named(layersAt(n.frame)[n.layer]) + (n.move ? " moved " + way(n.move) + " (" + n.move.dx + ", " + n.move.dy + ")" : "") : "") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
         : "I wouldn't change anything in the draft.";
       copy.querySelector("button").onclick = async () => {
         t.select();

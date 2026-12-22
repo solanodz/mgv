@@ -1,4 +1,4 @@
-import { packLayers } from "../src/layers.js";
+import { inPlace, landed, packLayers, wayOf } from "../src/layers.js";
 import { INSPECT_LOG as fromVideo } from "@repo/video";
 import { describe, expect, it } from "vitest";
 import { weightRange } from "../src/font-axes.js";
@@ -124,6 +124,25 @@ describe("the Look page", () => {
     const picking = lookPage({ ...clean, draft, stamp, layers });
     expect(picking).toContain("\\u003c/script>");
     expect(picking.split("</script>")).toHaveLength(2);
+    // What they dragged, with where it is now: measured, whatever the answer says.
+    const dragged = {
+      note: 1,
+      text: "Move it here.",
+      done: true,
+      did: "Moved.",
+      moved: {
+        frame: 3,
+        picked: { kind: "words" as const, name: "a", box: { x: 0, y: 0, w: 9, h: 9 } },
+        move: { dx: 120, dy: -40 },
+      },
+    };
+    const placed = (now: { dx: number; dy: number } | null) =>
+      lookPage({ ...clean, draft, stamp, earlier: [{ ...dragged, landed: now }] });
+    expect(placed({ dx: 118, dy: -40 })).toContain(
+      "Now where you put it, 120 px right and 40 px up",
+    );
+    expect(placed({ dx: 20, dy: 0 })).toContain("Now it is 20 px right from where it was");
+    expect(placed(null)).toContain("be measured in this draft");
     // The notes before, with what was done: words from the person and the agent, escaped.
     const earlier = [
       { note: 1, text: "Hold <b>", done: true, did: "One second more.", frame: 99999 },
@@ -388,5 +407,36 @@ describe("a code film played through", () => {
 
   it("keeps a button however briefly it shows", () => {
     expect(heldFindings([nothing(0), at(6, "button", 0), nothing(12)])).toHaveLength(1);
+  });
+});
+
+describe("where a thing the person dragged is now", () => {
+  const words = (x: number, y: number, name = "Hi") => ({
+    kind: "words" as const,
+    name,
+    box: { x, y, w: 100, h: 40 },
+  });
+  const layers = packLayers(
+    new Map([
+      [10, [words(10, 10)]],
+      [40, [words(10, 10), words(131, 60), words(130, 60, "Other")]],
+    ]),
+    60,
+  );
+  const asked = { frame: 10, picked: words(10, 10), move: { dx: 120, dy: 50 } };
+
+  it("is measured at the same moment of its beat, though the beat starts later", () => {
+    expect(landed(layers, asked, undefined)).toEqual({ dx: 0, dy: 0 });
+    const now = landed(layers, { ...asked, from: 0 }, { from: 30, to: 60 });
+    expect(now).toEqual({ dx: 121, dy: 50 });
+    expect(now && inPlace(asked.move, now)).toBe(true);
+    expect(inPlace(asked.move, { dx: 100, dy: 50 })).toBe(false);
+  });
+  it("is unknown when nothing there has its name", () => {
+    expect(landed(layers, { ...asked, frame: 20 }, undefined)).toBeNull();
+  });
+  it("is said in words", () => {
+    expect(wayOf({ dx: -5, dy: 12 })).toBe("5 px left and 12 px down");
+    expect(wayOf({ dx: 0, dy: 0 })).toBe("0 px");
   });
 });

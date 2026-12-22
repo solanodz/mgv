@@ -171,6 +171,34 @@ describe("notes on a draft", () => {
     expect(notesOn(workDir, "promo")).toBeNull();
   });
 
+  it("that drag a thing reach the agent, and the next draft, with how far", () => {
+    const at = Array.from({ length: 120 }, (_, i) => (i === 70 ? [[0, 160, 690, 220, 8]] : []));
+    writeFileSync(
+      join(workDir, "promo", "sheet", "layers.json"),
+      JSON.stringify({ names: [["words", "Hi"]], at }),
+    );
+    const move = { dx: 120, dy: -40 };
+    const drag = (layer?: number) => ({
+      stamp: STAMP,
+      notes: [
+        { ...slower, text: "Move it here.", move, ...(layer === undefined ? {} : { layer }) },
+      ],
+    });
+    // A move of nothing is refused: the page says which note.
+    expect(saveNotes(workDir, "promo", drag())).toMatchObject({ ok: false });
+    expect(saveNotes(workDir, "promo", drag(9))).toMatchObject({ ok: false });
+    expect(saveNotes(workDir, "promo", drag(0))).toEqual({ ok: true });
+    expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({ picked: { name: "Hi" }, move });
+    saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "Moved." }]);
+    expect(answeredNotes(workDir, "promo")[0]).toMatchObject({
+      moved: { frame: 70, from: 60, picked: { name: "Hi" }, move },
+    });
+    // How far is part of what they sent.
+    const file = join(workDir, "promo", "notes.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace("120", "12"));
+    expect(notesOn(workDir, "promo")).toBeNull();
+  });
+
   it("are each answered before the next draft, and not as done on the same film", async () => {
     saveNotes(workDir, "promo", {
       stamp: STAMP,

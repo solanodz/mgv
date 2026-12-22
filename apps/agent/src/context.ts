@@ -248,6 +248,7 @@ export function createContext(setup: Setup): ToolContext {
           unmeasured: made.unmeasured,
           ...(made.draft ? { draft: made.draft, stamp: made.stamp } : {}),
           frames: made.frames,
+          ...(made.moves ? { moves: made.moves } : {}),
           beats: made.beats,
           looks: made.looks,
           film: made.film,

@@ -16,7 +16,7 @@ import {
   type HeldFinding,
 } from "./code-play.js";
 import { lookPage } from "./look.js";
-import { packLayers, readLayers } from "./layers.js";
+import { inPlace, landed, packLayers, readLayers, wayOf, type Moved } from "./layers.js";
 import type { AnsweredNote } from "./notes.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
@@ -76,6 +76,8 @@ export type CodeSheet = {
   film: string;
   /** Each handoff, frame by frame, one picture. Null for a film of one beat. */
   handoffs: string | null;
+  /** What the person dragged on the draft before, and where it is in this one. */
+  moves?: string[];
 };
 
 /** The frames to look at: each beat once it has settled, and each handoff on its way. */
@@ -243,6 +245,28 @@ export async function codeSheet({
     });
   const layers = packLayers(made, total);
   writeFileSync(join(outDir, "layers.json"), JSON.stringify(layers));
+  // What they dragged on the draft before: measured in this one, whatever the answer says.
+  const answered = earlier.map((n) =>
+    n.moved && film
+      ? {
+          ...n,
+          landed: landed(
+            layers,
+            n.moved,
+            beats.find((b) => b.id === n.beat?.id),
+          ),
+        }
+      : n,
+  );
+  const moves = answered.flatMap((n) => {
+    if (!n.moved || n.landed === undefined) return [];
+    const now = n.landed
+      ? inPlace(n.moved.move, n.landed)
+        ? "it is there"
+        : `it moved ${wayOf(n.landed)}`
+      : "nothing by that name is there to measure";
+    return [`note ${String(n.note)}: asked for ${wayOf(n.moved.move)}, ${now}`];
+  });
   const faces = copyFaces(serveUrl, outDir);
   const stamp = randomBytes(8).toString("hex");
   const seconds = (performance.now() - started) / 1000;
@@ -289,7 +313,7 @@ export async function codeSheet({
         : null,
       stamp,
       layers,
-      earlier,
+      earlier: answered,
       noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
       faces,
       ...(read?.length ? { read } : {}),
@@ -309,6 +333,7 @@ export async function codeSheet({
     looks,
     film: filmStrip,
     handoffs,
+    ...(moves.length ? { moves } : {}),
   };
 }
 
@@ -398,6 +423,8 @@ export type NoteAsked = {
   point: { x: number; y: number } | null;
   /** What they picked, when they picked one thing. */
   picked?: PointedAt;
+  /** How far they dragged it, in frame pixels. */
+  move?: Moved["move"];
 };
 export type NoteShown = {
   note: number;
@@ -433,6 +460,15 @@ export async function codeNotes({
                 ...n.point,
                 label: String(n.note),
                 ...(n.picked ? { box: n.picked.box } : {}),
+                ...(n.picked && n.move
+                  ? {
+                      to: {
+                        ...n.picked.box,
+                        x: n.picked.box.x + n.move.dx,
+                        y: n.picked.box.y + n.move.dy,
+                      },
+                    }
+                  : {}),
               },
             ]
           : [],

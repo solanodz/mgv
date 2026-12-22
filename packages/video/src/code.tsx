@@ -210,6 +210,21 @@ function CodeInspector({
           />
         ) : null,
       )}
+      {(marks ?? []).map((m) =>
+        m.to && m.frame === frame ? (
+          <div
+            key={`to-${m.label}`}
+            style={{
+              position: "absolute",
+              left: m.to.x - 6,
+              top: m.to.y - 6,
+              width: m.to.w + 12,
+              height: m.to.h + 12,
+              outline: "4px dashed #ff3b30",
+            }}
+          />
+        ) : null,
+      )}
       {(marks ?? [])
         .filter((m) => m.frame === frame)
         .map((m) => (

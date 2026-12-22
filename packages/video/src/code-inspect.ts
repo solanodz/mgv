@@ -20,6 +20,8 @@ export type Seen = { words: string; media: string[] };
 export type Mark = {
   /** The thing they picked, when they picked one: outlined as it is. */
   box?: Box;
+  /** Where they dragged it to: outlined in dashes. */
+  to?: Box;
   frame: number;
   x: number;
   y: number;
