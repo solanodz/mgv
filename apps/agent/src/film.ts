@@ -7,7 +7,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { filmTimeline, validateFilm, type Film, type FilmFacts } from "@repo/schema";
 import { LIKE } from "@repo/render";
 import { footageIn } from "./footage.ts";
@@ -100,10 +100,11 @@ export const readDna = (dir: string): DnaLike => {
     : dna;
 };
 
+/** Every file under a folder, named with "/" on Windows too: these are what a film asks for. */
 function files(dir: string, root = dir): string[] {
   return readdirSync(dir).flatMap((f) => {
     const p = join(dir, f);
-    return statSync(p).isDirectory() ? files(p, root) : [relative(root, p)];
+    return statSync(p).isDirectory() ? files(p, root) : [relative(root, p).split(sep).join("/")];
   });
 }
 

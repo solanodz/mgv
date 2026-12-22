@@ -8,7 +8,7 @@
 // The board (board.ts) draws it all on one page.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { extname, join, posix } from "node:path";
 import type { ElementHandle, HTTPResponse, Page } from "puppeteer-core";
 import {
   hoverStyles,
@@ -361,7 +361,8 @@ export async function extract(
       .slice(0, 14);
     for (const [i, s] of bands.entries()) {
       const h = Math.min(s.height, 1800);
-      const file = join("screens", `section-${String(i + 1).padStart(2, "0")}.png`);
+      // What the extraction names is an address too: "/" on Windows as well.
+      const file = posix.join("screens", `section-${String(i + 1).padStart(2, "0")}.png`);
       await page.evaluate((top) => {
         scrollTo(0, Math.max(0, top - 100));
       }, s.top);
@@ -503,7 +504,7 @@ export async function extract(
         await wait(250);
       }
       const base = `${c.kind}-${c.id}`;
-      const png = join("components", `${base}.png`);
+      const png = posix.join("components", `${base}.png`);
       const shot = await handle
         .screenshot({ path: join(out, png) })
         .then(() => true)
@@ -522,7 +523,7 @@ export async function extract(
         snap.html = await localize(snap.html, base, snap.pictures);
         if (shot)
           snap.ground = (await groundOf(page, join(out, png)).catch(() => null)) ?? snap.ground;
-        html = join("components", `${base}.html`);
+        html = posix.join("components", `${base}.html`);
         writeFileSync(
           join(out, html),
           `<!doctype html><html><head><meta charset="utf-8"><style>${fontCss}\nbody{margin:0;min-height:100vh;display:grid;place-items:center;background:${snap.ground};-webkit-font-smoothing:antialiased}</style></head><body><div style="width:${String(snap.width)}px">${snap.html}</div></body></html>\n`,
@@ -575,14 +576,14 @@ export async function extract(
       )
         continue;
       seenImg.add(img.src);
-      const file = join("images", `${hash(img.src)}.${extOf(img.src, "png")}`);
+      const file = posix.join("images", `${hash(img.src)}.${extOf(img.src, "png")}`);
       if (await download(img.src, join(out, file), url)) images.push({ ...img, file });
     }
     const backgrounds = [];
     for (const src of inv.media.backgroundImages.slice(0, 20)) {
       if (src.startsWith("data:")) continue;
       const abs = new URL(src, url).href;
-      const file = join("images", `bg-${hash(abs)}.${extOf(abs, "png")}`);
+      const file = posix.join("images", `bg-${hash(abs)}.${extOf(abs, "png")}`);
       if (await download(abs, join(out, file), url)) backgrounds.push({ src: abs, file });
     }
     const svgs = [];
@@ -604,10 +605,10 @@ export async function extract(
         videos.push({ ...v, file: null, poster: null });
         continue;
       }
-      const file = join("videos", `${hash(v.src)}.${extOf(v.src, "mp4")}`);
+      const file = posix.join("videos", `${hash(v.src)}.${extOf(v.src, "mp4")}`);
       const ok = await download(v.src, join(out, file), url, 40_000_000);
       // A poster: what the video shows on the page, alone, so an agent can tell videos apart.
-      const poster = join("videos", `${hash(v.src)}.png`);
+      const poster = posix.join("videos", `${hash(v.src)}.png`);
       const shot = await page
         .evaluateHandle((src) => {
           const el = [...document.querySelectorAll("video")].find(
@@ -674,10 +675,10 @@ export async function extract(
     for (const [i, q] of content.content.quotes.entries()) {
       let face: string | null = null;
       if (q.face?.kind === "img") {
-        const file = join("images", `quote-${String(i + 1)}.${extOf(q.face.src, "png")}`);
+        const file = posix.join("images", `quote-${String(i + 1)}.${extOf(q.face.src, "png")}`);
         if (await download(q.face.src, join(out, file), url)) face = file;
       } else if (q.face?.kind === "svg") {
-        face = join("svgs", `quote-${String(i + 1)}.svg`);
+        face = posix.join("svgs", `quote-${String(i + 1)}.svg`);
         const m = q.face.markup.includes("<use") ? await inlineUses(q.face.markup) : q.face.markup;
         writeFileSync(
           join(out, face),

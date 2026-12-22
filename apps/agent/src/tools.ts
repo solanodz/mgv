@@ -815,7 +815,7 @@ export async function showMaterial(ctx: ToolContext, reference: string) {
     if (!file) return undefined;
     const from = join(dir, file);
     if (!existsSync(from)) return undefined;
-    const to = join("material", file.replaceAll("/", "-"));
+    const to = `material/${file.replaceAll("/", "-")}`;
     mkdirSync(join(out, "material"), { recursive: true });
     copyFileSync(from, join(out, to));
     return to;
@@ -942,7 +942,7 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
   const pictureOf = (file: string) => {
     const from = join(dir, file);
     if (!existsSync(from)) return undefined;
-    const to = join("material", file.replaceAll("/", "-"));
+    const to = `material/${file.replaceAll("/", "-")}`;
     mkdirSync(join(out, "material"), { recursive: true });
     copyFileSync(from, join(out, to));
     return to;
