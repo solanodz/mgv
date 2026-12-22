@@ -213,17 +213,18 @@ function CodeInspector({
       {(marks ?? [])
         .filter((m) => m.frame === frame)
         .flatMap((m) =>
-          (m.things ?? []).flatMap(({ box, to }, i) =>
-            [box, to].map((b, k) =>
-              b ? (
+          (m.things ?? []).flatMap(({ to, ...was }, i) =>
+            [was, to].map((t, k) =>
+              t ? (
                 <div
                   key={`thing-${m.label}-${String(i)}-${String(k)}`}
                   style={{
                     position: "absolute",
-                    left: b.x - 6,
-                    top: b.y - 6,
-                    width: b.w + 12,
-                    height: b.h + 12,
+                    left: t.box.x - 6,
+                    top: t.box.y - 6,
+                    width: t.box.w + 12,
+                    height: t.box.h + 12,
+                    transform: t.turn ? `rotate(${String(t.turn)}deg)` : undefined,
                     outline: `4px ${k ? "dashed" : "solid"} #ff3b30`,
                   }}
                 />

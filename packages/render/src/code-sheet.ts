@@ -16,7 +16,7 @@ import {
   type HeldFinding,
 } from "./code-play.js";
 import { lookPage } from "./look.js";
-import { inPlace, landed, packLayers, readLayers, wayOf, type Move } from "./layers.js";
+import { inPlace, landed, packLayers, readLayers, shapeOf, wayOf, type Change } from "./layers.js";
 import type { AnsweredNote } from "./notes.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
@@ -259,15 +259,17 @@ export async function codeSheet({
       : n,
   );
   const moves = answered.flatMap((n) =>
-    (n.moved?.things ?? []).flatMap(({ picked, move }, i) => {
+    (n.moved?.things ?? []).flatMap(({ picked, change }, i) => {
       const at = n.landed?.[i];
       if (at === undefined) return [];
       const now = at
-        ? inPlace(move, at)
-          ? "it is there"
-          : `it moved ${wayOf(at)}`
+        ? inPlace(change, at)
+          ? change.resize || change.rotate
+            ? "it is as they left it"
+            : "it is there"
+          : `it is now ${wayOf(at)}`
         : "nothing by that name is there to measure";
-      return [`note ${String(n.note)}, ${picked.name}: asked for ${wayOf(move)}, ${now}`];
+      return [`note ${String(n.note)}, ${picked.name}: asked for ${wayOf(change)}, ${now}`];
     }),
   );
   const faces = copyFaces(serveUrl, outDir);
@@ -424,8 +426,8 @@ export type NoteAsked = {
   note: number;
   frame: number;
   point: { x: number; y: number } | null;
-  /** What they picked, each with how far they dragged it, in frame pixels. */
-  picked?: (PointedAt & { move?: Move })[];
+  /** What they picked, each with what they did to it. */
+  picked?: (PointedAt & Change)[];
 };
 export type NoteShown = {
   note: number;
@@ -462,9 +464,9 @@ export async function codeNotes({
                 label: String(n.note),
                 ...(n.picked
                   ? {
-                      things: n.picked.map(({ box, move }) => ({
-                        box,
-                        ...(move ? { to: { ...box, x: box.x + move.dx, y: box.y + move.dy } } : {}),
+                      things: n.picked.map((p) => ({
+                        ...shapeOf(p),
+                        ...(p.move || p.resize || p.rotate ? { to: shapeOf(p, p) } : {}),
                       })),
                     }
                   : {}),

@@ -31,6 +31,15 @@ const Sent = z.strictObject({
                   dy: z.number().int().min(-10_000).max(10_000),
                 })
                 .optional(),
+              /** Its new width and height, as parts of what they were. */
+              resize: z
+                .strictObject({
+                  x: z.number().min(0.01).max(100),
+                  y: z.number().min(0.01).max(100),
+                })
+                .optional(),
+              /** How far they turned it from how it was, in degrees to the right. */
+              rotate: z.number().min(-180).max(180).optional(),
             }),
           )
           .min(1)
@@ -56,12 +65,19 @@ export type Picked = {
   name: string;
   /** In frame pixels. */
   box: { x: number; y: number; w: number; h: number };
-  /** How far they dragged it. */
+  /** How far it was turned, in degrees to the right, and its size as if it weren't. */
+  turn?: number;
+  size?: { w: number; h: number };
+} & Change;
+/** What they did to it: moved its middle, changed its size, turned it. */
+type Change = {
   move?: { dx: number; dy: number };
+  resize?: { x: number; y: number };
+  rotate?: number;
 };
 type Layers = {
   names: [Picked["kind"], string][];
-  at: ([number, number, number, number, number][] | number)[];
+  at: ([number, number, number, number, number, ...number[]][] | number)[];
 };
 
 /** What the agent did with one note. */
@@ -114,9 +130,14 @@ function layerOf(workDir: string, name: string, frame: number, layer: number): P
     const list = typeof at === "number" ? all.at[at] : at;
     const l = Array.isArray(list) ? list[layer] : undefined;
     const known = l && all.names[l[0]];
-    return l && known
-      ? { kind: known[0], name: known[1], box: { x: l[1], y: l[2], w: l[3], h: l[4] } }
-      : null;
+    if (!l || !known) return null;
+    const [, x, y, w, h, , turn, sw, sh] = l;
+    return {
+      kind: known[0],
+      name: known[1],
+      box: { x, y, w, h },
+      ...(turn ? { turn, ...(sw && sh ? { size: { w: sw, h: sh } } : {}) } : {}),
+    };
   } catch {
     return null;
   }
@@ -160,22 +181,30 @@ export function saveNotes(
     };
   const at = new Date().toISOString();
   const found = parsed.data.notes.map((n) =>
-    (n.picks ?? []).map(({ layer, move }) => {
+    (n.picks ?? []).map(({ layer, move, resize, rotate }) => {
       const thing = layerOf(workDir, name, n.frame, layer);
-      return { move, thing: thing && move ? { ...thing, move } : thing };
+      const change: Change = {
+        ...(move ? { move } : {}),
+        ...(resize ? { resize } : {}),
+        ...(rotate ? { rotate } : {}),
+      };
+      return {
+        changed: Object.keys(change).length > 0,
+        thing: thing ? { ...thing, ...change } : null,
+      };
     }),
   );
   const picked = found.map((n) => n.flatMap((p) => (p.thing ? [p.thing] : [])));
   const any = picked.some((p) => p.length) ? picked : undefined;
-  // Without what it moves, a move says nothing.
-  const lost = found.findIndex((n) => n.some((p) => p.move && !p.thing));
+  // Without what it is about, a change says nothing.
+  const lost = found.findIndex((n) => n.some((p) => p.changed && !p.thing));
   if (lost >= 0)
     return {
       ok: false,
       errors: [
         {
           path: `notes.${String(lost)}.picks`,
-          message: `Note ${String(lost + 1)} moves something that isn't in this draft: pick it again.`,
+          message: `Note ${String(lost + 1)} changes something that isn't in this draft: pick it again.`,
         },
       ],
     };
@@ -292,8 +321,19 @@ export function answeredNotes(workDir: string, name: string) {
     const beat = sent.beats[a.note - 1];
     if (!n) return [];
     const from = beat?.from;
-    const things = (n.picked ?? []).flatMap(({ move, ...thing }) =>
-      move ? [{ picked: thing, move }] : [],
+    const things = (n.picked ?? []).flatMap(({ move, resize, rotate, ...thing }) =>
+      move || resize || rotate
+        ? [
+            {
+              picked: thing,
+              change: {
+                ...(move ? { move } : {}),
+                ...(resize ? { resize } : {}),
+                ...(rotate ? { rotate } : {}),
+              },
+            },
+          ]
+        : [],
     );
     return [
       {

@@ -1,5 +1,13 @@
 import { insetOf, nearestIn, partsAt } from "../src/code-inspect.js";
-import { apart, gapped, inPaintOrder, saying, stretches } from "../src/code-layers.js";
+import {
+  apart,
+  gapped,
+  inPaintOrder,
+  saying,
+  straight,
+  stretches,
+  takes,
+} from "../src/code-layers.js";
 import { backgroundTiming, deviceMockupTiming, subtitleTiming } from "@repo/core";
 import { components } from "@repo/schema";
 import { tokens } from "@repo/tokens";
@@ -249,6 +257,18 @@ describe("what a clip-path leaves of a word", () => {
   });
   it("leaves other shapes to hit testing", () => {
     expect(insetOf("circle(50%)", word)).toEqual(word);
+  });
+});
+
+describe("the size of a thing that is turned", () => {
+  it("is found from the room it takes up", () => {
+    const line = { w: 400, h: 60 };
+    const back = straight(takes(line, -12), -12);
+    expect(back?.w).toBeCloseTo(400, 5);
+    expect(back?.h).toBeCloseTo(60, 5);
+  });
+  it("isn't known near 45 degrees, where many sizes take up the same", () => {
+    expect(straight(takes({ w: 400, h: 60 }, 45), 45)).toBeNull();
   });
 });
 

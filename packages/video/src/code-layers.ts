@@ -100,6 +100,49 @@ export function stretches<T extends { look: string; apart: boolean }>(runs: T[])
 export const saying = (runs: { text: string; apart: boolean }[]): string =>
   runs.map((r, i) => (i > 0 && r.apart ? " " : "") + r.text).join("");
 
+/** The room a thing of this size takes up once it is turned. */
+export function takes({ w, h }: { w: number; h: number }, turn: number) {
+  const c = Math.abs(Math.cos((turn * Math.PI) / 180));
+  const s = Math.abs(Math.sin((turn * Math.PI) / 180));
+  return { w: w * c + h * s, h: w * s + h * c };
+}
+
+/** The size of what takes up this room turned; null near 45 degrees, where many would. */
+export function straight({ w, h }: { w: number; h: number }, turn: number) {
+  const c = Math.abs(Math.cos((turn * Math.PI) / 180));
+  const s = Math.abs(Math.sin((turn * Math.PI) / 180));
+  const by = c * c - s * s;
+  return Math.abs(by) < 0.2 ? null : { w: (w * c - h * s) / by, h: (h * c - w * s) / by };
+}
+
+/** How far a thing is turned by itself and what it is in, and its size as if it weren't. */
+function tiltOf(el: Element, root: Element, box: Box, words: boolean): Pick<Part, "turn" | "size"> {
+  let turn = 0;
+  let scale = 1;
+  for (let e: Element | null = el; e && e !== root; e = e.parentElement) {
+    const s = getComputedStyle(e);
+    if (s.transform !== "none") {
+      const m = new DOMMatrix(s.transform);
+      turn += (Math.atan2(m.b, m.a) * 180) / Math.PI;
+      scale *= Math.hypot(m.a, m.b);
+    }
+    if (s.rotate !== "none") turn += parseFloat(s.rotate) || 0;
+    if (s.scale !== "none") scale *= parseFloat(s.scale) || 1;
+  }
+  turn = Math.round((turn - 360 * Math.round(turn / 360)) * 10) / 10;
+  if (Math.abs(turn) < 0.5) return {};
+  const own = el instanceof HTMLElement && !words;
+  const size = own
+    ? { w: el.offsetWidth * scale, h: el.offsetHeight * scale }
+    : straight(box, turn);
+  if (!size) return { turn };
+  // Cut by what it is in, what is seen isn't a turned box: it is taken as it shows.
+  const room = takes(size, turn);
+  if (size.w < 1 || size.h < 1 || Math.abs(room.w - box.w) > 4 || Math.abs(room.h - box.h) > 4)
+    return {};
+  return { turn, size: { w: Math.round(size.w), h: Math.round(size.h) } };
+}
+
 /** Everything on the frame a person could pick, bottom to top. */
 export function layersOf(root: HTMLElement, base: string): Part[] {
   const frame = boxOf(root.getBoundingClientRect());
@@ -113,7 +156,9 @@ export function layersOf(root: HTMLElement, base: string): Part[] {
     const put = (kind: Part["kind"], name: string, box: Box, els: Element[], radius = 0) => {
       if (area(box) < 1 || found.length >= MOST) return;
       for (const e of els) at.set(e, [found.length, ...(at.get(e) ?? [])]);
-      found.push({ kind, name, box, ...(radius ? { radius } : {}) });
+      const [el] = els;
+      const tilt = el ? tiltOf(el, root, box, kind === "words") : {};
+      found.push({ kind, name, box, ...(radius ? { radius } : {}), ...tilt });
     };
     /** Whether any of a few places of it is what a viewer sees. */
     const seen = (el: Element, b: Box) =>

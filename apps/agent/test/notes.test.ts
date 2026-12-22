@@ -222,12 +222,40 @@ describe("notes on a draft", () => {
     expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({ picked: [{ name: "Hi", move }] });
     saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "Moved." }]);
     expect(answeredNotes(workDir, "promo")[0]).toMatchObject({
-      moved: { frame: 70, from: 60, things: [{ picked: { name: "Hi" }, move }] },
+      moved: { frame: 70, from: 60, things: [{ picked: { name: "Hi" }, change: { move } }] },
     });
     // How far is part of what they sent.
     const file = join(workDir, "promo", "notes.json");
     writeFileSync(file, readFileSync(file, "utf8").replaceAll('"dx": 120', '"dx": 12'));
     expect(notesOn(workDir, "promo")).toBeNull();
+  });
+
+  it("that resize and turn a thing reach the agent with both, and how it was already turned", () => {
+    const at = Array.from({ length: 120 }, (_, i) =>
+      i === 70 ? [[0, 100, 100, 173, 173, 30, 5, 160, 160]] : [],
+    );
+    writeFileSync(
+      join(workDir, "promo", "sheet", "layers.json"),
+      JSON.stringify({ names: [["media", "a.jpg"]], at }),
+    );
+    const change = { resize: { x: 0.7, y: 0.7 }, rotate: -5 };
+    const send = (layer: number, over = {}) =>
+      saveNotes(workDir, "promo", {
+        stamp: STAMP,
+        notes: [{ ...slower, text: "Make it like this.", picks: [{ layer, ...change, ...over }] }],
+      });
+    expect(send(9)).toMatchObject({ ok: false });
+    expect(send(0, { resize: { x: 0, y: 1 } })).toMatchObject({ ok: false });
+    expect(send(0, { rotate: 400 })).toMatchObject({ ok: false });
+    expect(send(0)).toEqual({ ok: true });
+    const thing = { name: "a.jpg", turn: 5, size: { w: 160, h: 160 } };
+    expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({
+      picked: [{ ...thing, ...change }],
+    });
+    saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "Smaller." }]);
+    expect(answeredNotes(workDir, "promo")[0]?.moved?.things).toMatchObject([
+      { picked: thing, change },
+    ]);
   });
 
   it("are each answered before the next draft, and not as done on the same film", async () => {

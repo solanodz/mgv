@@ -1,6 +1,6 @@
 // The notes on the Look page: the person pauses the draft, points at what they would change, says
 // it and sends it to the agent. Without a server behind the page, the notes are copied instead.
-import { inPlace, wayOf, type Layers, type Move, type Moved } from "./layers.js";
+import { inPlace, wayOf, type Change, type Layers, type Moved } from "./layers.js";
 import { esc } from "./page.js";
 
 export const notesCss = `
@@ -13,7 +13,7 @@ export const notesCss = `
   /* One color, kept for what is picked: it reads on light and dark films, and a white hairline parts it from a film of its own hue. */
   .stage { --pick: #1a6dff; --glide: 140ms cubic-bezier(0.23, 1, 0.32, 1); }
   .ring, .corners { position: absolute; z-index: 1; pointer-events: none; }
-  .ring::before { content: ""; position: absolute; inset: -3px; border-radius: calc(var(--r, 0px) + 4px); box-shadow: 0 0 0 1.5px var(--pick), 0 0 0 2.5px rgb(255 255 255 / 0.6), inset 0 0 0 1px rgb(255 255 255 / 0.35); }
+  .ring::before { content: ""; position: absolute; inset: calc(var(--iy, 0px) - 3px) calc(var(--ix, 0px) - 3px); transform: rotate(var(--a, 0deg)); border-radius: calc(var(--r, 0px) + 4px); box-shadow: 0 0 0 1.5px var(--pick), 0 0 0 2.5px rgb(255 255 255 / 0.6), inset 0 0 0 1px rgb(255 255 255 / 0.35); }
   .ring.on::before { background: rgb(26 109 255 / 0.07); }
   .ring.on.went::before { background: none; }
   .ring.of::before { box-shadow: 0 0 0 1px var(--pick), 0 0 0 1.75px rgb(255 255 255 / 0.5); }
@@ -31,7 +31,13 @@ export const notesCss = `
   .below > .tag { bottom: auto; top: calc(100% + 15px); } .ring.over.below > .tag { bottom: auto; top: calc(100% + 9px); }
   .within > .tag, .ring.over.within > .tag { bottom: auto; top: 6px; left: 6px; }
   .end > .tag { left: auto; right: -9px; } .ring.over.end > .tag { left: auto; right: -4px; }
-  .corners { z-index: 3; } .drawing .corners i { opacity: 0; }
+  .corners, .flag { z-index: 3; } .flag { position: absolute; pointer-events: none; } .drawing .corners > * { opacity: 0; }
+  .corners > * { pointer-events: auto; touch-action: none; } .corners > ::after { content: ""; position: absolute; inset: -10px; }
+  /* A corner is easy to catch from outside: what is in it stays free to drag. */
+  .corners i:nth-child(1)::after { inset: -14px 0 0 -14px; } .corners i:nth-child(2)::after { inset: -14px -14px 0 0; } .corners i:nth-child(3)::after { inset: 0 -14px -14px 0; } .corners i:nth-child(4)::after { inset: 0 0 -14px -14px; }
+  .corners .side { position: absolute; width: 6px; height: 18px; margin: -9px -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1.5px var(--pick), 0 1px 4px rgb(0 0 0 / 0.3); } .corners .side.flat { width: 18px; height: 6px; margin: -3px -9px; } .corners .side::after { inset: -8px; }
+  .corners .knob { position: absolute; width: 22px; height: 22px; margin: -11px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--pick); box-shadow: 0 0 0 1.5px var(--pick), 0 2px 8px rgb(0 0 0 / 0.28); cursor: grab; }
+  .corners .knob svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   @media (max-width: 640px) { .tag { height: 22px; padding: 0 7px 0 5px; border-radius: 7px; font-size: 11px; } .tag svg { width: 11px; height: 11px; } }
   .lasso { position: absolute; z-index: 2; border-radius: 5px; background: rgb(26 109 255 / 0.1); box-shadow: 0 0 0 1.5px var(--pick), 0 0 0 2.5px rgb(255 255 255 / 0.6); pointer-events: none; }
   .player { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; } .player[hidden] { display: none; }
@@ -54,6 +60,9 @@ export const notesCss = `
   .notes button.main { border-color: var(--text); background: var(--text); color: var(--bg); }
   @media (hover: hover) { .notes button:not(.main):not(:disabled):hover { border-color: var(--muted); } }
   .notes textarea { display: block; width: 100%; min-height: 76px; margin-top: 12px; padding: 12px 14px; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: 400 16px/1.5 var(--sans); }
+  .notes .shape { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; } .notes .shape[hidden] { display: none; }
+  .notes .shape label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .notes .shape input { width: 84px; min-height: 44px; padding: 0 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: 400 16px/1 var(--sans); font-variant-numeric: tabular-nums; } .notes .shape input:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }
   .notes .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   .notes ol { list-style: none; margin: 20px 0 0; padding: 0; } .notes ol:empty { display: none; }
   .notes li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
@@ -78,10 +87,10 @@ export type AnsweredNote = {
   frame?: number | undefined;
   /** The beat it was about, and how long it was on that draft. */
   beat?: { id: string; frames: number };
-  /** What they dragged, when they did. */
+  /** What they moved, resized or turned, when they did. */
   moved?: Moved;
-  /** How far each is now from where it was, measured in this draft; null when it isn't found. */
-  landed?: (Move | null)[];
+  /** How each is now against how it was, measured in this draft; null when it isn't found. */
+  landed?: (Change | null)[];
 };
 
 /** The person's last notes, answered: read first, then checked on the film. */
@@ -102,13 +111,14 @@ export function answeredHtml(
       ? `<p class="time">${esc(beat.id)}: ${secs(beat.frames)} s before, ${secs(now.to - now.from)} s now</p>`
       : "";
   };
-  /** Measured too: where what they dragged is now. */
+  /** Measured too: how what they changed is now. */
   const place = ({ moved, landed, done }: AnsweredNote) => {
     if (!moved || !landed || !done) return "";
     const { things } = moved;
-    const off = things.flatMap(({ picked, move }, i) => {
+    const only = things.every((t) => !t.change.resize && !t.change.rotate);
+    const off = things.flatMap(({ picked, change }, i) => {
       const now = landed[i];
-      if (now && inPlace(move, now)) return [];
+      if (now && inPlace(change, now)) return [];
       const called = {
         words: picked.name,
         media: "the picture",
@@ -116,18 +126,25 @@ export function answeredHtml(
         drawing: "the shape",
       };
       const it = things.length > 1 ? called[picked.kind] : "it";
+      const asked = `You ${only ? "moved" : "wanted"} ${it} ${wayOf(change)}`;
       return [
-        now
-          ? `You moved ${it} ${wayOf(move)}. Now it is ${wayOf(now)} from where it was`
-          : `You moved ${it} ${wayOf(move)}. It couldn't be measured in this draft`,
+        !now
+          ? `${asked}. It couldn't be measured in this draft`
+          : only
+            ? `${asked}. Now it is ${wayOf(now)} from where it was`
+            : `${asked}. Now it is ${wayOf(now)}, against how it was`,
       ];
     });
-    const ways = new Set(things.map((t) => wayOf(t.move)));
-    const all = `Now where you put ${things.length > 1 ? "them" : "it"}${ways.size === 1 ? `, ${[...ways].join("")}` : ""}`;
+    const ways = new Set(things.map((t) => wayOf(t.change)));
+    const all = `Now ${only ? "where you put" : "as you left"} ${things.length > 1 ? "them" : "it"}${ways.size === 1 ? `, ${[...ways].join("")}` : ""}`;
     const some = things.length - off.length;
     const said = off.length
       ? [
-          ...(some ? [`${String(some)} of ${String(things.length)} are where you put them`] : []),
+          ...(some
+            ? [
+                `${String(some)} of ${String(things.length)} are ${only ? "where you put" : "as you left"} them`,
+              ]
+            : []),
           ...off,
         ]
       : [all];
@@ -166,11 +183,12 @@ export const playerHtml = `<div class="player" hidden>
 
 export const notesHtml = `<section class="notes" aria-label="Your notes">
       <h2>What would you change?</h2>
-      <p class="note">Pause where something is off and click what you would change, or drag it where you want it. Draw a box around several things to pick them together. Your agent changes the film and shows you a new draft.</p>
+      <p class="note">Pause where something is off and click what you would change, or drag it where you want it. Pull a corner to resize it, or turn it with the round handle. Draw a box around several things to pick them together. Your agent changes the film and shows you a new draft.</p>
       <div class="row"><button type="button" class="add">Add a note on this moment</button></div>
-      <form class="compose" hidden>
+      <form class="compose" hidden novalidate>
         <p class="note when"></p>
         <textarea maxlength="600" aria-label="What to change" placeholder="Hold this longer"></textarea>
+        <div class="shape" hidden><label>Size <input type="number" class="size" min="1" max="2000" step="5" inputmode="decimal"> %</label><label>Turn <input type="number" class="turn" min="-180" max="180" step="1"> °</label></div>
         <div class="row"><button class="main keep">Save note</button><button type="button" class="cancel">Cancel</button><button type="button" class="many" aria-pressed="false">Pick several</button><button type="button" class="back" hidden>Put it back</button></div>
       </form>
       <ol></ol>
@@ -266,7 +284,8 @@ export const notesScript = (i: {
       shape: '<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/>',
     };
     const iconOf = (l) => LAYERS.names[l[0]][0] === "words" ? ICONS.words : ICONS[named(l)] || ICONS.shape;
-    const lay = (e, b, r) => {
+    const lay = (e, b, r, turn) => {
+      e.style.transform = turn ? "rotate(" + turn + "deg)" : "";
       e.style.left = b.x / W * 100 + "%"; e.style.top = b.y / H * 100 + "%"; e.style.width = b.w / W * 100 + "%"; e.style.height = b.h / H * 100 + "%";
       e.style.setProperty("--r", (r || 0) * aim.clientWidth / W + "px");
     };
@@ -283,6 +302,8 @@ export const notesScript = (i: {
       if (l === hovered) return;
       hovered = l;
       if (!l) { over.dataset.off = ""; return; }
+      const s = baseOf(l), px = aim.clientWidth / W;
+      over.style.setProperty("--ix", (l[3] - s.w) / 2 * px + "px"); over.style.setProperty("--iy", (l[4] - s.h) / 2 * px + "px"); over.style.setProperty("--a", s.turn + "deg");
       lay(over, plain(l), l[5]); seat(over, plain(l)); over.replaceChildren(tag(iconOf(l), named(l)));
       // The first one appears in place; from one to the next it glides.
       over.getBoundingClientRect(); delete over.dataset.off;
@@ -292,8 +313,23 @@ export const notesScript = (i: {
       const part = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
       return { x: part((e.clientX - r.left) / r.width), y: part((e.clientY - r.top) / r.height) };
     };
-    // ── What a note is about: the things picked, each maybe moved.
-    const boxOf = (n, { layer, move }) => { const b = plain(layersAt(n.frame)[layer]); return move ? { ...b, x: b.x + move.dx, y: b.y + move.dy } : b; };
+    // ── What a note is about: the things picked, each maybe moved, resized or turned.
+    const RAD = Math.PI / 180;
+    const spin = (x, y, a) => ({ x: x * Math.cos(a * RAD) - y * Math.sin(a * RAD), y: x * Math.sin(a * RAD) + y * Math.cos(a * RAD) });
+    const degrees = (a) => Math.round((a - 360 * Math.round(a / 360)) * 10) / 10;
+    /** A thing by its middle, its size as if it were straight, and how far it is turned. */
+    const baseOf = ([, x, y, w, h, r, turn, sw, sh]) => ({ cx: x + w / 2, cy: y + h / 2, w: turn && sw ? sw : w, h: turn && sh ? sh : h, turn: turn && sw ? turn : 0, r: r || 0 });
+    const shapeOf = (n, { layer, move, resize, rotate }) => {
+      const b = baseOf(layersAt(n.frame)[layer]), { x, y } = resize || { x: 1, y: 1 };
+      return { cx: b.cx + (move ? move.dx : 0), cy: b.cy + (move ? move.dy : 0), w: b.w * x, h: b.h * y, turn: degrees(b.turn + (rotate || 0)), r: b.r * Math.min(x, y) };
+    };
+    const straight = ({ cx, cy, w, h }) => ({ x: cx - w / 2, y: cy - h / 2, w, h });
+    /** The room it takes up. */
+    const roomOf = ({ cx, cy, w, h, turn }) => {
+      const c = Math.abs(Math.cos(turn * RAD)), s = Math.abs(Math.sin(turn * RAD));
+      return straight({ cx, cy, w: w * c + h * s, h: w * s + h * c });
+    };
+    const boxOf = (n, q) => roomOf(shapeOf(n, q));
     const around = (boxes) => {
       const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
       return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
@@ -302,24 +338,48 @@ export const notesScript = (i: {
     /** The one of the picked things that is at a place, the top one first. */
     const heldAt = (p) => {
       const x = p.x * W, y = p.y * H, m = 8 * W / aim.clientWidth;
-      return open && [...open.picks].sort((a, b) => b.layer - a.layer).find((q) => { const b = boxOf(open, q); return x >= b.x - m && x <= b.x + b.w + m && y >= b.y - m && y <= b.y + b.h + m; });
+      return open && [...open.picks].sort((a, b) => b.layer - a.layer).find((q) => {
+        const s = shapeOf(open, q), at = spin(x - s.cx, y - s.cy, -s.turn);
+        return Math.abs(at.x) <= s.w / 2 + m && Math.abs(at.y) <= s.h / 2 + m;
+      });
     };
-    const moved = (n) => n.picks.some((q) => q.move);
+    const changed = (q) => Boolean(q.move || q.resize || q.rotate);
+    const moved = (n) => n.picks.some(changed);
+    const part = (v) => Math.round(v * 100) + "%";
+    const even = (z) => Math.abs(z.x - z.y) < 0.005;
     const way = ({ dx, dy }) => [dx ? Math.abs(dx) + " px " + (dx > 0 ? "right" : "left") : "", dy ? Math.abs(dy) + " px " + (dy > 0 ? "down" : "up") : ""].filter(Boolean).join(" and ");
-    const arrows = ({ dx, dy }) => [dx ? (dx > 0 ? "→ " : "← ") + Math.abs(dx) : "", dy ? (dy > 0 ? "↓ " : "↑ ") + Math.abs(dy) : ""].filter(Boolean).join("  ");
-    /** How far they went, when they all went the same way. */
-    const together = (n) => { const m = n.picks[0] && n.picks[0].move; return m && n.picks.every((q) => q.move && q.move.dx === m.dx && q.move.dy === m.dy) ? m : null; };
+    /** What was done to a thing, in words. */
+    const saying = ({ move, resize, rotate }) => [
+      move ? way(move) : "",
+      resize ? (even(resize) ? part(resize.x) + " of its size" : [resize.x !== 1 ? part(resize.x) + " as wide" : "", resize.y !== 1 ? part(resize.y) + " as tall" : ""].filter(Boolean).join(", ")) : "",
+      rotate ? "turned " + Math.abs(rotate) + "° to the " + (rotate < 0 ? "left" : "right") : "",
+    ].filter(Boolean).join(", ");
+    /** The same, short enough to follow the pointer. */
+    const brief = ({ move, resize, rotate }) => [
+      move && move.dx ? (move.dx > 0 ? "→ " : "← ") + Math.abs(move.dx) : "", move && move.dy ? (move.dy > 0 ? "↓ " : "↑ ") + Math.abs(move.dy) : "",
+      resize ? (even(resize) ? part(resize.x) : [resize.x !== 1 ? "↔ " + part(resize.x) : "", resize.y !== 1 ? "↕ " + part(resize.y) : ""].filter(Boolean).join("  ")) : "",
+      rotate ? (rotate < 0 ? "↺ " : "↻ ") + Math.abs(rotate) + "°" : "",
+    ].filter(Boolean).join("  ");
+    /** What was done to all of them alike. */
+    const together = (n) => {
+      const [one, ...rest] = n.picks, all = {};
+      if (one) for (const k of ["move", "resize", "rotate"]) if (one[k] && rest.every((q) => JSON.stringify(q[k]) === JSON.stringify(one[k]))) all[k] = one[k];
+      return all;
+    };
     const names = (n) => {
       const all = n.picks.map((q) => named(layersAt(n.frame)[q.layer]));
       return all.length > 3 ? all.slice(0, 2).join(", ") + " and " + (all.length - 2) + " more" : all.length > 1 ? all.slice(0, -1).join(", ") + " and " + all[all.length - 1] : all[0];
     };
-    const went = (n) => { const m = together(n); return m ? way(m) : n.picks.filter((q) => q.move).length + " of them moved"; };
+    const went = (n) => {
+      const c = together(n), it = n.picks.length > 1 ? "their" : "its";
+      return saying(c).replace("its size", it + " size") || n.picks.filter(changed).length + " of them changed";
+    };
 
     aim.addEventListener("pointermove", (e) => {
       if (e.pointerType === "touch" || !film.paused || busy || drag) return;
       const p = placeOf(e), f = open ? open.frame : frameNow(), top = under(f, p.x * W, p.y * H)[0], held = heldAt(p);
       aim.classList.toggle("can", Boolean(top || held) && !adds(e));
-      hover(top && !(open && open.picks.some((q) => q.layer === top.k)) && !(held && held.move) ? top.l : null);
+      hover(top && !(open && open.picks.some((q) => q.layer === top.k)) && !(held && changed(held)) ? top.l : null);
     });
     aim.addEventListener("pointerleave", () => hover(null));
 
@@ -346,6 +406,12 @@ export const notesScript = (i: {
         ground = rgb([...g.getImageData(0, 0, 1, 1).data].slice(0, 3));
       } catch {}
       g.clearRect(0, 0, c.width, c.height);
+      const b = baseOf(layersAt(n.frame)[layer]);
+      if (b.turn) {
+        c.width = Math.max(1, Math.round(b.w * k)); c.height = Math.max(1, Math.round(b.h * k));
+        g.translate(c.width / 2, c.height / 2); g.rotate(-b.turn * RAD);
+        g.drawImage(film, -b.cx * k, -b.cy * k); g.resetTransform();
+      } else
       g.drawImage(film, x * k, y * k, w * k, h * k, 0, 0, c.width, c.height);
       try {
         const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
@@ -362,16 +428,16 @@ export const notesScript = (i: {
       cuts.set(id, made);
       return made;
     };
-    /** Everything moved on this frame, where it was moved to. */
+    /** Everything changed on this frame, as it was left. */
     const ghosts = () => {
       stage.querySelectorAll(".veil, .ghost").forEach((g) => g.remove());
       const now = open ? open.frame : frameNow();
       if (!film.paused) return;
       const all = notes.filter((n, k) => !(open && open.at === k)).concat(open || []).filter((n) => n.frame === now);
-      const made = all.flatMap((n) => [...n.picks].filter((q) => q.move).sort((a, b) => a.layer - b.layer).map((q) => ({ n, q, m: cut(n, q) }))).filter(({ m }) => m);
-      const round = ({ n, q }) => layersAt(n.frame)[q.layer][5];
-      for (const t of made) { const v = el("div", "veil"); v.style.backgroundColor = t.m.ground; lay(v, boxOf(t.n, { layer: t.q.layer }), round(t)); stage.append(v); }
-      for (const t of made) { lay(t.m.c, boxOf(t.n, t.q), round(t)); stage.append(t.m.c); }
+      const made = all.flatMap((n) => [...n.picks].filter(changed).sort((a, b) => a.layer - b.layer).map((q) => ({ n, q, m: cut(n, q) }))).filter(({ m }) => m);
+      const put = (e, s) => { lay(e, straight(s), s.r, s.turn); stage.append(e); };
+      for (const t of made) { const v = el("div", "veil"); v.style.backgroundColor = t.m.ground; put(v, shapeOf(t.n, { layer: t.q.layer })); }
+      for (const t of made) put(t.m.c, shapeOf(t.n, t.q));
     };
     /** Lines worth stopping at: the frame's middle, where it was, and the sides of what is around. */
     const stops = (n) => {
@@ -395,14 +461,57 @@ export const notesScript = (i: {
     };
     const guide = (cls, v, of) => { if (v === null) return; const g = el("div", "guide " + cls); g.style[cls === "v" ? "left" : "top"] = v / of * 100 + "%"; stage.append(g); };
     const unguide = () => stage.querySelectorAll(".guide, .lasso").forEach((g) => g.remove());
+    /** Only what was really done to it. */
+    const tidy = ({ layer, move, resize, rotate }) => {
+      const q = { layer }, round = (v) => Math.round(v * 1000) / 1000;
+      if (move && (Math.round(move.dx) || Math.round(move.dy))) q.move = { dx: Math.round(move.dx), dy: Math.round(move.dy) };
+      if (resize && (round(resize.x) !== 1 || round(resize.y) !== 1)) q.resize = { x: round(resize.x), y: round(resize.y) };
+      if (rotate && degrees(rotate)) q.rotate = degrees(rotate);
+      return q;
+    };
+    /** What is picked, taken as one: a thing turned with it, or the room that several take up. */
+    const wholeOf = (picks) => {
+      if (picks.length === 1) return shapeOf(open, picks[0]);
+      const b = around(picks.map((q) => boxOf(open, q)));
+      return { cx: b.x + b.w / 2, cy: b.y + b.h / 2, w: b.w, h: b.h, turn: 0, r: 0 };
+    };
+    /** Each thing with its middle put where "to" says, "by" what is done to the thing itself. */
+    const remake = (was, to, by) => {
+      open.picks = was.map((q) => {
+        const s = shapeOf(open, q), b = shapeOf(open, { layer: q.layer }), c = to(s);
+        return tidy({ ...q, move: { dx: c.x - b.cx, dy: c.y - b.cy }, ...by(q) });
+      });
+      tell(); pins();
+    };
+    const resizeAll = (was, from, kx, ky) => {
+      const k = kx === 1 ? ky : kx;
+      remake(was, (s) => ({ x: from.x + (s.cx - from.x) * k, y: from.y + (s.cy - from.y) * k }), (q) => { const z = q.resize || { x: 1, y: 1 }; return { resize: { x: z.x * kx, y: z.y * ky } }; });
+    };
+    const turnAll = (was, o, by) => remake(was, (s) => { const v = spin(s.cx - o.cx, s.cy - o.cy, by); return { x: o.cx + v.x, y: o.cy + v.y }; }, (q) => ({ rotate: (q.rotate || 0) + by }));
+    /** Pulls a corner or a side, the one across from it staying, or turns it about its middle. */
+    const reshape = (e) => {
+      const r = aim.getBoundingClientRect(), k = W / r.width, o = drag.whole, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+      const x0 = (drag.x - r.left) * k, y0 = (drag.y - r.top) * k;
+      if (drag.grip === "turn") {
+        let to = o.turn + (Math.atan2(y - o.cy, x - o.cx) - Math.atan2(y0 - o.cy, x0 - o.cx)) / RAD;
+        const near = Math.round(to / 15) * 15;
+        to = !e.altKey && Math.abs(to - near) < 3 ? near : Math.round(to);
+        return turnAll(drag.was, o, degrees(to - o.turn));
+      }
+      const [gx, gy] = drag.grip.split(",").map(Number), out = spin(gx * o.w / 2, gy * o.h / 2, o.turn);
+      const from = { x: o.cx - out.x, y: o.cy - out.y }, d = { x: gx * o.w, y: gy * o.h };
+      const v = spin(o.cx + out.x + x - x0 - from.x, o.cy + out.y + y - y0 - from.y, -o.turn), long = Math.hypot(d.x, d.y);
+      const least = Math.min(1, 8 / Math.min(...[Math.abs(d.x), Math.abs(d.y)].filter(Boolean)));
+      const size = drag.was.flatMap((q) => (q.resize ? [q.resize.x, q.resize.y] : [1]));
+      let by = Math.min(20 / Math.max(...size), Math.max(least, 0.02 / Math.min(...size), (v.x * d.x + v.y * d.y) / long / long));
+      if (!e.altKey && Math.abs(by - 1) * long < 4 * k) by = 1;
+      resizeAll(drag.was, from, gx ? by : 1, gy ? by : 1);
+    };
     /** Moves all that is picked, from where it was in "was". The middle of it stays on the frame. */
     const shift = (was, dx, dy) => {
       const b = around(was.map((q) => boxOf(open, q))), stay = (v, from, size, end) => Math.round(Math.min(end - from - size / 2, Math.max(-from - size / 2, v)));
       const x = stay(dx, b.x, b.w, W), y = stay(dy, b.y, b.h, H);
-      open.picks = was.map(({ layer, move }) => {
-        const to = { dx: x + (move ? move.dx : 0), dy: y + (move ? move.dy : 0) };
-        return to.dx || to.dy ? { layer, move: to } : { layer };
-      });
+      open.picks = was.map((q) => tidy({ ...q, move: { dx: x + (q.move ? q.move.dx : 0), dy: y + (q.move ? q.move.dy : 0) } }));
       tell(); pins();
     };
     /** What a box holds at least half of; the parts of a line, or of a component, go with it. */
@@ -423,8 +532,9 @@ export const notesScript = (i: {
       return at;
     };
     /** What they moved is a note of its own once they go on to something else. */
-    const settle = () => { if (!open || !moved(open)) return; const at = keep(text.value.trim() || MOVED); draw(); say("Note " + at + " saved."); };
-    const MOVED = "Move it here.";
+    const settle = () => { if (!open || !moved(open)) return; const at = keep(text.value.trim() || meant(open)); draw(); say("Note " + at + " saved."); };
+    /** What a change says by itself. */
+    const meant = (n) => n.picks.some((q) => q.resize || q.rotate) ? "Make it like this." : "Move it here.";
     aim.addEventListener("pointerdown", (e) => {
       dropped = false;
       if (e.button !== 0 || !e.isPrimary || busy || !film.paused || drag) return;
@@ -435,8 +545,17 @@ export const notesScript = (i: {
       const top = add || held ? null : under(f, p.x * W, p.y * H)[0];
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, p, add, box: !held && !top, k: top && top.k, on: false };
     });
+    stage.addEventListener("pointerdown", (e) => {
+      const g = e.target.closest("[data-grip]");
+      if (!g || e.button !== 0 || !e.isPrimary || busy || drag || !open || !open.picks.length) return;
+      e.preventDefault(); dropped = false;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, grip: g.dataset.grip, on: true, was: open.picks, whole: wholeOf(open.picks) };
+      aim.style.cursor = drag.grip === "turn" ? "grabbing" : g.style.cursor;
+      aim.setPointerCapture(e.pointerId); hover(null);
+    });
     aim.addEventListener("pointermove", (e) => {
       if (!drag || e.pointerId !== drag.id) return;
+      if (drag.grip) return reshape(e);
       const cx = e.clientX - drag.x, cy = e.clientY - drag.y;
       if (!drag.on) {
         if (Math.hypot(cx, cy) < 5) return;
@@ -466,7 +585,7 @@ export const notesScript = (i: {
     const drop = (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const d = drag;
-      drag = null; aim.classList.remove("held"); stage.classList.remove("drawing"); unguide();
+      drag = null; if (open) marks(); aim.classList.remove("held"); stage.classList.remove("drawing"); aim.style.cursor = ""; unguide();
       if (!d.on) return;
       if (e.type === "pointercancel") { open.picks = d.was; tell(); pins(); } else dropped = true;
       // A box around nothing picks nothing.
@@ -485,37 +604,78 @@ export const notesScript = (i: {
       shift(open.picks, by[0] * step, by[1] * step);
     });
     $(".back").onclick = () => { open.picks = open.picks.map(({ layer }) => ({ layer })); tell(); pins(); text.focus({ preventScroll: true }); };
+    // By numbers: of its own size, and turned from straight. About its middle.
+    const size = $(".size"), turn = $(".turn");
+    /** A number they all share; null when they don't. */
+    const shared = (of) => { const all = open.picks.map(of); return all.every((v) => v !== null && Math.abs(v - all[0]) < 0.0005) ? all[0] : null; };
+    const sizes = () => shared((q) => { const z = q.resize || { x: 1, y: 1 }; return even(z) ? z.x : null; });
+    const turns = () => shared((q) => shapeOf(open, q).turn);
+    const typed = (field, run) => { field.oninput = () => { const v = field.valueAsNumber; if (open && open.picks.length && !busy && v >= Number(field.min) && v <= Number(field.max)) run(v); }; field.onblur = () => { if (open) tell(); }; };
+    typed(size, (v) => {
+      const now = sizes(), o = wholeOf(open.picks);
+      if (now !== null) return resizeAll(open.picks, { x: o.cx, y: o.cy }, v / 100 / now, v / 100 / now);
+      remake(open.picks, (s) => ({ x: s.cx, y: s.cy }), () => ({ resize: { x: v / 100, y: v / 100 } }));
+    });
+    typed(turn, (v) => {
+      const now = turns();
+      if (now !== null) return turnAll(open.picks, wholeOf(open.picks), degrees(v - now));
+      remake(open.picks, (s) => ({ x: s.cx, y: s.cy }), (q) => ({ rotate: degrees(v - shapeOf(open, { layer: q.layer }).turn) }));
+    });
     const several = (on) => { many = on; $(".many").setAttribute("aria-pressed", String(on)); if (open) { tell(); pins(); } };
     $(".many").onclick = () => several(!many);
 
     // The marks stay the same ones while what they are on does: only a new one comes in.
     const rings = new Map();
-    let corners = null;
+    let corners = null, flag = null;
+    const GRIPS = [[-1, -1], [1, -1], [1, 1], [-1, 1]], SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const cursorOf = ([x, y], turn) => ["ew", "nwse", "ns", "nesw"][Math.round((Math.atan2(y, x) / RAD + turn + 720) / 45) % 4] + "-resize";
+    const frameAround = () => {
+      corners = el("div", "corners"); flag = el("div", "flag");
+      for (const g of GRIPS) { const i = el("i"); i.dataset.grip = g.join(); corners.append(i); }
+      for (const [x, y] of SIDES) { const i = el("span", "side" + (y ? " flat" : "")); i.dataset.grip = x + "," + y; i.style.left = 50 + x * 50 + "%"; i.style.top = 50 + y * 50 + "%"; corners.append(i); }
+      const knob = el("span", "knob"); knob.dataset.grip = "turn"; knob.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2v3.2H9.8"/></svg>';
+      corners.append(knob); stage.append(flag, corners);
+    };
     const marks = () => {
       const picks = open ? open.picks : [], on = new Set(picks.map((q) => q.layer));
       for (const [k, r] of rings) if (!on.has(k)) { r.remove(); rings.delete(k); }
       for (const q of picks) {
-        const r = rings.get(q.layer) || el("div", "ring on");
-        if (!r.parentElement) rings.set(q.layer, r);
-        r.classList.toggle("of", picks.length > 1); r.classList.toggle("went", Boolean(q.move));
-        lay(r, boxOf(open, q), layersAt(open.frame)[q.layer][5]); stage.append(r);
+        const r = rings.get(q.layer) || el("div", "ring on"), s = shapeOf(open, q);
+        r.classList.toggle("of", picks.length > 1); r.classList.toggle("went", changed(q));
+        lay(r, straight(s), s.r, s.turn);
+        if (!r.parentElement) { rings.set(q.layer, r); stage.append(r); }
       }
-      if (!picks.length) { if (corners) corners.remove(); corners = null; return; }
-      const b = around(picks.map((q) => boxOf(open, q))), l = layersAt(open.frame)[picks[0].layer], m = together(open);
-      if (!corners) { corners = el("div", "corners"); corners.append(el("i"), el("i"), el("i"), el("i")); }
-      const t = corners.querySelector(".tag"); if (t) t.remove();
-      corners.append(tag(picks.length > 1 ? ICONS.many : iconOf(l), m ? arrows(m) : picks.length > 1 ? picks.length + " things" : named(l)));
+      if (!picks.length) { if (corners) { corners.remove(); flag.remove(); } corners = flag = null; return; }
+      if (!corners) frameAround();
+      const o = wholeOf(picks), room = roomOf(o), k = aim.clientWidth / W, l = layersAt(open.frame)[picks[0].layer], c = together(open);
+      // Only what is being done follows the pointer. Left alone, a new size or turn says it all: its middle went with it.
+      const doing = drag ? (!drag.grip ? { move: c.move } : drag.grip === "turn" ? { rotate: c.rotate } : { resize: c.resize }) : c.resize || c.rotate ? { ...c, move: undefined } : c;
+      lay(flag, room); seat(flag, room);
+      flag.replaceChildren(tag(picks.length > 1 ? ICONS.many : iconOf(l), brief(doing) || (picks.length > 1 ? picks.length + " things" : named(l))));
+      lay(corners, straight(o), 0, o.turn);
       // On a thin line the corners don't meet.
-      corners.style.setProperty("--c", Math.max(6, Math.min(13, Math.min(b.w, b.h) * aim.clientWidth / W / 2 + 6)) + "px");
-      lay(corners, b); seat(corners, b); if (corners.parentElement !== stage || corners.nextSibling) stage.append(corners);
+      corners.style.setProperty("--c", Math.max(6, Math.min(13, Math.min(o.w, o.h) * k / 2 + 6)) + "px");
+      // Only a plain shape is worth making longer one way: words and pictures would be squashed.
+      const [kind, name] = LAYERS.names[l[0]], plainShape = picks.length === 1 && kind === "drawing" && name !== "svg" && name !== "canvas";
+      [...corners.children].forEach((g, i) => {
+        if (i < 4) g.style.cursor = cursorOf(GRIPS[i], o.turn);
+        else if (i < 8) { const [x] = SIDES[i - 4]; g.hidden = !plainShape || (x ? o.w : o.h) * k < (x ? 24 : 40) || (!x && o.w * k < 60); g.style.display = g.hidden ? "none" : ""; g.style.cursor = cursorOf(SIDES[i - 4], o.turn); }
+      });
+      if (drag && drag.grip) return;
+      // The round handle goes under it, or on the first side with room in the frame.
+      const away = 30 / k, spots = [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([x, y]) => ({ x, y, at: spin(x * (o.w / 2 + away), y * (o.h / 2 + away), o.turn) }));
+      const fits = ({ x, y, at }) => !(y === 1 && flag.classList.contains("below") && room.w * k < 320) && !(x === 0 && y === -1 && room.w * k < 320) && o.cx + at.x > 14 / k && o.cx + at.x < W - 14 / k && o.cy + at.y > 14 / k && o.cy + at.y < H - 14 / k;
+      const { x, y } = spots.find(fits) || { x: 0, y: 0 }, knob = corners.lastChild;
+      knob.style.left = "calc(" + (50 + x * 50) + "% + " + x * 30 + "px)"; knob.style.top = "calc(" + (50 + y * 50) + "% + " + y * 30 + "px)";
     };
     const pins = () => {
       stage.querySelectorAll(".pin").forEach((p) => p.remove());
       const now = film.currentTime * FPS;
       const put = (n, label) => {
         if (!n.point) return;
-        const p = el("span", "pin", label), m = together(n) || { dx: 0, dy: 0 };
-        p.style.left = n.point.x * 100 + m.dx / W * 100 + "%"; p.style.top = n.point.y * 100 + m.dy / H * 100 + "%";
+        const p = el("span", "pin", label), { move: m = { dx: 0, dy: 0 } } = together(n), own = n.picks.some((q) => q.resize || q.rotate);
+        const b = own && around(n.picks.map((q) => boxOf(n, q)));
+        p.style.left = (b ? b.x / W : n.point.x + m.dx / W) * 100 + "%"; p.style.top = (b ? b.y / H : n.point.y + m.dy / H) * 100 + "%";
         stage.append(p);
       };
       ghosts(); marks();
@@ -551,12 +711,14 @@ export const notesScript = (i: {
     };
     const tell = () => {
       const n = open.picks.length, it = n > 1 ? "them" : "it";
+      $(".shape").hidden = !n;
+      if (n) for (const [field, v] of [[size, sizes()], [turn, turns()]]) if (document.activeElement !== field) field.value = v === null ? "" : String(field === size ? Math.round(v * 1000) / 10 : v);
       $(".back").hidden = !moved(open); $(".back").textContent = "Put " + it + " back";
       text.placeholder = moved(open) ? "Anything else about " + it + "? You can leave this empty" : n > 1 ? "Make these bigger" : "Hold this longer";
       when.textContent = "At " + secs(open.frame) + (moved(open)
         ? ", " + names(open) + ": " + went(open) + "."
         : n
-        ? ", on " + names(open) + ". Drag " + it + " to move " + it + "." + (many ? " Click others to add them." : open.behind ? " Click it again for what is behind it, or others with Shift to add them." : " Click others with Shift to add them.")
+        ? ", on " + names(open) + ". Drag " + it + " to move " + it + ", or pull a corner to resize " + it + "." + (many ? " Click others to add them." : open.behind ? " Click it again for what is behind it, or others with Shift to add them." : " Click others with Shift to add them.")
         : many ? ". Click each thing, or draw a box around them."
         : open.point ? ", where you clicked." : ". Click something in the film, or leave it for the whole moment.");
     };
@@ -584,7 +746,7 @@ export const notesScript = (i: {
       const p = placeOf(e), held = heldAt(p), add = adds(e);
       if (!add) {
         // On the copy they moved: it stays theirs.
-        if (held && held.move) return;
+        if (held && changed(held)) return;
         const was = open; settle();
         // Away from it, on nothing: that was all.
         if (was && !open && !under(was.frame, p.x * W, p.y * H).length) return;
@@ -605,7 +767,7 @@ export const notesScript = (i: {
     };
     compose.addEventListener("submit", (e) => {
       e.preventDefault();
-      const t = text.value.trim() || (moved(open) ? MOVED : "");
+      const t = text.value.trim() || (moved(open) ? meant(open) : "");
       if (!t) { say("Write what you would change.", true); text.focus(); return; }
       keep(t);
       say(""); stop();
@@ -621,7 +783,7 @@ export const notesScript = (i: {
       copy.hidden = false;
       const t = copy.querySelector("textarea");
       t.value = body.notes.length
-        ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + n.picks.map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (q.move ? " moved " + way(q.move) : "")).join("") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
+        ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + n.picks.map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (changed(q) ? " (" + saying(q) + ")" : "")).join("") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
         : "I wouldn't change anything in the draft.";
       copy.querySelector("button").onclick = async () => {
         t.select();

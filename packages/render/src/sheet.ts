@@ -44,6 +44,10 @@ export type PointedAt = {
   box: { x: number; y: number; w: number; h: number };
   /** How round its corners are, in frame pixels, when they are. */
   radius?: number;
+  /** How far it is turned, in degrees to the right, when it is; `box` is then what it takes up. */
+  turn?: number;
+  /** Its own size when it is turned, as it would be straight. */
+  size?: { w: number; h: number };
 };
 
 export type Still = {
