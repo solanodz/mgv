@@ -49,6 +49,8 @@ export function choicePages(
   receive: (key: string, body: unknown) => Received,
   /** Makes a file a page asks for that isn't there yet, under "parts/"; false when it can't be. */
   make?: (key: string, file: string, out: string) => Promise<boolean>,
+  /** The page another one links to by a name, served now; null when there is none. */
+  go?: (key: string, file: string) => Promise<string | null>,
 ): ChoicePages {
   let server: Server | null = null;
   let port = 0;
@@ -113,6 +115,18 @@ export function choicePages(
       const made = await make(served.key, file.slice("parts/".length), path).catch(() => false);
       if (!made) {
         end(res, 404, "Not found.");
+        return;
+      }
+    }
+    if (go && !existsSync(path)) {
+      const address = await go(served.key, file);
+      if (address) {
+        // It leads back to the page it was asked from, or to the one that page came from.
+        const back = url.searchParams.get("back") ?? token;
+        const to = new URL(address);
+        if (/^[0-9a-f]{32}$/.test(back)) to.searchParams.set("back", back);
+        res.writeHead(302, { Location: to.href, "Cache-Control": "no-store" });
+        res.end();
         return;
       }
     }

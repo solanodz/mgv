@@ -53,6 +53,7 @@ The page you are making the film of:
 - \`components\`: each one's \`{ id, kind, text, png, html }\`. Its words are \`text\`. read_component gives its parts, its HTML file and its picture, to redraw it.
 - \`files\`: \`{ images[], videos[], components[] }\`, what the extraction holds.
 - \`layers\`: the videos separate_video took apart, by their file: \`layers["footage/talk-1a2b3c4d.mp4"]\`. See Behind the person.
+- \`captions\`: what is said in the videos with a transcript (add_transcript), by their file: \`captions["footage/talk-1a2b3c4d.mp4"]\`, with its \`lines\`, each a list of words \`{ text, from, to }\` in seconds of the video. See Captions.
 - \`asset(path)\`: the address of a file of the extraction, such as \`asset("videos/abc.webm")\`, \`asset("footage/talk-1a2b3c4d.mp4")\` (a video the person gave), \`asset("components/card-ax6.png")\` or \`asset("logo.svg")\`. Every picture and video goes through \`asset\`.
 
 ### mgv:kit
@@ -67,6 +68,7 @@ Helpers, none required:
 - \`pop(frame, from, origin = "left bottom")\`: a style, \`{ opacity, transform, transformOrigin }\`: a message arriving over 18 frames.
 - \`<Sound id="whoosh-medium-soft" from={96} volume={0.5} rate={1} />\`: a sound effect from a frame. See Sound.
 - \`<Layered video={layers["…"]}>…</Layered>\`: a video with what you put between its background and who is in it. See Behind the person.
+- \`<Captions of={captions["…"]} />\`: what is said, written as it is said. See Captions.
 - \`<Drawn from="card-ax6">…</Drawn>\`: wraps a component you redrew in code, so the frames know it is that component of the page. It takes no room. Use it on every redrawn component: a beat is checked for showing its material.
 
 ## Motion graphics, the craft
@@ -149,6 +151,24 @@ When someone in a video carries the beat, separate_video takes it apart, and \`<
 - \`trimBefore\`, \`trimAfter\`, \`volume\` and \`muted\` are the video's. Someone talking is heard unless it is muted: don't cut them mid-word, and keep sounds low under them.
 - What goes behind is large and simple: one or two words, a figure, a shape, a picture. Part of it is covered, and that is the effect, but it has to be read: keep every word outside the person's \`reach\`, or so large that they cover a corner of it. Words mostly hidden are a finding.
 - What must be read whole (a caption, a name) goes over the person, after \`<Layered>\`, not in it, and never on their face.
+
+### Captions
+
+A video of someone talking is watched without sound more often than with it. When it has a transcript, write what they say over it, in the look the person picked:
+
+\`\`\`tsx
+<Sequence from={0} durationInFrames={180}>
+  <OffthreadVideo src={asset("footage/talk-1a2b3c4d.mp4")} trimBefore={60} />
+  <Captions of={captions["footage/talk-1a2b3c4d.mp4"]} trimBefore={60} />
+</Sequence>
+\`\`\`
+
+- Put it in the same Sequence as the video, with the same \`trimBefore\`: that keeps it in step, also when a stretch is cut out. It goes after the video or its \`<Layered>\`, over everything.
+- \`top\` is where it sits, in pixels from the top; left out, low in the frame. Keep it off faces, and off the words of the film. \`size\` scales it (1 as it is).
+- \`without={[["taxes", 279, 322]]}\` leaves out a word the film shows large, from one frame of the Sequence to another: nobody reads the same word twice, and said again later it is written. A word alone, \`without={["taxes"]}\`, is left out wherever it is said.
+- \`hide={[[90, 140]]}\` leaves stretches without captions, in frames of the Sequence, when something on screen already says it.
+- Its words and its look are the person's: don't rewrite them, and don't draw captions of your own.
+- Move with what is said: \`captions["…"].lines\` has when each word is said, so a word can land behind the person, or a drawing start, on its frame (seconds × fps, less \`trimBefore\`).
 
 ## Sound
 

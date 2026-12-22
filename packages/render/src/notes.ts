@@ -187,12 +187,14 @@ export function toolHtml(i: {
   secs: string;
   film: string;
   strip: string;
+  /** Whether there are captions to correct. */
+  captions: boolean;
   /** How many notes the last draft had, and what was done with each. */
   answers: number;
   answered: string;
 }): string {
   return `<div class="tool none-yet">
-  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p><button type="button" class="see-rest">Scene by scene</button></header>
+  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p>${i.captions ? `<a class="caps" href="captions" hidden>Captions</a>` : ""}<button type="button" class="see-rest">Scene by scene</button></header>
   <section class="work" aria-label="The draft">
     <div class="stage">${i.film}<div class="aim"></div></div>
     ${playerHtml}
@@ -206,6 +208,7 @@ export function toolHtml(i: {
       <div class="copy" hidden><textarea readonly aria-label="Your notes, to paste in the chat"></textarea><button type="button">Copy</button></div></div>
   </aside>
   ${composeHtml}
+  ${i.captions ? `<dialog class="capsheet" aria-label="Captions"><header><h2>Captions</h2><button type="button" class="shut" aria-label="Close" title="Close">${icon('<path d="M4 4l8 8M12 4l-8 8"/>')}</button></header><iframe title="Captions"></iframe></dialog>` : ""}
 </div>`;
 }
 
@@ -229,6 +232,28 @@ export const notesScript = (i: {
     const pop = tool.querySelector(".compose"), $ = (s) => pop.querySelector(s) || tool.querySelector(s);
     const add = $(".add"), compose = $(".compose"), when = $(".when"), text = pop.querySelector("textarea"), hint = tool.querySelector(".hint");
     const list = tool.querySelector(".mine ol"), send = $(".send"), none = $(".none"), said = $(".said"), copy = $(".copy");
+    // Only the agent's server has the captions' page.
+    const caps = tool.querySelector(".caps"), sheet = tool.querySelector(".capsheet");
+    if (caps && location.protocol.startsWith("http")) {
+      const frame = sheet.querySelector("iframe");
+      const shut = () => { try { frame.contentDocument.querySelector("video").pause(); } catch {} sheet.close(); };
+      caps.hidden = false;
+      caps.onclick = (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        // What was typed there stays while it is closed: it is loaded once.
+        e.preventDefault(); film.pause(); if (!frame.src) frame.src = caps.href; sheet.showModal();
+      };
+      sheet.querySelector(".shut").onclick = shut;
+      sheet.addEventListener("cancel", (e) => { e.preventDefault(); shut(); });
+      sheet.addEventListener("click", (e) => { if (e.target === sheet) shut(); });
+      // The film's own keys are not for what is in front of it.
+      sheet.addEventListener("keydown", (e) => e.stopPropagation());
+      addEventListener("message", (e) => {
+        if (e.source !== frame.contentWindow || e.origin !== location.origin) return;
+        if (e.data === "mgv:close") shut();
+        if (e.data === "mgv:sent") { shut(); say("Captions sent. Your agent puts them in the next draft."); }
+      });
+    }
     const key = "mgv-notes-" + STAMP;
     let notes = [], open = null, busy = false;
     // A reload doesn't lose what was written on this draft.

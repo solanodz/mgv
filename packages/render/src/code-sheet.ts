@@ -60,6 +60,8 @@ export type CodeSheetOptions = {
   told?: Record<string, string[]>;
   /** The person's notes on the draft before, and what was done with each. */
   earlier?: AnsweredNote[];
+  /** Whether the person can go from it to the captions of its videos. */
+  captions?: boolean;
 };
 
 /** What one look at the film showed. */
@@ -136,6 +138,7 @@ export async function codeSheet({
   read,
   told = {},
   earlier = [],
+  captions = false,
 }: CodeSheetOptions): Promise<CodeSheet> {
   const started = performance.now();
   rmSync(outDir, { recursive: true, force: true });
@@ -330,6 +333,7 @@ export async function codeSheet({
       stamp,
       layers,
       earlier: answered,
+      captions,
       noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
       faces,
       ...(read?.length ? { read } : {}),

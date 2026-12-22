@@ -25,9 +25,14 @@ import {
   renderStills,
   paths,
   renderBlockers,
+  waitForNotes,
   writeCodeFilm,
+  addTranscript,
+  captionsPage,
   type ToolContext,
 } from "../src/tools.ts";
+import { choicePages } from "../src/choice-server.ts";
+import { saveTranscriptChoice } from "../src/transcript.ts";
 
 process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
@@ -322,6 +327,99 @@ describe("a film written as code", () => {
     expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM)).toMatchObject({
       error: expect.stringContaining("hasn't picked how") as string,
     });
+  });
+
+  it("takes the captions the person sends from its draft", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    const src = "footage/talk-1a2b3c4d.mp4";
+    mkdirSync(join(ref, "footage"), { recursive: true });
+    writeFileSync(join(ref, src), "a video");
+    writeFileSync(
+      join(ref, "footage", "footage.json"),
+      JSON.stringify([{ file: src, poster: null, label: "Ana", w: 1080, h: 1920, seconds: 6 }]),
+    );
+    const pages = choicePages(
+      (key, body) => {
+        const r = saveTranscriptChoice(ref, body, "page");
+        return r.ok && key.startsWith("transcript:acme") ? { ok: true } : { ok: false, errors: [] };
+      },
+      undefined,
+      (key, file) => {
+        const [kind = "", name = ""] = key.split(":");
+        return captionsPage(ctx, kind, name, file);
+      },
+    );
+    ctx.publicDir = () => Promise.resolve(join(workDir, "public"));
+    ctx.servePage = (name, dir, kind = "film") => pages.serve(`${kind}:${name}`, dir);
+    ctx.renderStills = () =>
+      Promise.resolve({
+        sheet: join(workDir, "acme-film", "i.html"),
+        stills: [],
+        findings: [],
+        unmeasured: 0,
+        draft: "d.mp4",
+        stamp: "ab",
+        beats: [
+          { id: "the-claim", from: 0, to: 10 },
+          { id: "the-receipt", from: 10, to: 30 },
+          { id: "ending", from: 30, to: 40 },
+        ],
+        looks: [
+          { frame: 0, seen: { words: "Save both.", media: [] } },
+          ...[12, 18, 24].map((frame) => ({
+            frame,
+            seen: { words: "", media: ["components/card-ax2"] },
+          })),
+        ],
+      });
+    try {
+      await addTranscript(ctx, "acme", src, { words: [{ text: "ese", from: 1, to: 2 }] });
+      const film = FILM.replace("import { Rise }", "import { Captions, Rise }")
+        .replace("</AbsoluteFill>", `<Captions of={captions["${src}"]} /></AbsoluteFill>`)
+        .replace("{ colors, asset }", "{ captions, colors, asset }");
+      expect(await writeCodeFilm(ctx, "acme-film", "acme", film)).toMatchObject({ saved: true });
+      await renderStills(ctx, "acme-film");
+      const p = paths(ctx, "acme-film");
+      const compiled = () => {
+        const { code } = JSON.parse(readFileSync(p.storyboard, "utf8")) as { code: string };
+        return readFileSync(join(p.dir, code), "utf8");
+      };
+      expect(await waitForNotes(ctx, "acme-film", { within: 0 })).toMatchObject({ waiting: true });
+
+      // The draft's button leads to the captions, and what is sent there reaches who waits for notes.
+      const draft = await pages.serve("notes:acme-film", join(workDir, "acme-film"));
+      const page = await fetch(`${draft}captions`);
+      expect(page.url).not.toContain(draft);
+      expect(draft).toContain(new URL(page.url).searchParams.get("back"));
+      expect(await page.text()).toContain('value="ese"');
+      expect((await fetch(`${draft}captions/1`)).status).toBe(404);
+      const waiting = waitForNotes(ctx, "acme-film", { within: 5000, every: 10 });
+      const sent = await fetch(new URL("choice", page.url), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ src, style: "plain", lines: ["LLC"] }),
+      });
+      expect(await sent.json()).toEqual({ ok: true });
+      expect(await waiting).toMatchObject({
+        sent: true,
+        notes: [],
+        captions: { videos: [{ src, style: "plain", corrected: [{ was: "ese", now: "LLC" }] }] },
+      });
+      // The final video waits for them, and the next draft has them without writing the film again.
+      expect(renderBlockers(ctx, "acme-film", false)).toEqual([
+        expect.stringContaining("captions changed"),
+      ]);
+      expect(compiled()).not.toContain('"LLC"');
+      await renderStills(ctx, "acme-film");
+      expect(compiled()).toContain("LLC");
+      expect(renderBlockers(ctx, "acme-film", false)).toEqual([]);
+      expect(await waitForNotes(ctx, "acme-film", { within: 0 })).toMatchObject({ waiting: true });
+      // Gone back to, the page has them as they were left.
+      expect(await (await fetch(`${draft}captions`)).text()).toContain('value="LLC"');
+    } finally {
+      await pages.close();
+    }
   });
 
   it("is saved with its compiled module, and old ones go", async () => {

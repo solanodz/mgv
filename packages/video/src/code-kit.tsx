@@ -6,6 +6,7 @@ import { useContext, type CSSProperties, type ReactElement, type ReactNode } fro
 import { Easing, interpolate, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { Muted, Reading } from "./muted.js";
 
+export { Captions, type CaptionLines, type Without } from "./captions.js";
 export { Layered, type Place, type VideoLayers } from "./layered.js";
 export { Muted, Reading };
 

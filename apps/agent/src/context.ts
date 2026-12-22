@@ -45,11 +45,13 @@ import { pageText, referenceDir } from "./film.ts";
 import { saveAngleChoice } from "./angles.ts";
 import { saveMaterialChoice } from "./material.ts";
 import { answeredNotes, saveNotes } from "./notes.ts";
+import { saveTranscriptChoice, transcriptsIn } from "./transcript.ts";
 import { choicePages } from "./choice-server.ts";
 import { chosenForPerson, chosenOf, saveChoice, saveRedoChoice } from "./proposal.ts";
 import { saveEndingChoice } from "./ending.ts";
 import { chosenSketches, saveSketchesChoice, sketchesForPerson } from "./sketches.ts";
 import {
+  captionsPage,
   recordStory,
   VIDEO_NAME,
   type ProposalReport,
@@ -163,26 +165,35 @@ export function createContext(setup: Setup): ToolContext {
 
   // What the person sends from a page, recorded as theirs: the angle, the material, or how the
   // film is told.
-  const pages = choicePages((key, body) => {
-    const [kind, reference = ""] = key.split(":");
-    const r =
-      kind === "angle"
-        ? saveAngleChoice(setup.workDir, reference, body, "page")
-        : kind === "material"
-          ? saveMaterialChoice(setup.workDir, reference, body, "page")
-          : kind === "story"
-            ? recordStory(setup.workDir, reference, body, "page")
-            : kind === "ending"
-              ? saveEndingChoice(setup.workDir, reference, body, "page")
-              : kind === "sketches"
-                ? saveSketchesChoice(setup.workDir, reference, body, "page")
-                : kind === "redo"
-                  ? saveRedoChoice(setup.workDir, reference, body, "page")
-                  : kind === "notes"
-                    ? saveNotes(setup.workDir, reference, body)
-                    : saveChoice(setup.workDir, reference, body, "page");
-    return r.ok ? { ok: true } : { ok: false, errors: r.errors };
-  }, drawPart);
+  const pages = choicePages(
+    (key, body) => {
+      const [kind, reference = ""] = key.split(":");
+      const r =
+        kind === "angle"
+          ? saveAngleChoice(setup.workDir, reference, body, "page")
+          : kind === "material"
+            ? saveMaterialChoice(setup.workDir, reference, body, "page")
+            : kind === "transcript"
+              ? saveTranscriptChoice(referenceDir(setup.workDir, reference), body, "page")
+              : kind === "story"
+                ? recordStory(setup.workDir, reference, body, "page")
+                : kind === "ending"
+                  ? saveEndingChoice(setup.workDir, reference, body, "page")
+                  : kind === "sketches"
+                    ? saveSketchesChoice(setup.workDir, reference, body, "page")
+                    : kind === "redo"
+                      ? saveRedoChoice(setup.workDir, reference, body, "page")
+                      : kind === "notes"
+                        ? saveNotes(setup.workDir, reference, body)
+                        : saveChoice(setup.workDir, reference, body, "page");
+      return r.ok ? { ok: true } : { ok: false, errors: r.errors };
+    },
+    drawPart,
+    (key, file) => {
+      const [kind = "", name = ""] = key.split(":");
+      return captionsPage(ctx, kind, name, file);
+    },
+  );
   const ctx: ToolContext = {
     workDir: setup.workDir,
     command: setup.command,
@@ -246,6 +257,7 @@ export function createContext(setup: Setup): ToolContext {
             ? { told: Object.fromEntries(picked.picked.map((w) => [w.beat, w.moves])) }
             : {}),
           earlier: answeredNotes(setup.workDir, basename(dirname(file))),
+          captions: from !== null && transcriptsIn(from).length > 0,
           draft: true,
           onDraftProgress: (p) => {
             const step = Math.floor(p * 10);

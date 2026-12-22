@@ -25,6 +25,7 @@ export {
   type InspectRule,
 } from "./inspect.js";
 export { FilmComposition, css as filmColor, curve } from "./film.js";
+export { lineAt, type Without } from "./captions.js";
 export { MOTION_SCRIPTS, SCRIPT_SHADOWED, motionScripts } from "./kit.js";
 export {
   CodeComposition,

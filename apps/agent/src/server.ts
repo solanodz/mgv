@@ -36,6 +36,8 @@ import {
   writeFilm,
   writeCodeFilm,
   proposeSketches,
+  addTranscript,
+  chooseTranscript,
   addVideo,
   lookAtVideo,
   separateVideo,
@@ -45,6 +47,7 @@ import {
   type Person,
   type ToolContext,
 } from "./tools.ts";
+import { SaidWord, TranscriptChoice } from "./transcript.ts";
 
 declare const PACKAGE_VERSION: string | undefined;
 
@@ -65,7 +68,7 @@ The flow, always in this order:
 11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, so call wait_for_notes right away. What they say in the chat counts the same. Answer each note in the next render_stills: they read what you did next to the new draft. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
 12. Only when they ask for the final video: render_video. It asks them to approve, with Accept and Decline (you can't approve it), and renders in full quality.
 
-A video of the person's (someone explaining the service, the product in use) goes in with add_video, before show_material. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole.
+A video of the person's (someone explaining the service, the product in use) goes in with add_video, before show_material. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole. When someone talks in it, transcribe it yourself and give the words with add_transcript, any time before the sketches: the person corrects them and picks how the captions look.
 
 Ask the person whether they have a music track of their own, and which format they want (16:9 unless they say).`;
 
@@ -380,17 +383,17 @@ export function createServer(ctx: ToolContext): McpServer {
     "wait_for_choice",
     {
       description:
-        'Right after propose_angles (step "angle"), show_material (step "material"), propose_story (step "story"), propose_sketches (step "sketches"), propose_motion (step "film", the default), propose_ending (step "ending") or redo_beat (step "redo"): waits for the person to pick on the page and press Send. For a story it returns the storyboard as they kept it, to propose from. For sketches it returns the one they picked in every row and the ending, each with its source, to write the film from. For an angle it returns the one they picked, in their words if they rewrote it, to write the brief from. For the material it returns what they picked for the film, to tell the story with. For a film it returns the way they picked for each beat, in full, and what they asked to change, to propose the endings from. For an ending it returns the one they picked, the last scene of the film. For a beat redone it returns the way of every beat, with the new one. It comes from the page, sealed, so it is theirs. Returns at once if a choice is already recorded. After about ten minutes without one it returns waiting: call it again, or, if they answered in the chat, record that with choose.',
+        'Right after propose_angles (step "angle"), show_material (step "material"), add_transcript (step "transcript"), propose_story (step "story"), propose_sketches (step "sketches"), propose_motion (step "film", the default), propose_ending (step "ending") or redo_beat (step "redo"): waits for the person to pick on the page and press Send. For a story it returns the storyboard as they kept it, to propose from. For sketches it returns the one they picked in every row and the ending, each with its source, to write the film from. For an angle it returns the one they picked, in their words if they rewrote it, to write the brief from. For the material it returns what they picked for the film, to tell the story with. For a film it returns the way they picked for each beat, in full, and what they asked to change, to propose the endings from. For an ending it returns the one they picked, the last scene of the film. For a beat redone it returns the way of every beat, with the new one. It comes from the page, sealed, so it is theirs. Returns at once if a choice is already recorded. After about ten minutes without one it returns waiting: call it again, or, if they answered in the chat, record that with choose.',
       inputSchema: {
         reference: z
           .string()
           .regex(/^[a-z][a-z0-9-]{1,40}$/)
           .describe("The extraction's name."),
         step: z
-          .enum(["angle", "material", "story", "sketches", "film", "ending", "redo"])
+          .enum(["angle", "material", "transcript", "story", "sketches", "film", "ending", "redo"])
           .default("film")
           .describe(
-            'What the person is picking: "angle" after propose_angles, "material" after show_material, "story" after propose_story, "sketches" after propose_sketches, "film" after propose_motion, "ending" after propose_ending, "redo" after redo_beat.',
+            'What the person is picking: "angle" after propose_angles, "material" after show_material, "transcript" after add_transcript, "story" after propose_story, "sketches" after propose_sketches, "film" after propose_motion, "ending" after propose_ending, "redo" after redo_beat.',
           ),
       },
     },
@@ -408,7 +411,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "wait_for_notes",
     {
       description:
-        "Right after render_stills opens a clean draft: waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the stretch of the film it is about when it is about a whole scene or some frames (with pictures along it), the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment), what is there, a picture of that frame with the note marked, and their words; remove: true is a scene they took out of the film; no notes means they wouldn't change anything, which isn't an approval. They are for this draft only: change the film and render_stills again for the next ones. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
+        "Right after render_stills opens a clean draft: waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the stretch of the film it is about when it is about a whole scene or some frames (with pictures along it), the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment), what is there, a picture of that frame with the note marked, and their words; remove: true is a scene they took out of the film; no notes means they wouldn't change anything, which isn't an approval. They are for this draft only: change the film and render_stills again for the next ones. The draft's page also leads to the captions of its videos: when the person corrects them or picks another look, it returns captions, with what changed, and no notes. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
       inputSchema: { name },
     },
     async ({ name }, extra) =>
@@ -511,6 +514,46 @@ export function createServer(ctx: ToolContext): McpServer {
       },
     },
     async ({ reference, path, label }) => reply(await addVideo(ctx, reference, path, label)),
+  );
+
+  server.registerTool(
+    "add_transcript",
+    {
+      description:
+        'Takes in what is said in a video of the material, for a film to write as captions and to move with. You transcribe it, with what this computer has, and give each word with its times; or the person gives a subtitle file (.srt, .vtt). mgv does not listen to the video. Opens a page in front of the person: the video plays with its captions, they correct the words, pick one of three looks and press Send. Then call wait_for_choice with step "transcript". Given again, it replaces the one before and its corrections.',
+      inputSchema: {
+        reference: z.string().describe("The extraction's name."),
+        src: z
+          .string()
+          .describe('The video as the material names it: "footage/talk-1a2b3c4d.mp4".'),
+        words: z
+          .array(SaidWord)
+          .max(8000)
+          .optional()
+          .describe(
+            "Every word said, in order, with its times as the transcriber measured them. Never words or times you made up.",
+          ),
+        subtitles: z
+          .string()
+          .optional()
+          .describe("Instead of words: the full path of an .srt or .vtt file the person gave you."),
+      },
+    },
+    async ({ reference, src, words, subtitles }) =>
+      reply(await addTranscript(ctx, reference, src, { words, subtitles })),
+  );
+
+  server.registerTool(
+    "choose_transcript",
+    {
+      description:
+        "Records the captions as the person wants them, when they say it in the chat: the look, and every line if they corrected any. Only with their answer: when they send it from the page, wait_for_choice returns it instead.",
+      inputSchema: {
+        reference: z.string().describe("The extraction's name."),
+        choice: TranscriptChoice,
+      },
+    },
+    ({ reference, choice }) => reply(chooseTranscript(ctx, reference, choice)),
   );
 
   const part = z.number().min(0).max(1);
