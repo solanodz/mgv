@@ -2,8 +2,7 @@
 // the account's name, the description, the like and share buttons.
 //
 // None of the three says it for ordinary posts: what they publish is for ads, which cover more.
-// Those are the measures here, the cautious ones; where people who measured ordinary posts found
-// more, theirs. To update one, change its numbers, its source and its date: all else reads them.
+// Those are the measures here, the cautious ones, except where it says otherwise. To update one, change its numbers, its source and its date: all else reads them.
 
 /** The frame the measures are in. A film of another size gets the same parts of its own. */
 const FRAME = { width: 1080, height: 1920 };
@@ -40,15 +39,18 @@ export const publishApps = {
   tiktok: {
     name: "TikTok",
     // TikTok's template for ads, as read by others: it gives it only as files, not opened here.
-    // Ordinary posts, by those who measured them: 108 to 220, 320 to 440, 60 and 120 to 164.
+    // Its bottom is that of ordinary posts, chosen by the person: 440, the most of the 320 to 440
+    // found by those who measured them. The 660 of ads leaves captions on the face of who talks.
+    // The rest of ordinary posts, by the same: 108 to 220, 60 and 120 to 164.
     // https://clear-cortex.com/insights/tiktok-safe-zones
     // https://www.socialync.io/tools/safe-zones/tiktok
     top: 240,
     right: 120,
-    bottom: 660,
+    bottom: 440,
     left: 120,
     buttons: { width: 300, from: 840 },
-    source: "TikTok's ad template, as read by clear-cortex.com and socialync.io",
+    source:
+      "TikTok's ad template, as read by clear-cortex.com and socialync.io; the bottom, ordinary posts",
     checked: "2026-12-22",
   },
   youtube: {

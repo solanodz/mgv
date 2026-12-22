@@ -55,7 +55,7 @@ describe("what an app covers", () => {
     expect(words(right, ["instagram", "tiktok"])).toEqual([{ app: "tiktok", parts: ["buttons"] }]);
     const said = safeMessage(words(right), ["tiktok"], frame);
     expect(said).toContain("TikTok (the buttons on the right)");
-    expect(said).toContain("x 120 to 960 and y 240 to 1260, and only up to x 780 from y 840 down");
+    expect(said).toContain("x 120 to 960 and y 240 to 1480, and only up to x 780 from y 840 down");
   });
 
   it("is nothing with no app, in the free space, or for the room around the letters", () => {
