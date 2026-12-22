@@ -13,6 +13,8 @@ import { connect, createServer } from "node:net";
  */
 const FROM = 3100;
 const TO = 3999;
+/** The one Chrome refuses to open in that range, whoever serves it: net::ERR_UNSAFE_PORT. */
+const BLOCKED = 3659;
 // Two processes rendering at once start in different places.
 let next = FROM + (process.pid % (TO - FROM));
 
@@ -53,6 +55,7 @@ export async function freePort(): Promise<number> {
   for (let tries = 0; tries < TO - FROM; tries++) {
     const port = next;
     next = next >= TO ? FROM : next + 1;
+    if (port === BLOCKED) continue;
     if ((await answers("127.0.0.1", port)) || (await answers("::1", port))) continue;
     let free = true;
     for (const host of ["::1", "127.0.0.1", "::", "0.0.0.0"]) {
