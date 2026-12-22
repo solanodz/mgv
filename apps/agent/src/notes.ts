@@ -50,6 +50,8 @@ const Sent = z.strictObject({
           .min(1)
           .max(60)
           .optional(),
+        /** The scenes of its stretch are taken out of the film. */
+        remove: z.literal(true).optional(),
         text: z.string().trim().min(1, "A note says what to change.").max(600),
       }),
     )
@@ -121,8 +123,9 @@ type Drafted = {
 
 const notesFile = (workDir: string, name: string) => join(workDir, name, "notes.json");
 const answersFile = (workDir: string, name: string) => join(workDir, name, "answers.json");
+const removedFile = (workDir: string, name: string) => join(workDir, name, "removed.json");
 const statement = (name: string, at: string, n: Notes, picked?: Picked[][]) =>
-  `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text, ...(x.span ? [x.span.from, x.span.to] : [])]), ...(picked ? [picked] : [])])}`;
+  `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text, ...(x.span ? [x.span.from, x.span.to] : []), ...(x.remove ? ["remove"] : [])]), ...(picked ? [picked] : [])])}`;
 
 /** The film's draft as it was last rendered. */
 function draftOf(workDir: string, name: string): Drafted | null {
@@ -213,6 +216,22 @@ export function saveNotes(
       ok: false,
       errors: [{ path: `notes.${String(apart)}.frame`, message: "That is outside its stretch." }],
     };
+  const beats = draft.beats ?? [];
+  const removals = parsed.data.notes.map((n) => (n.remove ? beatsUnder(beats, n.span) : null));
+  const partly = removals.findIndex((r) => r && (r.length === 0 || r.some((b) => !b.whole)));
+  if (partly >= 0)
+    return {
+      ok: false,
+      errors: [
+        { path: `notes.${String(partly)}.remove`, message: "Only whole scenes can be removed." },
+      ],
+    };
+  const removed = [...new Set(removals.flatMap((r) => (r ?? []).map((b) => b.id)))];
+  if (removed.length > 0 && beats.every((b) => removed.includes(b.id)))
+    return {
+      ok: false,
+      errors: [{ path: "notes", message: "The film needs a scene: keep at least one." }],
+    };
   const at = new Date().toISOString();
   const found = parsed.data.notes.map((n) =>
     (n.picks ?? []).map(({ layer, move, resize, rotate }) => {
@@ -256,7 +275,52 @@ export function saveNotes(
     ...(any ? { picked: any } : {}),
   };
   writeFileSync(notesFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
+  keepRemoved(workDir, name, parsed.data.stamp, removed);
   return { ok: true };
+}
+
+type Removed = { drafts: { stamp: string; beats: string[] }[]; seal: string };
+const removedStatement = (name: string, drafts: Removed["drafts"]) =>
+  `removed:${name}:${JSON.stringify(drafts.map((d) => [d.stamp, d.beats]))}`;
+
+function removedDrafts(workDir: string, name: string): Removed["drafts"] {
+  const file = removedFile(workDir, name);
+  if (!existsSync(file)) return [];
+  try {
+    const { drafts, seal: mark } = JSON.parse(readFileSync(file, "utf8")) as Removed;
+    return sealed(removedStatement(name, drafts), mark) ? drafts : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Kept apart from the notes, which the next ones replace: what was sent last on a draft counts. */
+function keepRemoved(workDir: string, name: string, stamp: string, beats: string[]) {
+  const before = removedDrafts(workDir, name);
+  const drafts = [
+    ...before.filter((d) => d.stamp !== stamp),
+    ...(beats.length ? [{ stamp, beats }] : []),
+  ];
+  if (before.length === 0 && drafts.length === 0) return;
+  const saved: Removed = { drafts, seal: seal(removedStatement(name, drafts)) };
+  writeFileSync(removedFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
+}
+
+/** The beats the person took out of this film on any of its drafts: it is whole without them. */
+export const removedBeats = (workDir: string, name: string) =>
+  new Set(removedDrafts(workDir, name).flatMap((d) => d.beats));
+
+/** The beats of their last notes the agent says it took out. */
+export function saidRemoved(workDir: string, name: string): Set<string> {
+  const sent = lastSent(workDir, name);
+  if (!sent) return new Set();
+  return new Set(
+    answersTo(workDir, name, sent).flatMap((a) =>
+      a.done && sent.notes[a.note - 1]?.remove
+        ? (sent.over?.[a.note - 1] ?? []).map((b) => b.id)
+        : [],
+    ),
+  );
 }
 
 /** What the person last sent, on whichever draft: null with none, or if the seal isn't good. */
@@ -317,6 +381,7 @@ const told = (sent: Saved) =>
         : {}),
       point: n.point,
       ...(picked?.length ? { picked } : {}),
+      ...(n.remove ? { remove: true } : {}),
       text: n.text,
     };
   });

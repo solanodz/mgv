@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { allowedFor, brandModule, compileFilm } from "../src/code.ts";
+import { saveNotes } from "../src/notes.ts";
 import {
   checkSketches,
   chosenSketches,
@@ -27,6 +28,8 @@ import {
   writeCodeFilm,
   type ToolContext,
 } from "../src/tools.ts";
+
+process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
 const FILM = `import { AbsoluteFill } from "remotion";
 import { Rise } from "mgv:kit";
@@ -400,6 +403,59 @@ describe("a film written as code", () => {
     expect(
       chooseSketches(ctx, "acme", { ways: ["claim-floods", "receipt-deals", "end-name"] }),
     ).toMatchObject({ replaced: expect.stringContaining("on the page") as string });
+  });
+
+  it("is whole without a scene only when the person took it out on a draft", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    const publicDir = mkdtempSync(join(tmpdir(), "gtv-public-"));
+    ctx.publicDir = () => Promise.resolve(publicDir);
+    const stamp = "0123456789abcdef";
+    const card = ["components/card-ax2"];
+    const all = [
+      { id: "the-claim", from: 0, to: 10 },
+      { id: "the-receipt", from: 10, to: 30 },
+      { id: "ending", from: 30, to: 40 },
+    ];
+    let beats = all;
+    ctx.renderStills = () =>
+      Promise.resolve({
+        sheet: "index.html",
+        stills: [],
+        findings: [],
+        unmeasured: 0,
+        beats,
+        stamp,
+        frames: 40,
+        looks: [12, 18, 24].map((frame) => ({ frame, seen: { words: "", media: card } })),
+      });
+    const findings = async (answers: Parameters<typeof renderStills>[2] = []) =>
+      ((await renderStills(ctx, "acme-film", answers)) as { findings: { message: string }[] })
+        .findings;
+    await writeCodeFilm(ctx, "acme-film", "acme", FILM);
+    beats = all.slice(1);
+    expect((await findings()).length).toBeGreaterThan(0);
+    beats = all;
+    await findings();
+    const remove = {
+      frame: 0,
+      point: null,
+      text: "Remove this scene",
+      remove: true,
+      span: { from: 0, to: 10 },
+    };
+    expect(saveNotes(workDir, "acme-film", { stamp, notes: [remove] })).toEqual({ ok: true });
+    await writeCodeFilm(ctx, "acme-film", "acme", `${FILM}\nexport const cut = 1;`);
+    // Said to be out and still there.
+    expect(await findings([{ note: 1, done: true, did: "It is out." }])).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ message: expect.stringContaining("still has it") as string }),
+      ]),
+    );
+    beats = all.slice(1);
+    expect(await findings()).toEqual([]);
+    beats = all.slice(2);
+    expect((await findings()).length).toBeGreaterThan(0);
   });
 
   it("takes the person's track, and only a file that is there", async () => {
