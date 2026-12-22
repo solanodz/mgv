@@ -15,6 +15,7 @@ import { looksOf } from "../src/code-play.js";
 import { anglesPage } from "../src/angles.js";
 import { storyPage } from "../src/story.js";
 import { lookPage, type LookInput } from "../src/look.js";
+import { stripScenes } from "../src/scenes-strip.js";
 import { proposalPage, type ProposalPageInput } from "../src/proposal.js";
 
 describe("render", () => {
@@ -132,6 +133,16 @@ describe("the Look page", () => {
     const picking = lookPage({ ...clean, draft, stamp, layers });
     expect(picking).toContain("\\u003c/script>");
     expect(picking.split("</script>")).toHaveLength(2);
+    // The scenes under the film leave no gaps, and one not told in scenes is one stretch.
+    const two = [
+      { id: "a", from: 0, to: 50 },
+      { id: "b", from: 40, to: 90 },
+    ];
+    expect(stripScenes(two, 100)).toEqual([
+      { id: "a", from: 0, to: 40 },
+      { id: "b", from: 40, to: 100 },
+    ]);
+    expect(stripScenes([], 100)).toEqual([{ id: "The whole film", from: 0, to: 100 }]);
     // What they dragged, with where it is now: measured, whatever the answer says.
     const dragged = {
       note: 1,

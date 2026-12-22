@@ -2,7 +2,9 @@
 // it and sends it to the agent. Without a server behind the page, the notes are copied instead.
 import { inPlace, wayOf, type Change, type Layers, type Moved } from "./layers.js";
 import { esc } from "./page.js";
+import { stripScript, type StripScene } from "./scenes-strip.js";
 
+/** What is drawn over the frame. The page around it is in tool-css. */
 export const notesCss = `
   .stage { position: relative; }
   .aim { position: absolute; inset: 0; border-radius: 10px; cursor: crosshair; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } .aim.playing { cursor: pointer; } .aim.can { cursor: grab; } .aim.held { cursor: grabbing; } .aim.picked { touch-action: none; }
@@ -40,42 +42,9 @@ export const notesCss = `
   .corners .knob svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   @media (max-width: 640px) { .tag { height: 22px; padding: 0 7px 0 5px; border-radius: 7px; font-size: 11px; } .tag svg { width: 11px; height: 11px; } }
   .lasso { position: absolute; z-index: 2; border-radius: 5px; background: rgb(26 109 255 / 0.1); box-shadow: 0 0 0 1.5px var(--pick), 0 0 0 2.5px rgb(255 255 255 / 0.6); pointer-events: none; }
-  .player { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; } .player[hidden] { display: none; }
-  .player button { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: 500 14px/1 var(--sans); cursor: pointer; }
-  .player .toggle { min-width: 64px; } .player button[hidden] { display: none; }
-  .player button:disabled, .player input:disabled { opacity: 0.4; cursor: default; }
-  .player button:focus-visible, .player input:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }
-  @media (hover: hover) { .player button:not(:disabled):hover { background: var(--surface); } }
-  .player input { flex: 1 1 160px; min-width: 0; height: 44px; margin: 0 8px; accent-color: var(--text); }
-  .player output { min-width: 96px; font: 400 12px/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
-  .compose[hidden], .copy[hidden], .notes .row[hidden], .notes button[hidden] { display: none; }
+  .compose[hidden], .copy[hidden] { display: none; }
   .pin { position: absolute; z-index: 1; width: 28px; height: 28px; margin: -28px 0 0 0; display: grid; place-items: center; border-radius: 999px 999px 999px 5px; background: var(--pick); color: #fff; box-shadow: 0 0 0 2px #fff, 0 4px 14px rgb(0 0 0 / 0.3); font: 600 12px/1 var(--sans); pointer-events: none; }
-  .notes { margin-top: 28px; max-width: 70ch; }
-  .notes .note { margin-top: 6px; }
-  .notes button { min-height: 44px; padding: 0 18px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--text); font: 500 14px/1 var(--sans); cursor: pointer; transition: transform 160ms ease, border-color 160ms ease; }
-  .notes button:active { transform: scale(0.97); }
-  .notes button:focus-visible, .notes textarea:focus-visible { outline: 1px solid var(--text); outline-offset: 3px; }
-  .notes button:disabled { opacity: 0.4; cursor: default; transform: none; }
-  .notes button[aria-pressed="true"] { border-color: #1a6dff; box-shadow: inset 0 0 0 1px #1a6dff; }
-  .notes button.main { border-color: var(--text); background: var(--text); color: var(--bg); }
-  @media (hover: hover) { .notes button:not(.main):not(:disabled):hover { border-color: var(--muted); } }
-  .notes textarea { display: block; width: 100%; min-height: 76px; margin-top: 12px; padding: 12px 14px; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: 400 16px/1.5 var(--sans); }
-  .notes .shape { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; } .notes .shape[hidden] { display: none; }
-  .notes .shape label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
-  .notes .shape input { width: 84px; min-height: 44px; padding: 0 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: 400 16px/1 var(--sans); font-variant-numeric: tabular-nums; } .notes .shape input:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }
-  .notes .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  .notes ol { list-style: none; margin: 20px 0 0; padding: 0; } .notes ol:empty { display: none; }
-  .notes li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
-  .notes li .n { padding-top: 11px; font: 400 12px/1.8 var(--mono); color: var(--muted); }
-  .notes li p { padding-top: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
-  .notes li button { min-height: 44px; padding: 0 10px; border: 0; color: var(--muted); font: 400 12px/1 var(--mono); }
-  .notes li button:hover { color: var(--text); }
-  .notes .did { padding: 4px 0 10px; color: var(--muted); } .notes .did b { font-weight: 500; color: var(--text); }
-  .notes li .time { padding: 0 0 10px; font: 400 12px/1.5 var(--mono); color: var(--muted); }
-  .notes li .on { padding: 10px 0 0; font: 400 12px/1.5 var(--mono); color: var(--muted); } .notes li .on + p { padding-top: 2px; }
-  .notes .said { margin-top: 12px; font-size: 14px; } .notes .said:empty { display: none; } .notes .said.bad { color: var(--danger); }
-  @media (max-width: 560px) { .player input { order: -1; flex-basis: 100%; margin: 0; } .player output { min-width: 0; margin: 0 auto 0 6px; } .player button { padding: 0 6px; } .player .toggle { min-width: 52px; } .notes li { grid-template-columns: 26px minmax(0, 1fr); } .notes li .acts { grid-column: 2; margin-left: -10px; } }
-  @media (prefers-reduced-motion: reduce) { .notes button, .ring.over, .corners i { transition: none; } }`;
+  @media (prefers-reduced-motion: reduce) { .ring.over, .corners i { transition: none; } }`;
 
 /** A note on the draft before, and what the agent did with it. */
 export type AnsweredNote = {
@@ -87,6 +56,9 @@ export type AnsweredNote = {
   frame?: number | undefined;
   /** The beat it was about, and how long it was on that draft. */
   beat?: { id: string; frames: number };
+  /** The stretch it was about on that draft, and how long each beat under it was. */
+  span?: { from: number; to: number };
+  over?: { id: string; frames: number }[];
   /** What they moved, resized or turned, when they did. */
   moved?: Moved;
   /** How each is now against how it was, measured in this draft; null when it isn't found. */
@@ -105,12 +77,15 @@ export function answeredHtml(
   if (earlier.length === 0) return "";
   const secs = (f: number) => (f / fps).toFixed(1);
   /** Measured, whatever the answer says. */
-  const length = ({ beat }: AnsweredNote) => {
-    const now = beat && beats.find((b) => b.id === beat.id);
-    return now && now.to - now.from !== beat.frames
-      ? `<p class="time">${esc(beat.id)}: ${secs(beat.frames)} s before, ${secs(now.to - now.from)} s now</p>`
-      : "";
-  };
+  const length = ({ beat, over }: AnsweredNote) =>
+    (over ?? (beat ? [beat] : []))
+      .map((was) => {
+        const now = beats.find((b) => b.id === was.id);
+        return now && now.to - now.from !== was.frames
+          ? `<p class="time">${esc(was.id)}: ${secs(was.frames)} s before, ${secs(now.to - now.from)} s now</p>`
+          : "";
+      })
+      .join("");
   /** Measured too: how what they changed is now. */
   const place = ({ moved, landed, done }: AnsweredNote) => {
     if (!moved || !landed || !done) return "";
@@ -151,8 +126,10 @@ export function answeredHtml(
     return said.map((t) => `<p class="time">${esc(t)}</p>`).join("");
   };
   /** The agent's frame, unless it falls outside the beat the note is about: then its middle. */
-  const seenAt = ({ frame, beat }: AnsweredNote) => {
+  const seenAt = ({ frame, beat, over }: AnsweredNote) => {
     if (frame === undefined) return null;
+    // About several beats, any of them can be where it is seen.
+    if (over && over.length > 1) return Math.min(frame, Math.max(0, frames - 1));
     const now = beat && beats.find((b) => b.id === beat.id);
     if (now && (frame < now.from || frame >= now.to)) return Math.floor((now.from + now.to) / 2);
     return Math.min(frame, Math.max(0, frames - 1));
@@ -163,39 +140,65 @@ export function answeredHtml(
       return `<li><span class="n">${String(n.note)}</span><div><p>${esc(n.text)}</p><p class="did">${n.done ? "" : "<b>Not changed.</b> "}${esc(n.did)}</p>${length(n)}${place(n)}</div>${at === null ? "" : `<div class="acts"><button type="button" data-see="${String(at)}" aria-label="See note ${String(n.note)} in this draft">See ${(at / fps).toFixed(1)} s</button></div>`}</li>`;
     })
     .join("");
-  return `<section class="notes earlier" aria-label="Your last notes">
-      <h2>Your last notes</h2>
-      <p class="note">What your agent did with each one, in this draft.</p>
-      <ol>${items}</ol>
-    </section>`;
+  return `<div class="page last" data-page="last"><p class="lead">What your agent did with each one. Click one to see it.</p><ol>${items}</ol></div>`;
 }
 
-/** Under the film, not over it: nothing in the frame is covered, and it moves a frame at a time. */
-export const playerHtml = `<div class="player" hidden>
-        <button type="button" class="toggle">Play</button>
-        <button type="button" class="back" aria-label="One frame back">‹</button>
-        <button type="button" class="on" aria-label="One frame on">›</button>
-        <input type="range" min="0" step="1" value="0" aria-label="Moment of the film">
-        <output></output>
-        <button type="button" class="sound" aria-pressed="false">Mute</button>
-        <button type="button" class="full">Full screen</button>
-      </div>`;
+/** Our icons, drawn on a grid of 16. */
+const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
+const CROSS = icon('<path d="M4 4l8 8M12 4l-8 8"/>');
 
-export const notesHtml = `<section class="notes" aria-label="Your notes">
-      <h2>What would you change?</h2>
-      <p class="note">Pause where something is off and click what you would change, or drag it where you want it. Pull a corner to resize it, or turn it with the round handle. Draw a box around several things to pick them together. Your agent changes the film and shows you a new draft.</p>
-      <div class="row"><button type="button" class="add">Add a note on this moment</button></div>
-      <form class="compose" hidden novalidate>
-        <p class="note when"></p>
-        <textarea maxlength="600" aria-label="What to change" placeholder="Hold this longer"></textarea>
-        <div class="shape" hidden><label>Size <input type="number" class="size" min="1" max="2000" step="5" inputmode="decimal"> %</label><label>Turn <input type="number" class="turn" min="-180" max="180" step="1"> °</label></div>
-        <div class="row"><button class="main keep">Save note</button><button type="button" class="cancel">Cancel</button><button type="button" class="many" aria-pressed="false">Pick several</button><button type="button" class="back" hidden>Put it back</button></div>
-      </form>
-      <ol></ol>
-      <div class="row"><button type="button" class="main send" disabled>Send to your agent</button><button type="button" class="none">I wouldn't change anything</button></div>
-      <p class="said" role="status"></p>
-      <div class="copy" hidden><textarea readonly aria-label="Your notes, to paste in the chat"></textarea><div class="row"><button type="button">Copy</button></div></div>
-    </section>`;
+/** Under the film, not over it: nothing in the frame is covered, and it moves a frame at a time. */
+const playerHtml = `<div class="player" hidden>
+      <button type="button" class="toggle" aria-label="Play">${icon('<path class="go" d="M5 3l8 5-8 5z"/><path class="halt" d="M5.500 3.500v9M10.500 3.500v9"/>')}</button>
+      <button type="button" class="back" aria-label="One frame back">${icon('<path d="M10 3.500L5.500 8l4.500 4.500"/>')}</button>
+      <button type="button" class="on" aria-label="One frame on">${icon('<path d="M6 3.500l4.500 4.500L6 12.500"/>')}</button>
+      <output></output>
+      <p class="hint"></p>
+      <button type="button" class="sound" aria-pressed="false" aria-label="Mute">${icon('<path d="M2.500 6v4H5l3.500 3V3L5 6z"/><path class="wave" d="M11 5.500a3.500 3.500 0 0 1 0 5"/><path class="off" d="M11 6l3.500 4M14.500 6L11 10"/>')}</button>
+      <button type="button" class="full" aria-label="Full screen">${icon('<path d="M2.500 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10"/>')}</button>
+      <button type="button" class="add" title="Add a note on this moment (N)" aria-label="Note this moment">Note<span>&nbsp;this moment</span></button>
+      <div class="track"><input type="range" min="0" step="1" value="0" aria-label="Moment of the film"><div class="dots"></div></div>
+    </div>`;
+
+/** Written next to what it is about, or in the panel when it is about a stretch of the film. */
+const composeHtml = `<form class="compose" hidden novalidate aria-label="Note">
+    <div class="head"><span class="num"></span><p><b class="when"></b> <span class="did"></span></p><button type="button" class="cancel" title="Close (Esc)" aria-label="Close without saving">${CROSS}</button></div>
+    <textarea rows="2" maxlength="600" aria-label="What to change"></textarea>
+    <div class="tools">
+      <div class="shape" hidden><label title="Size">${icon('<path d="M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500l-4.500 4.500M2.500 13.500l4.500-4.500"/>')}<input type="number" class="size" aria-label="Size, in percent" min="1" max="2000" step="5" inputmode="decimal"><i>%</i></label><label title="Turn">${icon('<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2v3.2H9.8"/>')}<input type="number" class="turn" aria-label="Turn, in degrees" min="-180" max="180" step="1"><i>°</i></label></div>
+      <button type="button" class="many" aria-pressed="false" title="Pick several" aria-label="Pick several">${icon('<rect x="2.500" y="2.500" width="7" height="7" rx="1.500"/><path d="M12 6.500h1.500v7h-7V12"/>')}</button>
+      <button type="button" class="back" hidden>${icon('<path d="M5.500 3L2.500 6l3 3M2.500 6H9.500a3.500 3.500 0 0 1 0 7H6"/>')}</button>
+      <button class="main keep">Save <kbd>↵</kbd></button>
+    </div>
+  </form>`;
+
+/** The draft and its notes, in one screen: the film and its scenes, and the notes at its side. */
+export function toolHtml(i: {
+  name: string;
+  secs: string;
+  film: string;
+  strip: string;
+  /** How many notes the last draft had, and what was done with each. */
+  answers: number;
+  answered: string;
+}): string {
+  return `<div class="tool none-yet">
+  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p><button type="button" class="see-rest">Scene by scene</button></header>
+  <section class="work" aria-label="The draft">
+    <div class="stage">${i.film}<div class="aim"></div></div>
+    ${playerHtml}
+    ${i.strip}
+  </section>
+  <aside class="notes" aria-label="Notes">
+    <div class="tabs" role="tablist"><button type="button" role="tab" data-tab="mine">New notes <span class="count"></span></button>${i.answers ? `<button type="button" role="tab" data-tab="last">Your last notes <span>${String(i.answers)}</span></button>` : ""}</div>
+    <div class="page mine" data-page="mine"><div class="blank"><p>Nothing yet. Stop the film where something is off and click it, or click a whole scene under the film.</p><p>Your agent changes the film and shows you a new draft. The final video is rendered in full quality only when you ask for it.</p></div><ol></ol></div>
+    ${i.answered}
+    <div class="foot"><button type="button" class="none">I wouldn't change anything</button><button type="button" class="main send" disabled>Send to your agent</button><p class="said" role="status"></p>
+      <div class="copy" hidden><textarea readonly aria-label="Your notes, to paste in the chat"></textarea><button type="button">Copy</button></div></div>
+  </aside>
+  ${composeHtml}
+</div>`;
+}
 
 export const notesScript = (i: {
   stamp: string;
@@ -204,16 +207,19 @@ export const notesScript = (i: {
   width: number;
   height: number;
   layers: Layers;
+  scenes: StripScene[];
+  /** Frames where something begins or ends, besides the scenes: a stretch catches on them. */
+  stops: number[];
 }) => `
   (() => {
     const STAMP = ${JSON.stringify(i.stamp)}, FPS = ${String(i.fps)}, LAST = ${String(Math.max(0, i.frames - 1))}, W = ${String(i.width)}, H = ${String(i.height)};
     // Names come from the film: no "<" of theirs may end this script.
     const LAYERS = ${JSON.stringify(i.layers).replaceAll("<", "\\u003c")};
-    const box = document.querySelector(".notes:not(.earlier)"), stage = document.querySelector(".stage");
+    const tool = document.querySelector(".tool"), panel = tool.querySelector(".notes"), stage = document.querySelector(".stage");
     const film = stage.querySelector("video"), aim = stage.querySelector(".aim");
-    const $ = (s) => box.querySelector(s);
-    const add = $(".add"), compose = $(".compose"), when = $(".when"), text = $(".compose textarea");
-    const list = $("ol"), send = $(".send"), none = $(".none"), said = $(".said"), copy = $(".copy");
+    const pop = tool.querySelector(".compose"), $ = (s) => pop.querySelector(s) || tool.querySelector(s);
+    const add = $(".add"), compose = $(".compose"), when = $(".when"), text = pop.querySelector("textarea"), hint = tool.querySelector(".hint");
+    const list = tool.querySelector(".mine ol"), send = $(".send"), none = $(".none"), said = $(".said"), copy = $(".copy");
     const key = "mgv-notes-" + STAMP;
     let notes = [], open = null, busy = false;
     // A reload doesn't lose what was written on this draft.
@@ -223,7 +229,7 @@ export const notesScript = (i: {
     const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t !== undefined) e.textContent = t; return e; };
 
     // ── The player: ours, so nothing covers the frame and it can move one frame at a time.
-    const player = document.querySelector(".player"), $p = (s) => player.querySelector(s);
+    const player = tool.querySelector(".player"), $p = (s) => player.querySelector(s);
     const toggle = $p(".toggle"), range = $p("input"), clock = $p("output"), sound = $p(".sound"), full = $p(".full");
     film.controls = false; player.hidden = false; range.max = String(LAST);
     full.hidden = !film.requestFullscreen;
@@ -233,28 +239,39 @@ export const notesScript = (i: {
       const f = frameNow();
       range.value = String(f); range.setAttribute("aria-valuetext", secs(f));
       clock.textContent = secs(f) + " / " + secs(LAST + 1);
-      if (!film.paused) requestAnimationFrame(tick);
+      needle.style.left = (f + 0.5) / (LAST + 1) * 100 + "%";
+      if (film.paused) return;
+      // Being written about, a stretch plays over and over.
+      if (open && open.span && (f >= open.span.to - 1 || f < open.span.from)) film.currentTime = (open.span.from + 0.5) / FPS;
+      requestAnimationFrame(tick);
     };
     const playing = () => {
-      toggle.textContent = film.paused ? "Play" : "Pause";
+      toggle.dataset.on = String(!film.paused); toggle.setAttribute("aria-label", film.paused ? "Play" : "Pause"); idle();
       aim.classList.toggle("playing", !film.paused);
       // On a whole frame: what is marked is what is seen.
       if (film.paused && !film.ended) go(frameNow());
+      if (film.ended && open && open.span) { film.currentTime = (open.span.from + 0.5) / FPS; film.play().catch(() => {}); return; }
       hover(null); tick();
     };
-    const play = () => { if (open) return; if (film.paused) film.play().catch(() => {}); else film.pause(); };
+    const play = () => { away(); if (film.paused) film.play().catch(() => {}); else film.pause(); };
     toggle.onclick = play;
-    $p(".back").onclick = () => go(frameNow() - 1);
-    $p(".on").onclick = () => go(frameNow() + 1);
-    range.oninput = () => go(Number(range.value));
-    sound.onclick = () => { film.muted = !film.muted; sound.textContent = film.muted ? "Unmute" : "Mute"; sound.setAttribute("aria-pressed", String(film.muted)); };
+    $p(".back").onclick = () => { away(); go(frameNow() - 1); };
+    $p(".on").onclick = () => { away(); go(frameNow() + 1); };
+    range.oninput = () => { const to = Number(range.value); away(); go(to); };
+    sound.onclick = () => { film.muted = !film.muted; sound.dataset.off = String(film.muted); sound.setAttribute("aria-pressed", String(film.muted)); };
     full.onclick = () => film.requestFullscreen().catch(() => {});
     document.addEventListener("fullscreenchange", () => { film.controls = document.fullscreenElement === film; });
     document.addEventListener("keydown", (e) => {
-      if (e.key !== " " || (e.target !== document.body && e.target !== range)) return;
+      const free = e.target === document.body || e.target === range;
+      if (free && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === "n") { e.preventDefault(); if (!open) start(null); return; }
+      if (e.key === "Escape" && open) return stop();
+      if (e.key !== " " || !free) return;
       e.preventDefault(); play();
     });
     film.addEventListener("play", playing); film.addEventListener("pause", playing);
+
+    /** The frame in front of them: a note about a thing stays on its own. */
+    const shownAt = () => open && !open.span ? open.frame : frameNow();
 
     // ── What is on the frame: marked under the pointer, picked with a click.
     const layersAt = (f) => { const v = LAYERS.at[f]; return (typeof v === "number" ? LAYERS.at[v] : v) || []; };
@@ -394,7 +411,7 @@ export const notesScript = (i: {
 
     aim.addEventListener("pointermove", (e) => {
       if (e.pointerType === "touch" || !film.paused || busy || drag) return;
-      const p = placeOf(e), f = open ? open.frame : frameNow(), top = under(f, p.x * W, p.y * H)[0], held = heldAt(p);
+      const p = placeOf(e), f = shownAt(), top = under(f, p.x * W, p.y * H)[0], held = heldAt(p);
       aim.classList.toggle("can", Boolean(top || held) && !adds(e));
       hover(top && !(open && open.picks.some((q) => q.layer === top.k)) && !(held && changed(held)) ? top.l : null);
     });
@@ -456,7 +473,7 @@ export const notesScript = (i: {
     /** Everything changed on this frame, as it was left. */
     const ghosts = () => {
       stage.querySelectorAll(".veil, .ghost").forEach((g) => g.remove());
-      const now = open ? open.frame : frameNow();
+      const now = shownAt();
       if (!film.paused) return;
       const all = notes.filter((n, k) => !(open && open.at === k)).concat(open || []).filter((n) => n.frame === now);
       const mine = new Set(open ? open.picks.map((q) => q.layer) : []);
@@ -553,7 +570,7 @@ export const notesScript = (i: {
     const touched = (n) => n.at !== null ? moved(n) : n.picks.some((q) => JSON.stringify(q) !== JSON.stringify(before(n.frame, q.layer) || { layer: q.layer }));
     /** Keeps the note being written, to go on with another; without words, only if it changes something. */
     const keep = (t) => {
-      const { at, frame, point, picks } = open, n = { frame, point, picks, text: t };
+      const { at, frame, point, picks, span } = open, n = { frame, point, picks, text: t, ...(span ? { span } : {}) };
       if (at === null) notes.push(n); else notes[at] = n;
       // What this one says of a thing takes the place of what others said: one left with nothing to say goes.
       const mine = new Set(picks.map((q) => q.layer));
@@ -574,7 +591,7 @@ export const notesScript = (i: {
     aim.addEventListener("pointerdown", (e) => {
       dropped = false;
       if (e.button !== 0 || !e.isPrimary || busy || !film.paused || drag) return;
-      const p = placeOf(e), f = open ? open.frame : frameNow(), add = adds(e), held = !(e.shiftKey || e.metaKey || e.ctrlKey) && heldAt(p);
+      const p = placeOf(e), f = shownAt(), add = adds(e), held = !(e.shiftKey || e.metaKey || e.ctrlKey) && heldAt(p);
       // A finger scrolls the page, until it has picked something.
       if (e.pointerType === "touch" && !held && !many) return;
       if (!open && notes.length >= 30) return;
@@ -595,7 +612,7 @@ export const notesScript = (i: {
       const cx = e.clientX - drag.x, cy = e.clientY - drag.y;
       if (!drag.on) {
         if (Math.hypot(cx, cy) < 5) return;
-        if (drag.k !== null || (drag.box && !drag.add)) settle();
+        if (open && open.span) leave(); else if (drag.k !== null || (drag.box && !drag.add)) settle();
         drag.fresh = !open;
         if (!open) { if (notes.length >= 30) { drag = null; return; } start(null, true); }
         if (typeof drag.k === "number") { open.picks = [take(drag.k)]; open.point = drag.p; open.behind = false; }
@@ -622,7 +639,7 @@ export const notesScript = (i: {
       if (!drag || e.pointerId !== drag.id) return;
       const d = drag;
       drag = null; if (open) marks(); aim.classList.remove("held"); stage.classList.remove("drawing"); aim.style.cursor = ""; unguide();
-      if (!d.on) return;
+      place(); if (!d.on) return;
       if (e.type === "pointercancel") { open.picks = d.was; tell(); pins(); } else dropped = true;
       // A box around nothing picks nothing.
       if (!open.picks.length && d.fresh) { open = null; draw(); return; }
@@ -701,7 +718,8 @@ export const notesScript = (i: {
       // The round handle goes under it, or on the first side with room in the frame.
       const away = 30 / k, spots = [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([x, y]) => ({ x, y, at: spin(x * (o.w / 2 + away), y * (o.h / 2 + away), o.turn) }));
       const fits = ({ x, y, at }) => !(y === 1 && flag.classList.contains("below") && room.w * k < 320) && !(x === 0 && y === -1 && room.w * k < 320) && o.cx + at.x > 14 / k && o.cx + at.x < W - 14 / k && o.cy + at.y > 14 / k && o.cy + at.y < H - 14 / k;
-      const { x, y } = spots.find(fits) || { x: 0, y: 0 }, knob = corners.lastChild;
+      const clear = ({ at }) => !layersNow(open.frame).some((l, j) => !on.has(j) && l[3] * l[4] < W * H * 0.4 && o.cx + at.x > l[1] - 12 / k && o.cx + at.x < l[1] + l[3] + 12 / k && o.cy + at.y > l[2] - 12 / k && o.cy + at.y < l[2] + l[4] + 12 / k);
+      const { x, y } = spots.find((s) => fits(s) && clear(s)) || spots.find(fits) || { x: 0, y: 0 }, knob = corners.lastChild;
       knob.style.left = "calc(" + (50 + x * 50) + "% + " + x * 30 + "px)"; knob.style.top = "calc(" + (50 + y * 50) + "% + " + y * 30 + "px)";
     };
     const pins = () => {
@@ -721,69 +739,71 @@ export const notesScript = (i: {
       else { aim.removeAttribute("tabindex"); aim.removeAttribute("role"); aim.removeAttribute("aria-label"); }
       if (open) { if (!some) put(open, String(open.at === null ? notes.length + 1 : open.at + 1)); }
       else notes.forEach((n, k) => { if (Math.abs(n.frame - now) <= FPS / 2) put(n, String(k + 1)); });
+      place();
     };
     const draw = () => {
       try { sessionStorage.setItem(key, JSON.stringify(notes)); } catch {}
       list.replaceChildren(...notes.map((n, k) => {
-        const li = el("li"), acts = el("div", "acts");
-        const act = (label, name, run) => { const b = el("button", "", label); b.type = "button"; b.setAttribute("aria-label", name + " note " + (k + 1)); b.onclick = run; acts.append(b); };
-        act(secs(n.frame), "Show", () => { go(n.frame); stage.scrollIntoView({ block: "nearest" }); });
-        act("Edit", "Edit", () => start(k));
-        act("Delete", "Delete", () => { notes.splice(k, 1); say(""); draw(); add.focus(); });
-        const words = el("div");
-        if (n.picks.length) words.append(el("p", "on", names(n) + (moved(n) ? ", " + went(n) : "")));
-        words.append(el("p", "", n.text));
-        li.append(el("span", "n", String(k + 1)), words, acts);
+        const li = el("li"), b = el("button", "note"), words = el("span", "words"); b.type = "button"; b.setAttribute("aria-label", "Edit note " + (k + 1) + ", at " + secs(n.frame));
+        if (open && open.at === k) li.className = "now";
+        words.append(el("span", "text", n.text)); if (n.span || n.picks.length) words.append(el("span", "about", n.span ? spanName(n.span) + ", " + stretch(n.span) : names(n) + (moved(n) ? ", " + went(n) : ""))); b.append(el("span", "num", String(k + 1)), words, el("span", "at", n.span ? "" : secs(n.frame)));
+        b.onclick = () => { leave(); const at = notes.indexOf(n); if (at >= 0) start(at); };
+        const x = el("button", "gone"); x.type = "button"; x.title = "Delete"; x.setAttribute("aria-label", "Delete note " + (k + 1)); x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+        x.onclick = () => { if (open && open.at === k) open = null; else leave(); const at = notes.indexOf(n); if (at >= 0) notes.splice(at, 1); say(""); draw(); };
+        li.append(b, x);
         return li;
       }));
       add.disabled = open !== null || notes.length >= 30;
-      send.disabled = busy || open !== null || notes.length === 0;
+      send.disabled = busy || notes.length === 0;
       none.hidden = notes.length > 0; none.disabled = busy || open !== null;
-      list.querySelectorAll("button").forEach((b) => { b.disabled = busy || open !== null; });
+      
       compose.hidden = open === null;
-      player.querySelectorAll("button, input").forEach((b) => { b.disabled = open !== null; });
-      add.parentElement.hidden = send.parentElement.hidden = open !== null;
+      
+      place(); idle(); count();
       pins();
     };
     const tell = () => {
       const n = open.picks.length, it = n > 1 ? "them" : "it";
       $(".shape").hidden = !n;
       if (n) for (const [field, v] of [[size, sizes()], [turn, turns()]]) if (document.activeElement !== field) field.value = v === null ? "" : String(field === size ? Math.round(v * 1000) / 10 : v);
-      $(".back").hidden = !moved(open); $(".back").textContent = "Put " + it + " back";
-      text.placeholder = moved(open) ? "Anything else about " + it + "? You can leave this empty" : n > 1 ? "Make these bigger" : "Hold this longer";
-      when.textContent = "At " + secs(open.frame) + (moved(open)
-        ? ", " + names(open) + ": " + went(open) + "."
-        : n
-        ? ", on " + names(open) + ". Drag " + it + " to move " + it + ", or pull a corner to resize " + it + "." + (many ? " Click others to add them." : open.behind ? " Click it again for what is behind it, or others with Shift to add them." : " Click others with Shift to add them.")
-        : many ? ". Click each thing, or draw a box around them."
-        : open.point ? ", where you clicked." : ". Click something in the film, or leave it for the whole moment.");
+      $(".back").hidden = !moved(open); $(".back").title = "Put " + it + " back"; $(".back").setAttribute("aria-label", $(".back").title);
+      text.placeholder = open.span ? (wholes(open.span).length === 1 ? "Do this scene another way" : "Make all of this faster") : moved(open) ? "Anything else about " + it + "? You can leave this empty" : n > 1 ? "Make these bigger" : "Hold this longer";
+      $(".num").textContent = String(open.at === null ? notes.length + 1 : open.at + 1);
+      $(".many").hidden = Boolean(open.span);
+      when.textContent = open.span ? spanName(open.span) : n > 2 ? n + " things" : n ? names(open) : open.point ? "This spot" : "This moment"; $(".did").textContent = open.span ? stretch(open.span) : moved(open) ? went(open) : secs(open.frame);
+      hint.textContent = open.span ? "Drag its ends to change it, or Shift+click another scene. Play repeats it." : many ? "Click each thing, or draw a box around them." : !n ? "Click something in the film to pick it, or write about " + (open.point ? "this spot." : "the whole moment.") : open.behind ? "Click it again for what is behind it. Shift+click adds others." : "Drag to move, corners resize, the round handle turns. Shift+click adds others.";
     };
     const start = (at, quiet) => {
       film.pause();
       open = at === null
-        ? { at, frame: frameNow(), point: null, picks: [] }
+        ? { at, frame: frameNow(), point: null, picks: [], span: null }
         : { ...notes[at], at };
       go(open.frame);
       text.value = at === null ? "" : notes[at].text;
       say(""); copy.hidden = true;
       draw(); tell(); if (!quiet) text.focus({ preventScroll: true });
     };
-    const stop = () => { open = null; several(false); draw(); add.focus({ preventScroll: true }); };
+    const stop = () => { open = null; several(false); draw(); range.focus({ preventScroll: true }); };
+    /** Looking around: a note about a stretch stays open. */
+    const away = () => { if (!(open && open.span)) leave(); };
+    /** Going on to something else keeps what was written, and drops a note with nothing in it. */
+    const leave = () => { if (!open) return; const t = text.value.trim() || (touched(open) ? meant(open) : ""); if (t || touched(open)) keep(t); open = null; several(false); draw(); };
     add.onclick = () => start(null);
     $(".cancel").onclick = stop;
     compose.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") stop();
-      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) compose.requestSubmit();
+      if (e.key === "Escape") { e.stopPropagation(); stop(); }
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches("textarea, input")) { e.preventDefault(); compose.requestSubmit(); }
     });
     aim.onclick = (e) => {
       if (dropped) { dropped = false; return; }
       if (busy) return;
       if (!film.paused) { film.pause(); return; }
+      if (open && open.span) leave();
       const p = placeOf(e), held = heldAt(p), add = adds(e);
       if (!add) {
         // On the copy they moved: it stays theirs.
         if (held && changed(held)) return;
-        const was = open; settle();
+        const was = open; if (open && text.value.trim() && (open.picks.length || open.point) && under(open.frame, p.x * W, p.y * H)[0]?.k !== open.picks[0]?.layer) leave(); else settle();
         // Away from it, on nothing: that was all.
         if (was && !open && !under(was.frame, p.x * W, p.y * H).length) return;
       }
@@ -804,22 +824,21 @@ export const notesScript = (i: {
     compose.addEventListener("submit", (e) => {
       e.preventDefault();
       const t = text.value.trim() || meant(open);
-      if (!t && !touched(open)) { say("Write what you would change.", true); text.focus(); return; }
-      keep(t);
-      say(""); stop();
+      if (!t && !touched(open)) { text.placeholder = "Write what you would change"; pop.classList.remove("empty"); pop.offsetWidth; pop.classList.add("empty"); text.focus(); return; }
+      keep(t); tab("mine"); say(""); stop();
     });
     film.addEventListener("timeupdate", pins);
     film.addEventListener("seeked", () => { pins(); tick(); });
 
     document.querySelectorAll("[data-see]").forEach((b) => {
-      b.onclick = () => { go(Number(b.dataset.see)); stage.scrollIntoView({ block: "nearest" }); };
+      b.closest("li").onclick = () => { leave(); go(Number(b.dataset.see)); };
     });
 
     const offer = (body) => {
       copy.hidden = false;
       const t = copy.querySelector("textarea");
       t.value = body.notes.length
-        ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + n.picks.map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (changed(q) ? " (" + saying(q) + ")" : "")).join("") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
+        ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + n.picks.map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (changed(q) ? " (" + saying(q) + ")" : "")).join("") + (n.span ? ", on " + spanName(n.span) + ", from " + stretch(n.span) : "") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
         : "I wouldn't change anything in the draft.";
       copy.querySelector("button").onclick = async () => {
         t.select();
@@ -838,7 +857,60 @@ export const notesScript = (i: {
       } catch { offer(body); }
       finally { busy = false; draw(); }
     };
-    send.onclick = () => post({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)) });
+    send.onclick = () => (leave(), post)({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)) });
     none.onclick = () => post({ stamp: STAMP, notes: [] });
-    draw(); tick();
+    
+    ${stripScript(i.scenes, i.stops)}
+    // ── Where the note box goes: next to what is picked, never over it.
+    const small = matchMedia("(max-width: 819px)");
+    let seated = null;
+    function place() {
+      if (!open) { seated = null; pop.classList.remove("away", "docked"); return; }
+      if (small.matches) return;
+      pop.classList.toggle("away", Boolean(drag && drag.on)); if (drag) return;
+      const of = (list) => { const r = list.map((e) => e.getBoundingClientRect()).filter((r) => r.width || r.height); return r.length ? { l: Math.min(...r.map((q) => q.left)), t: Math.min(...r.map((q) => q.top)), r: Math.max(...r.map((q) => q.right)), b: Math.max(...r.map((q) => q.bottom)) } : null; };
+      const w = pop.offsetWidth, h = pop.offsetHeight, G = 12, bar = tool.querySelector(".bar").getBoundingClientRect().bottom;
+      const wall = panel.getBoundingClientRect().left, floor = player.getBoundingClientRect().top;
+      const thing = open.picks.length ? of([...stage.querySelectorAll(".ring.on, .veil")]) : of([...stage.querySelectorAll(".pin")]);
+      const all = open.picks.length ? of([...stage.querySelectorAll(".ring.on, .veil, .corners > *, .flag .tag")]) : thing;
+      const put = (x, y, from) => { pop.style.left = Math.round(x) + "px"; pop.style.top = Math.round(y) + "px"; pop.style.transformOrigin = from; };
+      const hits = (x, y, o) => x < o.r + 4 && x + w > o.l - 4 && y < o.b + 4 && y + h > o.t - 4;
+      pop.classList.remove("docked");
+// About time and not a place, it goes in the panel, level with the scenes: nothing of the film is covered.
+      if (!thing) { seated = null; pop.classList.add("docked"); return put(wall + G, Math.max(bar + G, panel.querySelector(".foot").getBoundingClientRect().top - h - G), "0 100%"); }
+      // It stays where it is while that works: writing a number doesn't make it jump.
+      if (seated && seated.n === open.at && seated.f === open.frame && !hits(seated.x, seated.y, all) && seated.y + h <= innerHeight - G) return put(seated.x, seated.y, seated.o);
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      // Best where it hides nothing else that could be picked.
+      const k = aim.clientWidth / W, at0 = aim.getBoundingClientRect(), mine = new Set(open.picks.map((q) => q.layer));
+      const others = layersNow(open.frame).filter((l, j) => !mine.has(j) && l[3] * l[4] < W * H * 0.4).map(([, x, y, w, h]) => ({ l: at0.left + x * k, t: at0.top + y * k, r: at0.left + (x + w) * k, b: at0.top + (y + h) * k }));
+      const over = (x, y) => others.reduce((sum, q) => sum + Math.max(0, Math.min(x + w, q.r) - Math.max(x, q.l)) * Math.max(0, Math.min(y + h, q.b) - Math.max(y, q.t)), 0);
+      for (const [o, low] of [[all, floor], [all, innerHeight - G], [thing, innerHeight - G]]) {
+        const y = clamp(thing.t, bar + 4, Math.max(bar + 4, low - h)), xs = [(o.l + o.r) / 2 - w / 2, o.l, o.r - w].map((v) => clamp(v, G, wall - w - G));
+        const spots = [[o.r + G, y, "0 24px"], [o.l - G - w, y, "100% 24px"], ...xs.map((x) => [x, o.b + G, "50% 0"]), ...xs.map((x) => [x, o.t - G - h, "50% 100%"]),
+          // Beside a tall film there is room that hides nothing.
+          [at0.right + G, y, "0 24px"], [at0.left - G - w, y, "100% 24px"]]
+          .filter(([x, y]) => x >= G && x + w <= wall - G && y >= bar + 4 && y + h <= low && !hits(x, y, o));
+        const [best] = spots.map((v) => [v, over(v[0], v[1])]).sort((a, b) => a[1] - b[1]);
+        if (best) { const [x, y, from] = best[0]; seated = { n: open.at, f: open.frame, x, y, o: from }; return put(x, y, from); }
+      }
+      // No room by it: at the top of the panel.
+      seated = null; pop.classList.add("docked"); put(wall + G, bar + G, "0 0");
+    }
+    // On a phone the box is a sheet over the keyboard, and the film shrinks to what is left.
+    const fit = () => { const v = window.visualViewport; tool.style.setProperty("--seen", (v ? v.height : innerHeight) + "px"); pop.style.setProperty("--lift", v ? Math.max(0, innerHeight - v.height - v.offsetTop) + "px" : "0px"); tool.style.setProperty("--sheet", open && small.matches ? pop.offsetHeight + "px" : "0px"); };
+    if (window.visualViewport) { visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
+    new ResizeObserver(() => { fit(); pins(); }).observe(stage); new ResizeObserver(() => { fit(); place(); }).observe(pop); addEventListener("resize", () => { fit(); pins(); });
+
+    function idle() { tool.classList.toggle("writing", Boolean(open)); markSpan(); if (open) return; hint.textContent = film.paused ? "Click what you would change, or drag it. For a whole scene, click it below." : "Click the film to stop on a moment."; }
+    const dots = tool.querySelector(".dots");
+    function count() {
+      tool.querySelector(".count").textContent = String(notes.length); tool.classList.toggle("none-yet", !notes.length);
+      dots.replaceChildren(...notes.map((n, k) => { const b = el("button", open && open.at === k ? "dot now" : "dot"); b.type = "button"; b.title = (k + 1) + ". " + n.text; b.setAttribute("aria-label", "Note " + (k + 1) + ", at " + secs(n.frame)); if (n.span) { b.classList.add("long"); b.style.left = n.span.from / (LAST + 1) * 100 + "%"; b.style.width = (n.span.to - n.span.from) / (LAST + 1) * 100 + "%"; } else b.style.left = (n.frame + 0.5) / (LAST + 1) * 100 + "%"; b.onclick = () => { leave(); const at = notes.indexOf(n); if (at >= 0) start(at); }; return b; }));
+    }
+    function tab(name) { tool.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name))); tool.querySelectorAll("[data-page]").forEach((p) => { p.hidden = p.dataset.page !== name; }); }
+    tool.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => tab(b.dataset.tab); });
+    tab(notes.length || !tool.querySelector(".last") ? "mine" : "last");
+    const seeRest = document.querySelector(".see-rest"), restEl = document.querySelector(".rest"); seeRest.onclick = () => { leave(); film.pause(); const on = restEl.hidden; restEl.hidden = !on; tool.classList.toggle("aside", on); seeRest.textContent = on ? "Back to the film" : "Scene by scene"; scrollTo(0, 0); };
+    fit(); draw(); tick();
   })();`;

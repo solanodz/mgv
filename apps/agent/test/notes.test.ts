@@ -230,6 +230,47 @@ describe("notes on a draft", () => {
     expect(notesOn(workDir, "promo")).toBeNull();
   });
 
+  it("about a whole scene or some frames, reach the agent with the stretch and its beats", async () => {
+    const send = (note: object) =>
+      saveNotes(workDir, "promo", { stamp: STAMP, notes: [{ frame: 70, point: null, ...note }] });
+    const night = { span: { from: 60, to: 120 }, text: "At night" };
+    expect(send(night)).toEqual({ ok: true });
+    expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({
+      notes: [{ span: { from: 60, to: 120, beats: [{ id: "ending", whole: true }] } }],
+    });
+
+    expect(send({ span: { from: 30, to: 120 }, text: "Faster" })).toEqual({ ok: true });
+    expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({
+      notes: [
+        {
+          span: {
+            beats: [
+              { id: "hook", whole: false },
+              { id: "ending", whole: true },
+            ],
+          },
+        },
+      ],
+    });
+    // The next draft measures every beat under it.
+    saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "Both are shorter." }]);
+    const now = [
+      { id: "hook", from: 0, to: 60 },
+      { id: "ending", from: 60, to: 100 },
+    ];
+    expect(noteBeats(workDir, "promo", now)).toEqual([
+      "hook: 60 frames, now the same",
+      "ending: 60 frames, now 40 (-20)",
+    ]);
+
+    for (const span of [
+      { from: 60, to: 121 },
+      { from: 80, to: 80 },
+      { from: 0, to: 60 },
+    ])
+      expect(send({ span, text: "Faster" }).ok).toBe(false);
+  });
+
   it("that resize and turn a thing reach the agent with both, and how it was already turned", () => {
     const at = Array.from({ length: 120 }, (_, i) =>
       i === 70 ? [[0, 100, 100, 173, 173, 30, 5, 160, 160]] : [],

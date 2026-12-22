@@ -19,6 +19,11 @@ const Sent = z.strictObject({
         point: z
           .strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
           .nullable(),
+        /** The stretch of the film it is about, a whole scene or some frames: `to` isn't in it. */
+        span: z
+          .strictObject({ from: z.number().int().min(0), to: z.number().int().min(1) })
+          .refine((s) => s.to > s.from, "A stretch ends after it starts.")
+          .optional(),
         /** The things on that frame they picked: each by its place in the draft's layers. */
         picks: z
           .array(
@@ -56,9 +61,14 @@ type Saved = Notes & {
   seal: string;
   /** The beat each note falls in, on the draft it was written on. */
   beats: ({ id: string; frames: number; from?: number } | null)[];
+  /** The beats each note's stretch goes over, for those about one. */
+  over?: Over[][];
   /** What each note is about, when they picked it: as it was measured on that draft. */
   picked?: Picked[][];
 };
+
+/** A beat under a stretch: how long it was, and whether the stretch has all of it. */
+type Over = { id: string; frames: number; whole: boolean };
 
 export type Picked = {
   kind: "words" | "media" | "component" | "drawing";
@@ -112,7 +122,7 @@ type Drafted = {
 const notesFile = (workDir: string, name: string) => join(workDir, name, "notes.json");
 const answersFile = (workDir: string, name: string) => join(workDir, name, "answers.json");
 const statement = (name: string, at: string, n: Notes, picked?: Picked[][]) =>
-  `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text]), ...(picked ? [picked] : [])])}`;
+  `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text, ...(x.span ? [x.span.from, x.span.to] : [])]), ...(picked ? [picked] : [])])}`;
 
 /** The film's draft as it was last rendered. */
 function draftOf(workDir: string, name: string): Drafted | null {
@@ -141,6 +151,20 @@ function layerOf(workDir: string, name: string, frame: number, layer: number): P
   } catch {
     return null;
   }
+}
+
+/** The beats a stretch goes over. A beat reaches until the next one begins, its handoff included. */
+function beatsUnder(
+  beats: NonNullable<Drafted["beats"]>,
+  span: { from: number; to: number } | undefined,
+): Over[] {
+  if (!span) return [];
+  return beats.flatMap((b, i) => {
+    const to = beats[i + 1]?.from ?? b.to;
+    return b.from < span.to && to > span.from
+      ? [{ id: b.id, frames: b.to - b.from, whole: span.from <= b.from && span.to >= to }]
+      : [];
+  });
 }
 
 /** Saves what the person sent from the draft's page. Notes on an older draft are refused. */
@@ -173,11 +197,21 @@ export function saveNotes(
       errors: [{ path: "stamp", message: "There is a newer draft: reload the page to see it." }],
     };
   const end = draft.frames;
-  const past = parsed.data.notes.findIndex((n) => end !== undefined && n.frame >= end);
+  const past = parsed.data.notes.findIndex(
+    (n) => end !== undefined && (n.frame >= end || (n.span?.to ?? 0) > end),
+  );
   if (past >= 0)
     return {
       ok: false,
       errors: [{ path: `notes.${String(past)}.frame`, message: "That is after the film ends." }],
+    };
+  const apart = parsed.data.notes.findIndex(
+    ({ frame, span }) => span && (frame < span.from || frame >= span.to),
+  );
+  if (apart >= 0)
+    return {
+      ok: false,
+      errors: [{ path: `notes.${String(apart)}.frame`, message: "That is outside its stretch." }],
     };
   const at = new Date().toISOString();
   const found = parsed.data.notes.map((n) =>
@@ -216,6 +250,9 @@ export function saveNotes(
       const b = draft.beats?.find((x) => n.frame >= x.from && n.frame < x.to);
       return b ? { id: b.id, frames: b.to - b.from, from: b.from } : null;
     }),
+    ...(parsed.data.notes.some((n) => n.span)
+      ? { over: parsed.data.notes.map(({ span }) => beatsUnder(draft.beats ?? [], span)) }
+      : {}),
     ...(any ? { picked: any } : {}),
   };
   writeFileSync(notesFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
@@ -231,12 +268,20 @@ function lastSent(workDir: string, name: string): Saved | null {
       at,
       seal: mark,
       beats,
+      over,
       picked,
       ...rest
     } = JSON.parse(readFileSync(file, "utf8")) as Saved;
     const parsed = Sent.safeParse(rest);
     if (!parsed.success || !sealed(statement(name, at, parsed.data, picked), mark)) return null;
-    return { ...parsed.data, at, seal: mark, beats, ...(picked ? { picked } : {}) };
+    return {
+      ...parsed.data,
+      at,
+      seal: mark,
+      beats,
+      ...(over ? { over } : {}),
+      ...(picked ? { picked } : {}),
+    };
   } catch {
     return null;
   }
@@ -262,6 +307,14 @@ const told = (sent: Saved) =>
       note: i + 1,
       frame: n.frame,
       ...(beat ? { beat: beat.id } : {}),
+      ...(n.span
+        ? {
+            span: {
+              ...n.span,
+              beats: (sent.over?.[i] ?? []).map(({ id, whole }) => ({ id, whole })),
+            },
+          }
+        : {}),
       point: n.point,
       ...(picked?.length ? { picked } : {}),
       text: n.text,
@@ -321,6 +374,7 @@ export function answeredNotes(workDir: string, name: string) {
     const beat = sent.beats[a.note - 1];
     if (!n) return [];
     const from = beat?.from;
+    const over = (sent.over?.[a.note - 1] ?? []).map(({ id, frames }) => ({ id, frames }));
     const things = (n.picked ?? []).flatMap(({ move, resize, rotate, ...thing }) =>
       move || resize || rotate
         ? [
@@ -340,6 +394,7 @@ export function answeredNotes(workDir: string, name: string) {
         ...a,
         text: n.text,
         ...(beat ? { beat: { id: beat.id, frames: beat.frames } } : {}),
+        ...(n.span ? { span: n.span, over } : {}),
         ...(things.length
           ? { moved: { frame: n.frame, ...(from === undefined ? {} : { from }), things } }
           : {}),
@@ -355,7 +410,9 @@ export function noteBeats(
   beats: { id: string; from: number; to: number }[],
 ): string[] {
   const noted = new Map(
-    answeredNotes(workDir, name).flatMap((n) => (n.beat ? [[n.beat.id, n.beat.frames]] : [])),
+    answeredNotes(workDir, name).flatMap((n) =>
+      (n.over ?? (n.beat ? [n.beat] : [])).map((b) => [b.id, b.frames] as const),
+    ),
   );
   return [...noted].map(([id, was]) => {
     const b = beats.find((x) => x.id === id);

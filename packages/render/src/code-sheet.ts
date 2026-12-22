@@ -426,6 +426,8 @@ export type NoteAsked = {
   note: number;
   frame: number;
   point: { x: number; y: number } | null;
+  /** The stretch of the film it is about, when it is about one. */
+  span?: { from: number; to: number };
   /** What they picked, each with what they did to it. */
   picked?: (PointedAt & Change)[];
 };
@@ -433,9 +435,24 @@ export type NoteShown = {
   note: number;
   /** Its frame, with every note on that frame marked by its number. */
   picture: string;
+  /** Frames of its stretch, from its first to its last. */
+  across?: { frame: number; picture: string }[];
   /** What is where they pointed, the most specific first; empty with nothing clear there. */
   on: PointedAt[];
 };
+
+/** How many frames show a stretch: enough to see what happens in it. */
+const ACROSS = 6;
+const acrossOf = ({ span }: NoteAsked) =>
+  span
+    ? [
+        ...new Set(
+          Array.from({ length: ACROSS }, (_, i) =>
+            Math.round(span.from + ((span.to - 1 - span.from) * i) / (ACROSS - 1)),
+          ),
+        ),
+      ]
+    : [];
 
 /** The exact frame of each of the person's notes, marked, and what they pointed at in it. */
 export async function codeNotes({
@@ -488,7 +505,7 @@ export async function codeNotes({
       serveUrl,
       inputProps,
       browser,
-      frames: [...new Set(notes.map((n) => n.frame))].sort((a, b) => a - b),
+      frames: [...new Set(notes.flatMap((n) => [n.frame, ...acrossOf(n)]))].sort((a, b) => a - b),
       dir: outDir,
       longest: 1280,
     });
@@ -498,6 +515,14 @@ export async function codeNotes({
     return notes.map((n) => ({
       note: n.note,
       picture: join(outDir, lookFile(n.frame)),
+      ...(n.span
+        ? {
+            across: acrossOf(n).map((frame) => ({
+              frame,
+              picture: join(outDir, lookFile(frame)),
+            })),
+          }
+        : {}),
       on: n.picked ?? pointed.get(String(n.note)) ?? [],
     }));
   } finally {

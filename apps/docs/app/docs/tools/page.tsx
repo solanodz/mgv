@@ -112,7 +112,7 @@ const filming: Tool[] = [
     takes: ["name"],
     does: "Waits for you to send, from the Look page, what you would change in the draft. Sending notes never approves the film.",
     returns:
-      "Each note with its frame, its beat, your words, what you pointed at and a picture of the frame with the note marked. They are for that draft only.",
+      "Each note with its frame, its beat, your words, what you pointed at and a picture of the frame with the note marked. A note about a whole scene, or some frames of the film, comes with that stretch and pictures along it. They are for that draft only.",
   },
   {
     name: "render_video",

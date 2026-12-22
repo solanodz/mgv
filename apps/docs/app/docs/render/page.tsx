@@ -44,9 +44,17 @@ export default function Render() {
                 with Shift. Drag what you picked to show where it should be, pull a corner to change
                 its size, or turn it with the round handle: the film stays as it is, and the note
                 says how far. The next draft is measured to tell you whether everything is there.
-                When you send your notes, the agent gets each one with its moment, what you pointed
-                at and a picture of it. The next draft shows your notes again, each with what was
-                done, or why it wasn&apos;t. Sending notes never approves the film.
+              </P>
+              <P>
+                For a bigger change, use the scenes under the film. Click one to write about all of
+                it, add the ones next to it with Shift, or drag across them for just some frames and
+                pull the ends to adjust. Play repeats what you chose while you write.
+              </P>
+              <P>
+                When you send your notes, the agent gets each one with its moment, or its stretch of
+                the film, what you pointed at and pictures of it. The next draft shows your notes
+                again, each with what was done, or why it wasn&apos;t. Sending notes never approves
+                the film.
               </P>
               <P>
                 Or tell the agent in the chat, as often as you like. Each change is a new draft,
