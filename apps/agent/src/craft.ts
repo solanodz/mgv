@@ -54,6 +54,7 @@ The page you are making the film of:
 - \`files\`: \`{ images[], videos[], components[] }\`, what the extraction holds.
 - \`layers\`: the videos separate_video took apart, by their file: \`layers["footage/talk-1a2b3c4d.mp4"]\`. See Behind the person.
 - \`captions\`: what is said in the videos with a transcript (add_transcript), by their file: \`captions["footage/talk-1a2b3c4d.mp4"]\`, with its \`lines\`, each a list of words \`{ text, from, to }\` in seconds of the video. See Captions.
+- \`cuts\`: what the person cut out of those same videos, by their file: \`cuts["footage/talk-1a2b3c4d.mp4"]\`. With nothing cut it is there too. See Cuts.
 - \`asset(path)\`: the address of a file of the extraction, such as \`asset("videos/abc.webm")\`, \`asset("footage/talk-1a2b3c4d.mp4")\` (a video the person gave), \`asset("components/card-ax6.png")\` or \`asset("logo.svg")\`. Every picture and video goes through \`asset\`.
 
 ### mgv:kit
@@ -69,6 +70,7 @@ Helpers, none required:
 - \`<Sound id="whoosh-medium-soft" from={96} volume={0.5} rate={1} />\`: a sound effect from a frame. See Sound.
 - \`<Layered video={layers["…"]}>…</Layered>\`: a video with what you put between its background and who is in it. See Behind the person.
 - \`<Captions of={captions["…"]} />\`: what is said, written as it is said. See Captions.
+- \`cutting(cuts["…"], { durationInFrames, fps })\` and \`<WithCuts by={talk}>…</WithCuts>\`: a video of someone talking, without what the person cut. See Cuts.
 - \`<Drawn from="card-ax6">…</Drawn>\`: wraps a component you redrew in code, so the frames know it is that component of the page. It takes no room. Use it on every redrawn component: a beat is checked for showing its material.
 
 ## Motion graphics, the craft
@@ -163,12 +165,60 @@ A video of someone talking is watched without sound more often than with it. Whe
 </Sequence>
 \`\`\`
 
-- Put it in the same Sequence as the video, with the same \`trimBefore\`: that keeps it in step, also when a stretch is cut out. It goes after the video or its \`<Layered>\`, over everything.
+- Put it in the same Sequence as the video, with the same \`trimBefore\`: that keeps it in step. Both go inside \`<WithCuts>\`: see Cuts. It goes after the video or its \`<Layered>\`, over everything.
 - \`top\` is where it sits, in pixels from the top; left out, low in the frame. Keep it off faces, and off the words of the film. \`size\` scales it (1 as it is).
 - \`without={[["taxes", 279, 322]]}\` leaves out a word the film shows large, from one frame of the Sequence to another: nobody reads the same word twice, and said again later it is written. A word alone, \`without={["taxes"]}\`, is left out wherever it is said.
 - \`hide={[[90, 140]]}\` leaves stretches without captions, in frames of the Sequence, when something on screen already says it.
 - Its words and its look are the person's: don't rewrite them, and don't draw captions of your own.
 - Move with what is said: \`captions["…"].lines\` has when each word is said, so a word can land behind the person, or a drawing start, on its frame (seconds × fps, less \`trimBefore\`).
+
+### Cuts
+
+On the page of its captions, the person strikes words, lines and pauses of a video, and those stretches leave it: picture, sound, captions and all. They can do it, or undo it, at any moment. So every video with a transcript plays inside \`<WithCuts>\` from the first version, cut or not, and the film follows whatever they strike without being written again:
+
+\`\`\`tsx
+import { cutting, WithCuts, Captions, progress } from "mgv:kit";
+import { asset, captions, cuts } from "mgv:brand";
+
+const SRC = "footage/talk-1a2b3c4d.mp4";
+// How long the video plays with nothing cut, in frames.
+const talk = cutting(cuts[SRC], { durationInFrames: 686, fps: 30 });
+
+export const meta = { durationInFrames: talk.length + 60, fps: 30, width: 1080, height: 1920 };
+export const beats = [
+  { id: "problem", from: 0, to: talk.at(300) },
+  { id: "offer", from: talk.at(300), to: talk.length },
+  { id: "ending", from: talk.length, to: talk.length + 60 },
+];
+
+function Talk() {
+  const f = useCurrentFrame(); // the frame of the video whole, whatever was cut before it
+  return (
+    <>
+      <OffthreadVideo src={asset(SRC)} />
+      {talk.kept(279) && <Taxes at={progress(f, 279, 300)} />}
+      <Captions of={captions[SRC]} />
+    </>
+  );
+}
+
+export default function Film() {
+  return (
+    <>
+      <WithCuts by={talk}><Talk /></WithCuts>
+      <Sequence from={talk.length}><Ending /></Sequence>
+    </>
+  );
+}
+\`\`\`
+
+- Inside \`<WithCuts>\`, everything is written for the video whole: \`useCurrentFrame()\`, a \`<Sequence>\`'s from, \`during\`, \`without\`, a word's time × fps. It skips what was cut by itself, the same frames for all of it. Put in there the video or its \`<Layered>\`, its \`<Captions>\`, and all that is timed to what is said, \`<Sound>\` too. Never subtract a cut yourself.
+- Outside it, frames are the film's. \`talk.length\` is how long it lasts now, and \`talk.at(frame)\` where a frame of the video whole is now: the film's length, its beats and what comes after are taken from them, never typed. \`talk.kept(frame)\` says whether a frame is still there: ask it for a large word or a drawing that goes with a word, on the frame that word starts, so it goes when the word does.
+- \`trimBefore\` is the one you give the video, when it starts further in: \`cutting(cuts[SRC], { durationInFrames: 180, fps: 30, trimBefore: 60 })\`. In a Sequence of its own, \`<WithCuts>\` goes inside it, and the Sequence lasts \`talk.length\`.
+- \`without: [[300, 420]]\` takes out more, in the same frames: a scene of the video the person removed on the draft.
+- A beat whose words were all cut has no frames left, and is left out by itself.
+- The jump at a cut is the person's: don't cover it with a flash or a transition. An arrival that a cut falls in the middle of would jump: move it to one side.
+- The cuts are theirs alone. Don't cut a pause or an "um" they left, and don't leave the video outside \`<WithCuts>\` because nothing is cut yet.
 
 ## Sound
 

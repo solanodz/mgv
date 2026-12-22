@@ -40,7 +40,15 @@ import {
   motionFor,
   saveBrief,
 } from "./brief.ts";
-import { anglesPage, copyFaces, materialPage, storyPage, transcriptPage } from "@repo/render";
+import {
+  anglesPage,
+  copyFaces,
+  materialPage,
+  storyPage,
+  transcriptPage,
+  type Stretch,
+} from "@repo/render";
+import { makeSounds, proposeCuts, secondsOf } from "./cuts.ts";
 import {
   captionAccent,
   checkWords,
@@ -49,6 +57,8 @@ import {
   readSubtitles,
   saveTranscript,
   saveTranscriptChoice,
+  cutsFor,
+  isOut,
   transcriptOf,
   transcriptsIn,
   type Said,
@@ -209,6 +219,8 @@ export type StillsReport = {
   /** A film written as code: the beats it exports, and what each still shows. */
   beats?: { id: string; from: number; to: number }[];
   looks?: { frame: number; seen: Seen }[];
+  /** The beats it exports with no frame left: all that happened in them was cut. */
+  emptied?: string[];
   /** A film written as code, as pictures of small frames: whole, and around each handoff. */
   film?: string;
   handoffs?: string;
@@ -313,6 +325,8 @@ export type ToolContext = {
   }) => Promise<string>;
   /** Brings a person's video to what a film plays, at `to`, with a picture of it. */
   takeVideo?: (from: string, to: string, poster: string) => Promise<VideoFacts>;
+  /** Writes a video's sound as a .wav, silent in its cuts and soft around them; false with no sound. */
+  cutSound?: (video: string, cuts: Stretch[], out: string) => Promise<boolean>;
   /** Tells who and what is in a video apart from what is behind; null when nothing stands out. */
   cutVideo?: (p: {
     file: string;
@@ -1824,6 +1838,7 @@ export async function proposeSketches(ctx: ToolContext, reference: string, input
   const at = storyForSketches(ctx, reference);
   if ("error" in at) return { proposed: false, error: at.error };
   const { dir, picked, brief, story, beats } = at;
+  await readySounds(ctx, dir);
   const r = await checkSketches(ctx.workDir, reference, dir, input, beats);
   if (!r.ok)
     return {
@@ -2088,7 +2103,10 @@ async function layCaptions(ctx: ToolContext, reference: string, src: string): Pr
       timed: t.timed,
       lines: t.lines,
       ...(kept ? { kept } : {}),
-      version: t.chosen?.at ?? t.at,
+      seconds: video.seconds ?? t.lines.at(-1)?.at(-1)?.to ?? 0,
+      cuts: t.chosen?.cuts ?? [],
+      proposals: proposeCuts(t.lines.flat(), video.seconds ?? 0, t.timed),
+      version: t.at,
       others: transcriptsIn(dir).flatMap((o, i) =>
         o.src === src
           ? []
@@ -2106,6 +2124,35 @@ async function layCaptions(ctx: ToolContext, reference: string, src: string): Pr
   );
   return page;
 }
+
+/** How long a video of the material lasts, in seconds. */
+const lasts = (dir: string, src: string) =>
+  readDna(dir).media.videos.find((v) => v.file === src)?.seconds ?? Infinity;
+
+/** Records what the person said of a video's captions, and of what goes from the video. */
+export function keepTranscript(
+  workDir: string,
+  reference: string,
+  choice: unknown,
+  by: "page" | "chat",
+) {
+  const dir = referenceDir(workDir, reference);
+  const src = (choice as { src?: unknown } | null)?.src;
+  return saveTranscriptChoice(
+    dir,
+    choice,
+    by,
+    typeof src === "string" ? lasts(dir, src) : Infinity,
+  );
+}
+
+/** The sound of each video without what the person cut: made before what plays it is compiled. */
+const readySounds = (ctx: ToolContext, dir: string) =>
+  makeSounds(
+    dir,
+    cutsFor(dir).map(({ src, out }) => ({ src, cuts: out })),
+    ctx.cutSound ?? (() => Promise.resolve(false)),
+  );
 
 /** Each video's captions have an address of their own. */
 const serveCaptions = (ctx: ToolContext, reference: string, src: string, page: string) =>
@@ -2162,12 +2209,27 @@ function captionsSent(ctx: ToolContext, name: string) {
   const sent = captionsChanged(ctx, name).filter((c) => c.sent);
   if (!ref || !sent.length) return null;
   const source = join(paths(ctx, name).dir, "film.tsx");
-  const drawn = existsSync(source) && /<Captions\b/.test(readFileSync(source, "utf8"));
+  const text = existsSync(source) ? readFileSync(source, "utf8") : "";
+  const drawn = /<Captions\b/.test(text);
+  const videos = sent.map(({ src }) => {
+    const kept = transcriptKept(ctx, ref, src);
+    return "style" in kept
+      ? {
+          src,
+          style: kept.style,
+          corrected: kept.corrected,
+          ...(kept.cut ? { cut: kept.cut, seconds: kept.seconds } : {}),
+        }
+      : { src };
+  });
+  const cut = videos.some((v) => "cut" in v);
+  if (cut)
+    return {
+      videos,
+      next: `The person sent the captions from their page, and what they cut out of the video itself: cut has each stretch, in seconds of the video whole, with the words that went. ${/<WithCuts\b/.test(text) ? "render_stills takes it out of the film by itself. Before that, read film.tsx for what is left talking about it: a large word, a drawing or a scene that goes with words that were cut goes too (talk.kept), and so does a scene with nothing left in it." : `This film doesn't take cuts yet: play the video inside <WithCuts> and take every length from cutting() (get_film_craft, "Cuts"), then write_film_code.`}${drawn ? "" : " It shows no captions: write them in with <Captions>, unless they said they want none."} Cut nothing else. Then render_stills.`,
+    };
   return {
-    videos: sent.map(({ src }) => {
-      const kept = transcriptKept(ctx, ref, src);
-      return "style" in kept ? { src, style: kept.style, corrected: kept.corrected } : { src };
-    }),
+    videos,
     next: drawn
       ? "The person sent the captions from their page. render_stills puts them in the film by itself: change film.tsx only if it says those words somewhere else too (large behind someone, in without), then render_stills."
       : 'The person sent the captions, and this film doesn\'t show any: write them in with <Captions> (get_film_craft, "Captions"), then render_stills.',
@@ -2221,6 +2283,7 @@ export async function addTranscript(
   const served = await serveCaptions(ctx, reference, src, page);
   ctx.open?.(served ?? page);
   const address = served ?? pathToFileURL(page).href;
+  const could = proposeCuts(lines.flat(), video.seconds ?? 0, saved.timed);
   const unsure = checked.words.filter((w) => (w.sure ?? 1) < 0.6).map((w) => w.text);
   return {
     saved: true,
@@ -2230,8 +2293,18 @@ export async function addTranscript(
     lines: lines.map((l) => l.map((w) => w.text).join(" ")),
     // What the person is best asked about: names and rare words are where transcribers miss.
     ...(unsure.length ? { unsure } : {}),
+    // For the agent to know of, not to decide: they are taken or left on the page.
+    ...(could.length
+      ? {
+          couldGo: {
+            pauses: could.filter((c) => c.kind === "pause").length,
+            fillers: could.filter((c) => c.kind === "filler").length,
+            repeats: could.filter((c) => c.kind === "repeat").length,
+          },
+        }
+      : {}),
     said: { from: checked.words[0]?.from, to: checked.words.at(-1)?.to, video: video.seconds },
-    next: `Read the lines against what the video is about: when a word can't be right (a name, a term of theirs), tell the person which. Give them the page (${address}): they play it, correct it, pick how the captions look and press Send. ${served ? 'Call wait_for_choice with step "transcript" right away; if they answer in the chat, record it with choose_transcript.' : "When they answer in the chat, record it with choose_transcript."} Never pick or correct for them.${saved.timed === "line" ? " A subtitle file times lines, not words: no word is lit as it is said." : ""}`,
+    next: `Read the lines against what the video is about: when a word can't be right (a name, a term of theirs), tell the person which. Give them the page (${address}): they play it, correct it, pick how the captions look and press Send. ${served ? 'Call wait_for_choice with step "transcript" right away; if they answer in the chat, record it with choose_transcript.' : "When they answer in the chat, record it with choose_transcript."} Never pick, correct or cut for them.${could.length ? " couldGo is how many long pauses, fillers and repeats the page offers to cut from the video: they take each one or leave it there." : ""}${saved.timed === "line" ? " A subtitle file times lines, not words: no word is lit as it is said." : ""}`,
   };
 }
 
@@ -2242,6 +2315,9 @@ function transcriptKept(ctx: ToolContext, reference: string, src: string) {
   const was = transcriptOf(dir, src);
   if (!kept || !was) return { chosen: false, error: `There is no transcript of "${src}".` };
   const say = (l: Said[]) => l.map((w) => w.text).join(" ");
+  const cuts = kept.cuts ?? [];
+  const long = lasts(dir, src);
+  const lines = kept.lines.map((l) => l.filter((w) => !isOut(w, cuts))).filter((l) => l.length > 0);
   return {
     chosen: true,
     step: "transcript",
@@ -2252,19 +2328,23 @@ function transcriptKept(ctx: ToolContext, reference: string, src: string) {
       const now = say(kept.lines[i] ?? []);
       return say(l) === now ? [] : [{ was: say(l), now: now || "(no caption)" }];
     }),
-    lines: kept.lines.flatMap((l) =>
-      l.length
-        ? [
-            {
-              from: l[0]?.from,
-              to: l.at(-1)?.to,
-              text: say(l),
-              words: l.map((w) => [w.text, w.from]),
-            },
-          ]
-        : [],
-    ),
-    next: `In a sketch or a film, <Captions of={captions["${src}"]} /> beside the video writes them in their style, in step with it (get_film_craft, "Captions"). Times are in seconds of the video. A film already written takes the corrections when you write it again with write_film_code.`,
+    ...(cuts.length
+      ? {
+          cut: cuts.map((c) => ({
+            from: c[0],
+            to: c[1],
+            words: say(was.lines.flat().filter((w) => isOut(w, [c]))) || "(a pause)",
+          })),
+          seconds: { was: long, now: Math.round((long - secondsOf(cuts)) * 10) / 10 },
+        }
+      : {}),
+    lines: lines.map((l) => ({
+      from: l[0]?.from,
+      to: l.at(-1)?.to,
+      text: say(l),
+      words: l.map((w) => [w.text, w.from]),
+    })),
+    next: `In a sketch or a film, <Captions of={captions["${src}"]} /> beside the video writes them in their style, in step with it (get_film_craft, "Captions"). Times are in seconds of the video, whole.${cuts.length ? ' cut is what the person took out of the video itself, and lines is what is left: play the video inside <WithCuts> (get_film_craft, "Cuts"), and cut nothing else.' : ""} A film already written takes the corrections when you write it again with write_film_code.`,
   };
 }
 
@@ -2275,7 +2355,7 @@ export function chooseTranscript(ctx: ToolContext, reference: string, choice: un
       chosen: false,
       error: `"${reference}" is not a name: lowercase letters, digits and dashes.`,
     };
-  const r = saveTranscriptChoice(referenceDir(ctx.workDir, reference), choice, "chat");
+  const r = keepTranscript(ctx.workDir, reference, choice, "chat");
   if (!r.ok) return { chosen: false, errors: r.errors, next: "Fix the errors and choose again." };
   return transcriptKept(ctx, reference, (choice as { src: string }).src);
 }
@@ -2392,6 +2472,7 @@ export async function writeCodeFilm(
   writeFileSync(entry, source);
   // Taken before the film is compiled: captions sent meanwhile are still to come.
   const written = captionsNow(ctx, reference);
+  await readySounds(ctx, dir);
   const compiled = await compileFilm(entry, dir, reference);
   if (!compiled.ok)
     return {
@@ -2631,7 +2712,11 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     const beats = report.beats ?? [];
     // What the person took out on a draft may be gone; nothing else may.
     const out = removedBeats(ctx.workDir, name);
-    const gone = (id: string) => out.has(id) && !beats.some((b) => b.id === id);
+    // Nor can a scene stay once all that was said in it is cut.
+    const cut = cutsFor(referenceDir(ctx.workDir, ref)).filter((c) => c.out.length);
+    const emptied = cut.length ? (report.emptied ?? []) : [];
+    const gone = (id: string) =>
+      (out.has(id) || emptied.includes(id)) && !beats.some((b) => b.id === id);
     const want = [...kept.map((b) => b.id), ENDING].filter((id) => !gone(id));
     const told: StillFinding[] = [];
     const say = (label: string, message: string) =>
@@ -2647,6 +2732,13 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
         "beats",
         `The person removed ${left.join(", ")} and you answered that it is done, but the film still has it: take it out of film.tsx and of its beats. If they asked for it back since, answer that note again with done: false.`,
       );
+    const text = existsSync(source) ? readFileSync(source, "utf8") : "";
+    for (const { src } of cut)
+      if (text.includes(src) && !/<WithCuts\b/.test(text))
+        say(
+          "cuts",
+          `The person cut parts of "${src}" and the film still plays them: play it inside <WithCuts by={cutting(cuts["${src}"], …)}>, and take the film's length and beats from it (get_film_craft, "Cuts").`,
+        );
     const picks = chosenSketches(ctx.workDir, ref);
     const wrote = readPicks(ctx, name);
     const changed = picks && wrote ? picksChanged(wrote, picksOf(picks)) : [];
@@ -2682,6 +2774,7 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
   // What each look saw is for the checks above, not for the agent to read.
   const shown = { ...report };
   delete shown.looks;
+  delete shown.emptied;
   const record: StillsRecord = {
     hash: story.hash,
     at: new Date().toISOString(),

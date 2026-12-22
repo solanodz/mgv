@@ -236,12 +236,12 @@ export const notesScript = (i: {
     const caps = tool.querySelector(".caps"), sheet = tool.querySelector(".capsheet");
     if (caps && location.protocol.startsWith("http")) {
       const frame = sheet.querySelector("iframe");
-      const shut = () => { try { frame.contentDocument.querySelector("video").pause(); } catch {} sheet.close(); };
+      const shut = () => { try { frame.contentDocument.querySelector("video").pause(); } catch {} sheet.close(); home(); };
       caps.hidden = false;
       caps.onclick = (e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey) return;
         // What was typed there stays while it is closed: it is loaded once.
-        e.preventDefault(); film.pause(); if (!frame.src) frame.src = caps.href; sheet.showModal();
+        e.preventDefault(); film.pause(); if (!frame.src) frame.src = caps.href; sheet.showModal(); home();
       };
       sheet.querySelector(".shut").onclick = shut;
       sheet.addEventListener("cancel", (e) => { e.preventDefault(); shut(); });
@@ -258,6 +258,10 @@ export const notesScript = (i: {
     let notes = [], open = null, busy = false;
     // A reload doesn't lose what was written on this draft.
     try { notes = JSON.parse(sessionStorage.getItem(key)) || []; } catch {}
+    // What was sent isn't lost with this page: only the rest goes on to the next draft.
+    let sent = new Set();
+    try { sent = new Set(JSON.parse(sessionStorage.getItem(key + "-sent")) || []); } catch {}
+    const unsent = () => notes.filter((n) => !sent.has(JSON.stringify(n)));
     const say = (t, bad) => { said.textContent = t; said.className = bad ? "said bad" : "said"; };
     const secs = (f) => (f / FPS).toFixed(1) + " s";
     const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t !== undefined) e.textContent = t; return e; };
@@ -984,10 +988,11 @@ export const notesScript = (i: {
       try {
         const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const answer = await r.json().catch(() => null);
-        if (r.ok && answer && answer.ok) { copy.hidden = true; say(body.notes.length ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
+        if (r.ok && answer && answer.ok) { copy.hidden = true; sent = new Set(notes.map((n) => JSON.stringify(n))); try { sessionStorage.setItem(key + "-sent", JSON.stringify([...sent])); } catch {} say(body.notes.length ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
         else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
+        if (!r.ok) look();
       } catch { offer(body); }
-      finally { busy = false; draw(); }
+      finally { busy = false; draw(); if (fresh) tellFresh(); }
     };
     send.onclick = () => (leave(), post)({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)) });
     none.onclick = () => post({ stamp: STAMP, notes: [] });
@@ -1043,6 +1048,72 @@ export const notesScript = (i: {
     function tab(name) { tool.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name))); tool.querySelectorAll("[data-page]").forEach((p) => { p.hidden = p.dataset.page !== name; }); }
     tool.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => tab(b.dataset.tab); });
     tab(notes.length || !tool.querySelector(".last") ? "mine" : "last");
-    const seeRest = document.querySelector(".see-rest"), restEl = document.querySelector(".rest"); seeRest.onclick = () => { leave(); film.pause(); const on = restEl.hidden; restEl.hidden = !on; tool.classList.toggle("aside", on); seeRest.textContent = on ? "Back to the film" : "Scene by scene"; scrollTo(0, 0); };
-    fit(); draw(); tick();
+    const seeRest = document.querySelector(".see-rest"), restEl = document.querySelector(".rest"); seeRest.onclick = () => { leave(); film.pause(); const on = restEl.hidden; restEl.hidden = !on; tool.classList.toggle("aside", on); seeRest.textContent = on ? "Back to the film" : "Scene by scene"; scrollTo(0, 0); home(); };
+
+    // ── The next draft: said here when it is ready, and shown only when they ask for it.
+    const CARRY = "mgv-notes-carried";
+    let fresh = null, looking = false;
+    /** In front of what they are doing: over the captions, or on top of the notes. */
+    function home() {
+      if (!fresh) return;
+      if (sheet && sheet.open) sheet.querySelector("header").after(fresh);
+      else if (tool.classList.contains("aside")) tool.append(fresh);
+      else panel.prepend(fresh);
+      tellFresh();
+    }
+    function tellFresh() {
+      const n = unsent().length + (open && (text.value.trim() || touched(open)) && open.at === null ? 1 : 0);
+      let captions = false;
+      try { captions = Object.keys(sessionStorage).some((k) => k.startsWith("mgv-captions-")); } catch {}
+      fresh.querySelector("p").textContent = [n ? (n === 1 ? "The note you haven't sent goes with you." : "The " + n + " notes you haven't sent go with you.") : "", captions ? "What you changed in the captions is kept too." : ""].filter(Boolean).join(" ");
+    }
+    /** What they hadn't sent, told by its scene: on the next draft the frames are others. */
+    const carry = () => {
+      leave();
+      const list = unsent().map((n) => {
+        const k = Math.max(0, SCENES.findIndex((s) => n.frame < s.to)), s = SCENES[k] || { id: "", from: 0, to: LAST + 1 };
+        const about = n.picks.length ? names(n) + (moved(n) ? ", " + went(n) : "") : "";
+        const whole = n.span ? wholes(n.span).map((x) => x.id) : [];
+        return { scene: s.id, into: n.frame - s.from, text: about ? n.text.slice(0, Math.max(0, 597 - about.length)) + " (" + about.slice(0, 300) + ")" : n.text, point: n.picks.length ? null : n.point, ...(n.remove ? { remove: true } : {}), ...(n.span ? { whole, into2: n.span.from - s.from, long: n.span.to - n.span.from } : {}) };
+      });
+      try { if (list.length) sessionStorage.setItem(CARRY, JSON.stringify({ from: STAMP, list })); } catch {}
+    };
+    const bring = () => {
+      let kept = null;
+      try { kept = JSON.parse(sessionStorage.getItem(CARRY)); } catch {}
+      if (!kept || kept.from === STAMP) return;
+      try { sessionStorage.removeItem(CARRY); } catch {}
+      let came = 0;
+      for (const c of kept.list) {
+        const s = SCENES.find((x) => x.id === c.scene), whole = (c.whole || []).map((id) => SCENES.find((x) => x.id === id));
+        // The scene they were taking out is gone already.
+        if (notes.length >= 30 || (c.remove && (!whole.length || whole.includes(undefined)))) continue;
+        const inside = (v) => Math.min(LAST, Math.max(0, v)), base = s ? s.from : 0;
+        let span;
+        if (whole.length && !whole.includes(undefined)) span = { from: whole[0].from, to: whole[whole.length - 1].to };
+        else if (c.long && s) { const from = Math.min(s.to - 1, s.from + Math.max(0, c.into2)); span = { from, to: Math.min(LAST + 1, from + c.long) }; }
+        const frame = span ? Math.min(span.to - 1, Math.max(span.from, base + c.into)) : s ? Math.min(s.to - 1, base + c.into) : inside(c.into);
+        notes.push({ frame, point: c.point, picks: [], text: c.text, ...(span ? { span } : {}), ...(c.remove ? { remove: true } : {}) }); came++;
+      }
+      if (came) { tab("mine"); say(came === 1 ? "Your note came along. Check it on this draft, then send it." : "Your " + came + " notes came along. Check them on this draft, then send them."); }
+    };
+    async function look() {
+      if (looking || fresh) return;
+      looking = true;
+      try {
+        const r = await fetch("draft", { cache: "no-store" }), now = r.ok ? await r.json() : null;
+        if (now && now.stamp && now.stamp !== STAMP) {
+          fresh = el("div", "fresh"); fresh.setAttribute("role", "status");
+          const b = el("button", "main", "Show it"); b.type = "button"; b.onclick = () => { carry(); location.reload(); };
+          fresh.append(el("b", "", "The next draft is ready"), b, el("p")); document.title = "Next draft ready: " + document.title; home();
+        }
+      } catch {} finally { looking = false; }
+    }
+    if (location.protocol.startsWith("http")) {
+      let turn = 0;
+      setInterval(() => { if (!document.hidden || ++turn % 5 === 0) look(); }, 3000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
+    }
+    text.addEventListener("input", () => { if (fresh) tellFresh(); });
+    bring(); fit(); draw(); tick();
   })();`;

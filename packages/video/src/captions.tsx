@@ -1,7 +1,8 @@
 // What is said in a video, written on the film as it is said: the words the person corrected, in
 // the look they picked. The times are the video's, so it follows the video wherever it plays.
-import type { CSSProperties, ReactElement } from "react";
+import { useContext, type CSSProperties, type ReactElement } from "react";
 import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { CutContext, wordOut } from "./cuts.js";
 
 export type CaptionWord = { text: string; from: number; to: number };
 export type CaptionLines = {
@@ -69,6 +70,7 @@ export function Captions({
 }): ReactElement | null {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
+  const cut = useContext(CutContext)?.by.of;
   if (!of)
     throw new Error(
       'These captions are of no video: give captions["footage/…"] of a video with add_transcript.',
@@ -76,7 +78,10 @@ export function Captions({
   if (hide.some(([from, to]) => frame >= from && frame < to)) return null;
   const now = (frame + trimBefore) / fps;
   const line = lineAt(
-    of.lines,
+    // What was cut isn't said any more.
+    cut?.src.endsWith(of.src) && cut.out.length
+      ? of.lines.map((l) => l.filter((w) => !wordOut(w, cut.out))).filter((l) => l.length)
+      : of.lines,
     now,
     without.map((w) =>
       typeof w === "string" ? w : [w[0], (w[1] + trimBefore) / fps, (w[2] + trimBefore) / fps],

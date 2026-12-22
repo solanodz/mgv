@@ -79,6 +79,8 @@ export type CodeSheet = {
   /** How many frames the film has. */
   frames: number;
   beats: CodeBeat[];
+  /** The beats with no frame left. */
+  emptied: string[];
   seconds: number;
   /** What holds wrong as the film plays, with the stretch it holds for. */
   findings: HeldFinding[];
@@ -148,6 +150,7 @@ export async function codeSheet({
   let size: { width: number; height: number; fps: number };
   let total: number;
   let beats: CodeBeat[];
+  let emptied: string[];
   const inputProps = { ...props, inspect: true };
   let findings: HeldFinding[];
   let looks: Look[];
@@ -163,9 +166,9 @@ export async function codeSheet({
       chromiumOptions,
       puppeteerInstance: browser,
     });
-    beats = ((composition.props as { beats?: CodeBeat[] }).beats ?? []).filter(
-      (b) => b.to > b.from,
-    );
+    const all = (composition.props as { beats?: CodeBeat[] }).beats ?? [];
+    beats = all.filter((b) => b.to > b.from);
+    emptied = all.filter((b) => b.to <= b.from).map((b) => b.id);
     size = { width: composition.width, height: composition.height, fps: composition.fps };
     total = composition.durationInFrames;
 
@@ -348,6 +351,7 @@ export async function codeSheet({
     layers,
     frames: total,
     beats,
+    emptied,
     seconds,
     findings,
     unmeasured: unmeasured + stills.filter((s) => s.report === null).length,

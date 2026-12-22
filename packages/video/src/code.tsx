@@ -21,6 +21,7 @@ import * as kit from "./code-kit.js";
 import { measureCodeFrame, type Allowed, type CodeReport, type Mark } from "./code-inspect.js";
 import { LAYERS_LOG, layersOf } from "./code-layers.js";
 import { PART_LOG, showPart, type PartAsked } from "./code-parts.js";
+import { Heard } from "./cuts.js";
 import { INSPECT_LOG } from "./inspect.js";
 
 /** Where a compiled film finds the modules it may import. */
@@ -54,7 +55,7 @@ async function pictured(root: HTMLElement | null, within = 5000) {
 
 const lent = {
   ...remotion,
-  OffthreadVideo: marked(remotion.OffthreadVideo as unknown as ComponentType<{ src: string }>),
+  OffthreadVideo: marked(Heard as unknown as ComponentType<{ src: string }>),
 };
 
 /** The modules a film may import, by the name it imports them under. */

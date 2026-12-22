@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -12,6 +12,7 @@ import {
   saidRemoved,
   saveAnswers,
   saveNotes,
+  shownDraft,
   unanswered,
 } from "../src/notes.ts";
 import { renderBlockers, renderStills, waitForNotes, type ToolContext } from "../src/tools.ts";
@@ -19,6 +20,7 @@ import { renderBlockers, renderStills, waitForNotes, type ToolContext } from "..
 process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
 const STAMP = "0123456789abcdef";
+const NEWER = "ffffffffffffffff";
 const FILM = JSON.stringify({ kind: "code", reference: "example", code: "film-ab.js" });
 let workDir: string;
 let ctx: ToolContext;
@@ -141,6 +143,38 @@ describe("notes on a draft", () => {
     expect(noteBeats(workDir, "promo", [{ id: "ending", from: 60, to: 135 }])).toEqual([
       "ending: 60 frames, now 75 (+15)",
     ]);
+  });
+
+  it("the open page hears of a newer draft once it is ready, and not before", async () => {
+    const pages = choicePages(
+      () => ({ ok: true }),
+      undefined,
+      undefined,
+      (key) => ({ stamp: shownDraft(workDir, key.split(":")[1] ?? "") }),
+    );
+    try {
+      const at = await pages.serve("notes:promo", join(workDir, "promo", "sheet"));
+      const last = async () =>
+        ((await (await fetch(`${at}draft`)).json()) as { stamp: unknown }).stamp;
+      expect(await last()).toBe(STAMP);
+      // One with something to fix isn't for them yet.
+      drafted({ stamp: NEWER, findings: [{ rule: "clipped" }] });
+      expect(await last()).toBeNull();
+      drafted({ stamp: NEWER });
+      expect(await last()).toBe(NEWER);
+      // Nor one made before their last notes were answered.
+      expect(saveNotes(workDir, "promo", { stamp: NEWER, notes: [slower] })).toEqual({ ok: true });
+      drafted({ stamp: "eeeeeeeeeeeeeeee" });
+      expect(await last()).toBeNull();
+      // Notes on an older one say where to go.
+      expect(saveNotes(workDir, "promo", { stamp: NEWER, notes: [slower] })).toMatchObject({
+        errors: [{ message: expect.stringContaining("Show it") as string }],
+      });
+      rmSync(join(workDir, "promo", "stills.json"));
+      expect(await last()).toBeNull();
+    } finally {
+      await pages.close();
+    }
   });
 
   it("about one thing picked in the frame, reach the agent with what it is", () => {

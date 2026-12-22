@@ -29,6 +29,7 @@ import {
   writeCodeFilm,
   addTranscript,
   captionsPage,
+  keepTranscript,
   type ToolContext,
 } from "../src/tools.ts";
 import { choicePages } from "../src/choice-server.ts";
@@ -420,6 +421,97 @@ describe("a film written as code", () => {
     } finally {
       await pages.close();
     }
+  });
+
+  it("plays without what the person cut from its video, from the next draft on", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    const src = "footage/talk-1a2b3c4d.mp4";
+    mkdirSync(join(ref, "footage"), { recursive: true });
+    writeFileSync(join(ref, src), "a video");
+    writeFileSync(
+      join(ref, "footage", "footage.json"),
+      JSON.stringify([{ file: src, poster: null, label: "Ana", w: 1080, h: 1920, seconds: 6 }]),
+    );
+    ctx.publicDir = () => Promise.resolve(join(workDir, "public"));
+    const sounds: unknown[] = [];
+    ctx.cutSound = (_, cuts, out) => {
+      sounds.push(cuts);
+      writeFileSync(out, "sound");
+      return Promise.resolve(true);
+    };
+    let emptied: string[] = [];
+    ctx.renderStills = () =>
+      Promise.resolve({
+        sheet: join(workDir, "acme-film", "i.html"),
+        stills: [],
+        findings: [],
+        unmeasured: 0,
+        draft: "d.mp4",
+        stamp: "ab",
+        emptied,
+        beats: [
+          { id: "the-claim", from: 0, to: 10 },
+          { id: "the-receipt", from: 10, to: 30 },
+          { id: "ending", from: 30, to: 40 },
+        ].filter((b) => !emptied.includes(b.id)),
+        looks: [
+          { frame: 0, seen: { words: "Save both.", media: [] } },
+          ...[12, 18, 24].map((frame) => ({
+            frame,
+            seen: { words: "", media: ["components/card-ax2"] },
+          })),
+        ],
+      });
+    const words = ["so", "um", "taxes"].map((text, i) => ({ text, from: i, to: i + 1 }));
+    await addTranscript(ctx, "acme", src, { words });
+    const whole = FILM.replace("{ colors, asset }", "{ cuts, colors, asset }").replace(
+      "</AbsoluteFill>",
+      `{cuts["${src}"].out.length}</AbsoluteFill>`,
+    );
+    await writeCodeFilm(ctx, "acme-film", "acme", whole);
+    expect((await renderStills(ctx, "acme-film")) as object).toMatchObject({ findings: [] });
+    expect(sounds).toEqual([]);
+
+    const send = (cuts: number[][]) =>
+      keepTranscript(workDir, "acme", { src, style: "plate", cuts }, "page");
+    expect(send([[1, 2]])).toMatchObject({ ok: true });
+    expect(await waitForNotes(ctx, "acme-film", { within: 0 })).toMatchObject({
+      sent: true,
+      captions: {
+        videos: [{ cut: [{ from: 1, to: 2, words: "um" }], seconds: { was: 6, now: 5 } }],
+        next: expect.stringContaining("doesn't take cuts yet") as string,
+      },
+    });
+    // A film that plays the video whole doesn't pass for one with the cuts.
+    expect((await renderStills(ctx, "acme-film")) as object).toMatchObject({
+      findings: [{ rule: "story", label: "cuts" }],
+    });
+    expect(sounds).toEqual([[[1, 2]]]);
+
+    const film = whole
+      .replace("import { Rise }", "import { cutting, WithCuts, Rise }")
+      .replace(
+        "</AbsoluteFill>",
+        `<WithCuts by={cutting(cuts["${src}"], { durationInFrames: 180 })}>{null}</WithCuts></AbsoluteFill>`,
+      );
+    expect(await writeCodeFilm(ctx, "acme-film", "acme", film)).toMatchObject({ saved: true });
+    const p = paths(ctx, "acme-film");
+    const { code } = JSON.parse(readFileSync(p.storyboard, "utf8")) as { code: string };
+    expect(readFileSync(join(p.dir, code), "utf8")).toMatch(/transcripts\/footage-talk[^"]*\.wav/);
+    expect((await renderStills(ctx, "acme-film")) as object).toMatchObject({ findings: [] });
+    // Struck again, render_stills is enough; a scene with nothing left in it may go.
+    expect(send([[0, 2]])).toMatchObject({ ok: true });
+    expect(await waitForNotes(ctx, "acme-film", { within: 0 })).toMatchObject({
+      captions: { next: expect.stringContaining("takes it out of the film by itself") as string },
+    });
+    emptied = ["the-claim"];
+    expect((await renderStills(ctx, "acme-film")) as object).toMatchObject({ findings: [] });
+    // With nothing cut, every scene is to be there.
+    expect(send([])).toMatchObject({ ok: true });
+    expect((await renderStills(ctx, "acme-film")) as object).toMatchObject({
+      findings: [{ label: "beats" }, { label: "the-claim" }],
+    });
   });
 
   it("is saved with its compiled module, and old ones go", async () => {

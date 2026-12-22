@@ -143,6 +143,10 @@ describe("the Look page", () => {
     const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(picking)?.[1] ?? "";
     expect(script).toContain("STAMP");
     expect(() => new Script(script)).not.toThrow();
+    // It asks for a newer draft, and shows it only when the person says so.
+    expect(script).toContain('fetch("draft"');
+    expect(script.match(/location\.reload\(\)/g)).toHaveLength(1);
+    expect(script).toContain("carry(); location.reload()");
     // Each scene can be taken out, unless it is the only one.
     expect(picking.match(/class="cut"/g)).toHaveLength(input.scenes.length);
     const [one] = clean.scenes;
@@ -612,6 +616,7 @@ describe("the captions page", () => {
       height: 1920,
       timed: "word",
       version: "1",
+      seconds: 1,
       lines: [
         [
           { text: '"Open"', from: 0, to: 0.4 },
@@ -627,5 +632,67 @@ describe("the captions page", () => {
     expect(html.split("</script>")).toHaveLength(3);
     const script = /<main[\s\S]*<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
     expect(() => new Script(script)).not.toThrow();
+  });
+
+  const talk = (over: Partial<Parameters<typeof transcriptPage>[0]> = {}) =>
+    transcriptPage({
+      name: "acme",
+      src: "footage/talk-1.mp4",
+      clip: "video.mp4",
+      width: 1080,
+      height: 1920,
+      timed: "word",
+      version: "1",
+      seconds: 6,
+      lines: [
+        [
+          { text: "So", from: 1, to: 1.3 },
+          { text: "um", from: 1.3, to: 1.7 },
+        ],
+        [{ text: "<hello>", from: 3, to: 3.5 }],
+      ],
+      cuts: [[1.3, 1.7]],
+      proposals: [
+        { kind: "filler", words: [1] },
+        { kind: "pause", words: [], pause: 2 },
+      ],
+      accent: "#7fdcff",
+      style: "pop",
+      faces: false,
+      ...over,
+    });
+  it("lets the person strike words, pauses and lines, apart from what is written", () => {
+    const html = talk();
+    // Two things to change, each under its name and saying what it does.
+    expect(html).toContain('aria-controls="write"');
+    expect(html).toContain('aria-controls="cut"');
+    expect(html).toContain("Empty a line and it has no caption: the video still says it.");
+    expect(html).toContain("What you strike leaves the video, picture and sound.");
+    expect(html).toContain('placeholder="No caption here. The video still says it."');
+    expect(html.match(/class="w"/g)).toHaveLength(3);
+    expect(html).toContain(">&lt;hello&gt;</button>");
+    // The pauses before, between and after, each by the word after it.
+    expect([...html.matchAll(/data-p="(\d)"[^>]*>([^<]*)/g)].map((m) => [m[1], m[2]])).toEqual([
+      ["0", "1.0 s pause"],
+      ["2", "1.3 s pause"],
+      ["3", "2.5 s pause"],
+    ]);
+    // It opens as they left it.
+    expect(html).toContain("CUTS = [[1.3,1.7]]");
+    const script = /<main[\s\S]*<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+    expect(() => new Script(script)).not.toThrow();
+  });
+  it("offers what could go, each to take or to leave", () => {
+    const html = talk();
+    expect(html).toContain("Nothing goes unless you say so.");
+    expect(html.match(/class="take"/g)).toHaveLength(2);
+    expect(html).toContain("So <s>um</s> &lt;hello&gt;");
+    expect(html).toContain("1.3 s, after “So um”");
+    expect(talk({ proposals: [] })).not.toContain("You could cut these");
+  });
+  it("of a subtitle file, strikes whole lines", () => {
+    const html = talk({ timed: "line" });
+    expect(html).not.toContain('<button type="button" class="w"');
+    expect(html.match(/class="whole"/g)).toHaveLength(2);
   });
 });
