@@ -48,6 +48,7 @@ export {
   type Place,
   type VideoLayers,
 } from "./layered.js";
+export { CLOSEST, closer, framed, zoomAt, zoomMoves, type Stretch } from "./zoom.js";
 export { outlineOf } from "./outline.js";
 export { LAYERS_LOG, layersOf } from "./code-layers.js";
 export { overIt, PART_LOG, type PartAsked } from "./code-parts.js";

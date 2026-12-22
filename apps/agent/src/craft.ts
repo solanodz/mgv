@@ -71,6 +71,7 @@ Helpers, none required:
 - \`<Layered video={layers["…"]}>…</Layered>\`: a video with what you put between its background and who is in it. See Behind the person.
 - \`<Captions of={captions["…"]} />\`: what is said, written as it is said. See Captions.
 - \`cutting(cuts["…"], { durationInFrames, fps })\` and \`<WithCuts by={talk}>…</WithCuts>\`: a video of someone talking, without what the person cut. See Cuts.
+- \`<Zoom of={layers["…"]} look={[0.5, 0.3]} on={[[84, 170]]}>…</Zoom>\`: moves in gently on someone talking, on the phrases that matter, and back out. See Moving in.
 - \`<Drawn from="card-ax6">…</Drawn>\`: wraps a component you redrew in code, so the frames know it is that component of the page. It takes no room. Use it on every redrawn component: a beat is checked for showing its material.
 
 ## Motion graphics, the craft
@@ -217,8 +218,32 @@ export default function Film() {
 - \`trimBefore\` is the one you give the video, when it starts further in: \`cutting(cuts[SRC], { durationInFrames: 180, fps: 30, trimBefore: 60 })\`. In a Sequence of its own, \`<WithCuts>\` goes inside it, and the Sequence lasts \`talk.length\`.
 - \`without: [[300, 420]]\` takes out more, in the same frames: a scene of the video the person removed on the draft.
 - A beat whose words were all cut has no frames left, and is left out by itself.
-- The jump at a cut is the person's: don't cover it with a flash or a transition. An arrival that a cut falls in the middle of would jump: move it to one side.
+- The jump at a cut is the person's: don't cover it with a flash or a transition. When it shows, \`<Zoom joins>\` changes the framing on it, so it looks meant: see Moving in. An arrival that a cut falls in the middle of would jump: move it to one side.
 - The cuts are theirs alone. Don't cut a pause or an "um" they left, and don't leave the video outside \`<WithCuts>\` because nothing is cut yet.
+
+### Moving in
+
+One person talking to one fixed camera looks still. \`<Zoom>\` moves in a little on a phrase that matters, slowly, and back out after it:
+
+\`\`\`tsx
+<WithCuts by={talk}>
+  <Zoom of={layers[SRC]} look={[0.42, 0.3]} on={[[84, 170], [410, 520]]} joins>
+    <Layered video={layers[SRC]} during={[96, 160]}>{/* … */}</Layered>
+  </Zoom>
+  <Captions of={captions[SRC]} />
+</WithCuts>
+\`\`\`
+
+- When: the video is one still shot of someone talking, for more than some ten seconds. When not: the camera already moves (held in a hand, walking), the video already cuts between shots, it is a screen or a product in use, or it plays small, in a card.
+- What to move in on: what the film would lose if it were not heard. The claim, the figure, the turn ("but"), what to do at the end. One about every eight to ten seconds, two to four in half a minute, never two in a row: moved in on everything, nothing matters. Say to the person which phrases you chose: they change them with their notes.
+- \`on\` is those stretches, [from, to) in frames: from the frame the first word of the phrase starts to the one its last ends (\`captions["…"].lines\`, seconds × fps, less \`trimBefore\`). It starts to move on the first and starts back on the last, a second and a half each way. Two with little between them are one: it stays in.
+- \`by\`, 0.08 when left out, is how much larger the picture gets. 0.05 to 0.12 is felt and not noticed; never past 0.15 for a face, and less when the video is smaller than the film, which it makes softer. A stretch can have its own: \`[410, 520, 0.12]\`.
+- \`look\` is the middle of the face, from 0 to 1 across and down the video whole: see it in look_at_video. It is required. The face stays where it is while the rest grows around it, and when the film's shape crops the video (a wide video in a phone's film), it is kept in the frame.
+- \`of\` is the video's size, required too: \`layers["…"]\` has it, or \`{ width: 1920, height: 1080 }\`, as look_at_video says.
+- \`joins\` changes the framing a little on every cut the person made, and back on the next: the jump in how they sit looks meant. Give it whenever the person cuts a video that is one still shot. \`joins={[300, 512]}\` does it on those frames instead: where the film itself goes from one part of a video to another.
+- It goes inside \`<WithCuts>\`, around the video or its \`<Layered>\`, and follows the cuts by itself. It fills the frame: for a video in a box, give the box to its \`style\` (\`place(rect)\`), not to the video.
+- Only the picture moves: the video and who is cut out of it, together. Captions, words and drawings stay as you put them, those behind the person too. A drawing that marks something in the video (a ring round a laptop) has to go with it: put it in \`<Zoomed>\`, inside the \`<Zoom>\`. Never captions.
+- Don't scale the video yourself, nor add \`depth\` to a stretch it moves in on: one move at a time.
 
 ## Sound
 

@@ -2350,7 +2350,7 @@ function transcriptKept(ctx: ToolContext, reference: string, src: string) {
       text: say(l),
       words: l.map((w) => [w.text, w.from]),
     })),
-    next: `In a sketch or a film, <Captions of={captions["${src}"]} /> beside the video writes them in their style, in step with it (get_film_craft, "Captions"). Times are in seconds of the video, whole.${cuts.length ? ' cut is what the person took out of the video itself, and lines is what is left: play the video inside <WithCuts> (get_film_craft, "Cuts"), and cut nothing else.' : ""} A film already written takes the corrections when you write it again with write_film_code.`,
+    next: `In a sketch or a film, <Captions of={captions["${src}"]} /> beside the video writes them in their style, in step with it (get_film_craft, "Captions"), and <Zoom> moves in on the phrases that matter when it is one still shot ("Moving in"). Times are in seconds of the video, whole.${cuts.length ? ' cut is what the person took out of the video itself, and lines is what is left: play the video inside <WithCuts> (get_film_craft, "Cuts"), and cut nothing else.' : ""} A film already written takes the corrections when you write it again with write_film_code.`,
   };
 }
 

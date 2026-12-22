@@ -4,6 +4,7 @@ import { useContext, type CSSProperties, type ReactElement, type ReactNode } fro
 import { OffthreadVideo, useCurrentFrame } from "remotion";
 import { Heard } from "./cuts.js";
 import { Muted, Reading } from "./muted.js";
+import { PictureContext } from "./zoom.js";
 
 /** A video's layers, as "mgv:brand" gives them: every `src` is an address already. */
 export type VideoLayers = {
@@ -120,6 +121,7 @@ export function Layered({
 }): ReactElement {
   const still = useContext(Muted);
   const reading = useContext(Reading);
+  const zoom = useContext(PictureContext);
   const frame = useCurrentFrame();
   if (!video)
     throw new Error(
@@ -143,7 +145,8 @@ export function Layered({
   const deepness = front.length === video.subjects.length ? depth * parted(frame, during) : 0;
   const placed = video.subjects.some((s) => placeStyle(place?.[s.id]).transform);
   const apart = on && (deepness > 0 || placed);
-  const fill: CSSProperties = {
+  // Every layer the same way, or they would come apart.
+  const fill: CSSProperties = zoom ?? {
     position: "absolute",
     inset: 0,
     width: "100%",
@@ -193,7 +196,11 @@ export function Layered({
       )}
       {/* The filled ground has nobody in it: who stays behind goes back on it. */}
       {apart && video.subjects.filter((s) => !front.includes(s)).map((s) => cutout(s, "back"))}
-      {on && <div style={deep("middle")}>{children}</div>}
+      {on && (
+        <PictureContext.Provider value={null}>
+          <div style={deep("middle")}>{children}</div>
+        </PictureContext.Provider>
+      )}
       {on && front.map((s) => cutout(s, "front"))}
       {/* Whole, the video still says who is in it, so they can be picked on the draft. */}
       {!on && reading && (
