@@ -509,6 +509,9 @@ describe("a film written as code", () => {
     expect((await renderStills(ctx, "acme-film")) as object).toMatchObject({ findings: [] });
     // With nothing cut, every scene is to be there.
     expect(send([])).toMatchObject({ ok: true });
+    expect(await waitForNotes(ctx, "acme-film", { within: 0 })).toMatchObject({
+      captions: { next: expect.stringContaining("Nothing is cut out of the video now") as string },
+    });
     expect((await renderStills(ctx, "acme-film")) as object).toMatchObject({
       findings: [{ label: "beats" }, { label: "the-claim" }],
     });

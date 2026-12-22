@@ -2226,13 +2226,19 @@ function captionsSent(ctx: ToolContext, name: string) {
   if (cut)
     return {
       videos,
-      next: `The person sent the captions from their page, and what they cut out of the video itself: cut has each stretch, in seconds of the video whole, with the words that went. ${/<WithCuts\b/.test(text) ? "render_stills takes it out of the film by itself. Before that, read film.tsx for what is left talking about it: a large word, a drawing or a scene that goes with words that were cut goes too (talk.kept), and so does a scene with nothing left in it." : `This film doesn't take cuts yet: play the video inside <WithCuts> and take every length from cutting() (get_film_craft, "Cuts"), then write_film_code.`}${drawn ? "" : " It shows no captions: write them in with <Captions>, unless they said they want none."} Cut nothing else. Then render_stills.`,
+      next: `The person sent the captions from their page, and what they cut out of the video itself: cut has each stretch, in seconds of the video whole, with the words that went. ${/<WithCuts\b/.test(text) ? "render_stills takes it out of the film by itself. Before that, read film.tsx for what is left talking about it: a large word, a drawing or a scene that goes with words that were cut goes too (talk.kept), and so does a scene with nothing left in it. What went with words that are back in the video comes back too." : `This film doesn't take cuts yet: play the video inside <WithCuts> and take every length from cutting() (get_film_craft, "Cuts"), then write_film_code.`}${drawn ? "" : " It shows no captions: write them in with <Captions>, unless they said they want none."} Cut nothing else. Then render_stills.`,
     };
+  // A film made for cuts, and none are left: what went with them has to come back.
+  const whole = /<WithCuts\b/.test(text)
+    ? " Nothing is cut out of the video now, and it plays whole: if a large word, a drawing or a scene left film.tsx with words that were cut, put it back."
+    : "";
   return {
     videos,
     next: drawn
-      ? "The person sent the captions from their page. render_stills puts them in the film by itself: change film.tsx only if it says those words somewhere else too (large behind someone, in without), then render_stills."
-      : 'The person sent the captions, and this film doesn\'t show any: write them in with <Captions> (get_film_craft, "Captions"), then render_stills.',
+      ? "The person sent the captions from their page. render_stills puts them in the film by itself: change film.tsx only if it says those words somewhere else too (large behind someone, in without), then render_stills." +
+        whole
+      : 'The person sent the captions, and this film doesn\'t show any: write them in with <Captions> (get_film_craft, "Captions"), then render_stills.' +
+        whole,
   };
 }
 
