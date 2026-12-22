@@ -68,7 +68,16 @@ export function landed(
   const now = layersOn(layers, at)
     .filter((l) => l.kind === picked.kind && l.name === picked.name)
     .sort((a, b) => off(a.box) - off(b.box))[0];
-  return now ? { dx: now.box.x - picked.box.x, dy: now.box.y - picked.box.y } : null;
+  if (!now) return null;
+  // Its size may have changed with it, when a letter that rose no longer does: it is there if a
+  // side or its middle is.
+  const along = (was: number, size: number, is: number, length: number, asked: number) =>
+    [is - was, is + length / 2 - was - size / 2, is + length - was - size]
+      .map(Math.round)
+      .sort((a, b) => Math.abs(a - asked) - Math.abs(b - asked))[0] ?? 0;
+  const a = picked.box;
+  const b = now.box;
+  return { dx: along(a.x, a.w, b.x, b.w, move.dx), dy: along(a.y, a.h, b.y, b.h, move.dy) };
 }
 
 /** Whether it is where they put it, as far as an eye can tell. */

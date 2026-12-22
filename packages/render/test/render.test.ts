@@ -432,6 +432,11 @@ describe("where a thing the person dragged is now", () => {
     expect(now && inPlace(asked.move, now)).toBe(true);
     expect(inPlace(asked.move, { dx: 100, dy: 50 })).toBe(false);
   });
+  it("is there by any of its sides, when its size changed with it", () => {
+    const risen = { ...words(10, -6), box: { x: 10, y: -6, w: 100, h: 56 } };
+    const now = landed(layers, { frame: 40, picked: risen, move: { dx: 121, dy: 50 } }, undefined);
+    expect(now).toEqual({ dx: 121, dy: 50 });
+  });
   it("is unknown when nothing there has its name", () => {
     expect(landed(layers, { ...asked, frame: 20 }, undefined)).toBeNull();
   });
