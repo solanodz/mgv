@@ -10,6 +10,7 @@ import { Muted, Reading } from "./muted.js";
 export { Captions, type CaptionLines, type Without } from "./captions.js";
 export { cutting, WithCuts, type Cutting, type VideoCuts } from "./cuts.js";
 export { Layered, type Place, type VideoLayers } from "./layered.js";
+export { Zoom, Zoomed, type Stretch } from "./zoom.js";
 export { Muted, Reading };
 
 /** Things arriving: fast, then settling. */

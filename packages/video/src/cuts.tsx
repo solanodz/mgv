@@ -34,6 +34,8 @@ export type Cutting = {
   kept: (frame: number) => boolean;
   /** The frame of the whole video that plays at one of the film; null after its end. */
   source: (frame: number) => number | null;
+  /** The frames of the film where it goes on after something that was cut. */
+  joins: number[];
 };
 
 /** Seconds are kept to a few decimals: a frame's edge isn't missed for it. */
@@ -110,6 +112,7 @@ export function cutting(
           : durationInFrames + frame - length;
       return cut(now) ? null : now;
     },
+    joins: parts.slice(1).map((p) => p.at),
   };
 }
 
