@@ -270,7 +270,10 @@ export const notesScript = (i: {
     /** What is under a place of the frame, from the top down. Thin things take a finger's room. */
     const under = (f, x, y) => {
       const least = 16 * W / aim.clientWidth;
-      return layersAt(f).map((l, k) => ({ l, k })).filter(({ l: [, bx, by, bw, bh] }) => {
+      const film = layersAt(f);
+      // What they changed is drawn over the film.
+      const all = layersNow(f).map((l, k) => ({ l, k })).sort((a, b) => (a.l !== film[a.k]) - (b.l !== film[b.k]));
+      return all.filter(({ l: [, bx, by, bw, bh] }) => {
         const px = Math.max(0, (least - bw) / 2), py = Math.max(0, (least - bh) / 2);
         return x >= bx - px && x <= bx + bw + px && y >= by - py && y <= by + bh + py;
       }).reverse();
@@ -330,6 +333,20 @@ export const notesScript = (i: {
       return straight({ cx, cy, w: w * c + h * s, h: w * s + h * c });
     };
     const boxOf = (n, q) => roomOf(shapeOf(n, q));
+    /** How a saved note left a thing of a frame: a thing is in one place, whatever note put it there. */
+    const before = (f, layer) => {
+      for (const [k, n] of notes.entries()) if (n.frame === f && !(open && open.at === k)) { const q = n.picks.find((q) => q.layer === layer && changed(q)); if (q) return q; }
+      return null;
+    };
+    /** Picks a thing as it was left. */
+    const take = (layer) => ({ ...(before(open.frame, layer) || { layer }) });
+    /** What is on a frame, each where it is now: in the film, or where they left it. */
+    const layersNow = (f) => layersAt(f).map((l, k) => {
+      const q = (open && open.frame === f && open.picks.find((q) => q.layer === k)) || before(f, k);
+      if (!q || !changed(q)) return l;
+      const s = shapeOf({ frame: f }, q), b = roomOf(s);
+      return [l[0], b.x, b.y, b.w, b.h, s.r, s.turn, s.w, s.h];
+    });
     const around = (boxes) => {
       const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
       return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
@@ -417,11 +434,19 @@ export const notesScript = (i: {
         const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
         const at = (px, py) => { const i = (py * c.width + px) * 4; return [a[i], a[i + 1], a[i + 2]]; };
         const far = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]));
-        const [one, ...rest] = [at(0, 0), at(c.width - 1, 0), at(0, c.height - 1), at(c.width - 1, c.height - 1)];
-        if (LAYERS.names[name][0] === "words" && rest.every((q) => far(one, q) < 24)) {
+        const corners = [at(0, 0), at(c.width - 1, 0), at(0, c.height - 1), at(c.width - 1, c.height - 1)];
+        // One corner may have a letter in it, its own or of the next line.
+        const one = corners.find((p) => corners.filter((q) => far(p, q) < 24).length >= 3);
+        if (LAYERS.names[name][0] === "words" && one) {
           ground = rgb(one);
           for (let i = 0; i < a.length; i += 4) a[i + 3] = Math.min(255, Math.max(0, far(one, [a[i], a[i + 1], a[i + 2]]) - 8) * 5);
           g.putImageData(d, 0, 0);
+          // Where two lines share room, it is of the smaller one: its letters reach nearer its edge.
+          const mine = { x, y, w, h };
+          if (!b.turn) for (const l of layersAt(n.frame)) {
+            const o = plain(l);
+            if (LAYERS.names[l[0]][0] === "words" && o.h < h && !within(o, mine) && !within(mine, o)) g.clearRect((o.x - x) * k, (o.y - y) * k, o.w * k, o.h * k);
+          }
         }
       } catch {}
       const made = { c, ground };
@@ -434,7 +459,8 @@ export const notesScript = (i: {
       const now = open ? open.frame : frameNow();
       if (!film.paused) return;
       const all = notes.filter((n, k) => !(open && open.at === k)).concat(open || []).filter((n) => n.frame === now);
-      const made = all.flatMap((n) => [...n.picks].filter(changed).sort((a, b) => a.layer - b.layer).map((q) => ({ n, q, m: cut(n, q) }))).filter(({ m }) => m);
+      const mine = new Set(open ? open.picks.map((q) => q.layer) : []);
+      const made = all.flatMap((n) => [...n.picks].filter((q) => changed(q) && (n === open || !mine.has(q.layer))).sort((a, b) => a.layer - b.layer).map((q) => ({ n, q, m: cut(n, q) }))).filter(({ m }) => m);
       const put = (e, s) => { lay(e, straight(s), s.r, s.turn); stage.append(e); };
       for (const t of made) { const v = el("div", "veil"); v.style.backgroundColor = t.m.ground; put(v, shapeOf(t.n, { layer: t.q.layer })); }
       for (const t of made) put(t.m.c, shapeOf(t.n, t.q));
@@ -443,7 +469,7 @@ export const notesScript = (i: {
     const stops = (n) => {
       const mine = new Set(n.picks.map((q) => q.layer)), home = around(n.picks.map((q) => boxOf(n, { layer: q.layer })));
       // What they moved already counts where they put it.
-      const put = (k) => { for (const [i, o] of notes.entries()) { const q = i !== n.at && o.frame === n.frame && o.picks.find((q) => q.layer === k); if (q) return boxOf(o, q); } return boxOf(n, { layer: k }); };
+      const put = (k) => boxOf(n, before(n.frame, k) || { layer: k });
       const others = layersAt(n.frame).map((l, k) => k).filter((k) => !mine.has(k) && !n.picks.some((q) => within(boxOf(n, { layer: k }), boxOf(n, { layer: q.layer })))).map(put).concat(home);
       return {
         x: [W / 2, ...others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w])],
@@ -516,25 +542,35 @@ export const notesScript = (i: {
     };
     /** What a box holds at least half of; the parts of a line, or of a component, go with it. */
     const inside = (f, r) => {
-      const all = layersAt(f).map((l, k) => ({ k, kind: LAYERS.names[l[0]][0], b: plain(l) }));
+      const all = layersNow(f).map((l, k) => ({ k, kind: LAYERS.names[l[0]][0], b: plain(l) }));
       const got = all.filter(({ b }) => {
         const w = Math.min(b.x + b.w, r.x + r.w) - Math.max(b.x, r.x), h = Math.min(b.y + b.h, r.y + r.h) - Math.max(b.y, r.y);
         return w > 0 && h > 0 && w * h >= b.w * b.h / 2;
       });
       return got.filter((a) => !got.some((o) => o !== a && within(a.b, o.b) && (o.kind === "component" || (o.kind === "words" && a.kind === "words")))).map(({ k }) => k);
     };
-    /** Keeps the note being written, to go on with another. */
+    /** Whether something is no longer as it was when they picked it. */
+    const touched = (n) => n.at !== null ? moved(n) : n.picks.some((q) => JSON.stringify(q) !== JSON.stringify(before(n.frame, q.layer) || { layer: q.layer }));
+    /** Keeps the note being written, to go on with another; without words, only if it changes something. */
     const keep = (t) => {
-      const n = { frame: open.frame, point: open.point, picks: open.picks, text: t };
-      if (open.at === null) notes.push(n); else notes[open.at] = n;
-      const at = open.at === null ? notes.length : open.at + 1;
+      const { at, frame, point, picks } = open, n = { frame, point, picks, text: t };
+      if (at === null) notes.push(n); else notes[at] = n;
+      // What this one says of a thing takes the place of what others said: one left with nothing to say goes.
+      const mine = new Set(picks.map((q) => q.layer));
+      notes = notes.map((o) => o === n || o.frame !== frame || !o.picks.some((q) => mine.has(q.layer) && changed(q)) ? o
+        : { ...o, picks: SAYS.includes(o.text) ? o.picks.filter((q) => !mine.has(q.layer)) : o.picks.map((q) => mine.has(q.layer) ? { layer: q.layer } : q) })
+        .filter((o) => o === n ? t : o.picks.length || !SAYS.includes(o.text));
       open = null;
-      return at;
+      return notes.indexOf(n) + 1;
     };
     /** What they moved is a note of its own once they go on to something else. */
-    const settle = () => { if (!open || !moved(open)) return; const at = keep(text.value.trim() || meant(open)); draw(); say("Note " + at + " saved."); };
+    const settle = () => {
+      if (!open || !(touched(open) || (moved(open) && text.value.trim()))) return;
+      const at = keep(text.value.trim() || meant(open)); draw(); say(at ? "Note " + at + " saved." : "Put back.");
+    };
+    const SAYS = ["Make it like this.", "Move it here."];
     /** What a change says by itself. */
-    const meant = (n) => n.picks.some((q) => q.resize || q.rotate) ? "Make it like this." : "Move it here.";
+    const meant = (n) => !moved(n) ? "" : n.picks.some((q) => q.resize || q.rotate) ? SAYS[0] : SAYS[1];
     aim.addEventListener("pointerdown", (e) => {
       dropped = false;
       if (e.button !== 0 || !e.isPrimary || busy || !film.paused || drag) return;
@@ -562,7 +598,7 @@ export const notesScript = (i: {
         if (drag.k !== null || (drag.box && !drag.add)) settle();
         drag.fresh = !open;
         if (!open) { if (notes.length >= 30) { drag = null; return; } start(null, true); }
-        if (typeof drag.k === "number") { open.picks = [{ layer: drag.k }]; open.point = drag.p; open.behind = false; }
+        if (typeof drag.k === "number") { open.picks = [take(drag.k)]; open.point = drag.p; open.behind = false; }
         drag.on = true; drag.was = drag.box && !drag.add ? [] : open.picks;
         if (!drag.box) drag.stops = stops(open);
         aim.setPointerCapture(e.pointerId); if (drag.box) stage.classList.add("drawing"); else aim.classList.add("held"); hover(null);
@@ -572,7 +608,7 @@ export const notesScript = (i: {
       if (drag.box) {
         const q = placeOf(e), r = { x: Math.min(drag.p.x, q.x) * W, y: Math.min(drag.p.y, q.y) * H, w: Math.abs(q.x - drag.p.x) * W, h: Math.abs(q.y - drag.p.y) * H };
         const had = new Set(drag.was.map((o) => o.layer));
-        open.picks = drag.was.concat(inside(open.frame, r).filter((n) => !had.has(n)).map((layer) => ({ layer })));
+        open.picks = drag.was.concat(inside(open.frame, r).filter((n) => !had.has(n)).map(take));
         open.behind = false; tell(); pins();
         const box = el("div", "lasso"); lay(box, r); stage.append(box);
         return;
@@ -755,20 +791,20 @@ export const notesScript = (i: {
       const here = under(open.frame, p.x * W, p.y * H);
       if (add) {
         if (held) open.picks = open.picks.filter((q) => q !== held);
-        else if (here[0]) open.picks = open.picks.concat({ layer: here[0].k });
+        else if (here[0]) open.picks = open.picks.concat(take(here[0].k));
         open.point = open.picks.length ? open.point || p : null; open.behind = false;
       } else {
         // Again in the same place: what is behind.
         const again = open.picks.length === 1 ? here.findIndex((h) => h.k === open.picks[0].layer) : -1;
         const next = here[again >= 0 && open.point && Math.hypot(p.x - open.point.x, (p.y - open.point.y) * H / W) < 0.01 ? (again + 1) % here.length : 0];
-        open.point = p; open.picks = next ? [{ layer: next.k }] : []; open.behind = here.length > 1;
+        open.point = p; open.picks = next ? [take(next.k)] : []; open.behind = here.length > 1;
       }
       hover(null); tell(); pins(); text.focus({ preventScroll: true });
     };
     compose.addEventListener("submit", (e) => {
       e.preventDefault();
-      const t = text.value.trim() || (moved(open) ? meant(open) : "");
-      if (!t) { say("Write what you would change.", true); text.focus(); return; }
+      const t = text.value.trim() || meant(open);
+      if (!t && !touched(open)) { say("Write what you would change.", true); text.focus(); return; }
       keep(t);
       say(""); stop();
     });
