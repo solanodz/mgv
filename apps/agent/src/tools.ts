@@ -176,6 +176,7 @@ import {
   sketchesDir,
   type SketchBeat,
 } from "./sketches.ts";
+import { appNames, Apps, appsOf, saveApps } from "./publish.ts";
 import { seal, sealed } from "./seal.ts";
 import { checkSources, type SourceCheck } from "./sources.ts";
 
@@ -214,6 +215,8 @@ export type StillsReport = {
   stamp?: string;
   /** How many frames the film has. */
   frames?: number;
+  /** Where the person would publish it when it was rendered, by id. */
+  apps?: string[];
   /** Where what the person dragged on the draft before is in this one: measured. */
   moves?: string[];
   /** A film written as code: the beats it exports, and what each still shows. */
@@ -304,6 +307,8 @@ export type ToolContext = {
       span?: { from: number; to: number };
       picked?: Picked[];
     }[],
+    /** Where the draft they are about was to be published. */
+    apps: string[],
   ) => Promise<
     {
       note: number;
@@ -2079,8 +2084,16 @@ const transcriptDir = (ctx: ToolContext, reference: string, src: string) =>
   join(ctx.workDir, ".transcripts", reference, slugOf(src));
 const slugOf = (src: string) => src.replace(/[^a-z0-9]+/gi, "-");
 
-/** Writes the page of a video's captions, with the words and the look as the person last left them. */
-async function layCaptions(ctx: ToolContext, reference: string, src: string): Promise<string> {
+/**
+ * Writes the page of a video's captions, with the words and the look as the person last left them,
+ * and at the height they have on the film it was opened from.
+ */
+async function layCaptions(
+  ctx: ToolContext,
+  reference: string,
+  src: string,
+  film?: string,
+): Promise<string> {
   const dir = referenceDir(ctx.workDir, reference);
   const dna = readDna(dir);
   const t = transcriptOf(dir, src);
@@ -2113,13 +2126,14 @@ async function layCaptions(ctx: ToolContext, reference: string, src: string): Pr
           : [
               {
                 label: footageIn(dir).find((f) => f.file === o.src)?.label ?? basename(o.src),
-                href: `captions/${String(i)}`,
+                href: `captions/${String(i)}${film ? `/${film}` : ""}`,
               },
             ],
       ),
       accent: captionAccent((dna.measured?.accent as { color?: string } | null | undefined)?.color),
       style: t.chosen?.style ?? "plate",
       faces: copyFaces(dirname(await ctx.publicDir()), out),
+      ...(film ? { apps: appsOf(ctx.workDir, film) } : {}),
     }),
   );
   return page;
@@ -2158,21 +2172,33 @@ const readySounds = (ctx: ToolContext, dir: string) =>
 const serveCaptions = (ctx: ToolContext, reference: string, src: string, page: string) =>
   servePage(ctx, `${reference}:${slugOf(src)}`, page, "transcript");
 
-/** Where "captions" leads from a film's draft, and "captions/1" from another video's captions. */
+/**
+ * Where "captions" leads from a film's draft, and "captions/1" from another video's captions, with
+ * the film they were opened from after it.
+ */
 export async function captionsPage(
   ctx: ToolContext,
   kind: string,
   name: string,
   file: string,
 ): Promise<string | null> {
-  const asked = /^captions(?:\/(\d+))?$/.exec(file);
+  const asked = /^captions(?:\/(\d+)(?:\/([a-z0-9-]+))?)?$/.exec(file);
   if (!asked || (kind !== "notes" && kind !== "transcript")) return null;
-  const film = kind === "notes" ? current(ctx, name) : null;
-  const reference = kind === "notes" ? film && filmReference(film.text) : name;
+  const from = kind === "notes" ? name : asked[2];
+  const film = from ? current(ctx, from) : null;
+  const of = film && filmReference(film.text);
+  const reference = kind === "notes" ? of : name;
   if (!reference) return null;
   const all = transcriptsIn(referenceDir(ctx.workDir, reference));
   const t = all[Number(asked[1] ?? 0)];
-  return t ? serveCaptions(ctx, reference, t.src, await layCaptions(ctx, reference, t.src)) : null;
+  return t
+    ? serveCaptions(
+        ctx,
+        reference,
+        t.src,
+        await layCaptions(ctx, reference, t.src, of === reference ? from : undefined),
+      )
+    : null;
 }
 
 /** The captions a film was written with, by video: which words, and which of the person's answers. */
@@ -2200,6 +2226,58 @@ function captionsChanged(ctx: ToolContext, name: string): { src: string; sent: b
       ? []
       : [{ src, sent: now.sent !== null && was[src]?.sent !== now.sent }],
   );
+}
+
+/** Where the person will publish it, when the draft wasn't made for it. */
+function appsChanged(ctx: ToolContext, name: string): string[] | null {
+  const film = current(ctx, name);
+  const stills = readStills(paths(ctx, name).stills);
+  if (!film || !stills || !isCode(film.text)) return null;
+  const now = appsOf(ctx.workDir, name);
+  return now.join() === (stills.apps ?? []).join() ? null : now;
+}
+
+/** Said to the agent when they chose it on the draft's page. */
+function appsSent(ctx: ToolContext, name: string) {
+  const apps = appsChanged(ctx, name);
+  if (!apps) return null;
+  return {
+    apps: appNames(apps),
+    next: apps.length
+      ? `The person will publish the film on ${appNames(apps).join(", ")}: what the app puts over it covers part of the frame. render_stills moves <Captions> into the free space by itself and says what else is covered (get_film_craft, "Where it is published"). Look at the frames after: if the captions land on a face, give them a top.`
+      : "The person took back where the film is published: it has its whole frame again. render_stills puts <Captions> back by itself; what you moved out of the way in film.tsx can go back too.",
+  };
+}
+
+/** What they sent from the draft's page besides its notes, together. */
+function besidesNotes(ctx: ToolContext, name: string) {
+  const captions = captionsSent(ctx, name);
+  const publish = appsSent(ctx, name);
+  if (!captions && !publish) return null;
+  return {
+    more: { ...(captions ? { captions } : {}), ...(publish ? { publish } : {}) },
+    next: [captions?.next, publish?.next, ...(captions ? [] : ["Then render_stills."])]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
+
+/** Records, from the chat, where the person will publish a film. */
+export function chooseApps(ctx: ToolContext, name: string, apps: unknown) {
+  if (!VIDEO_NAME.test(name))
+    return {
+      chosen: false,
+      error: `"${name}" is not a name: lowercase letters, digits and dashes.`,
+    };
+  const asked = Apps.safeParse(apps);
+  if (!asked.success)
+    return { chosen: false, error: asked.error.issues.map((i) => i.message).join(" ") };
+  const kept = saveApps(ctx.workDir, name, asked.data, "chat");
+  return {
+    chosen: true,
+    apps: appNames(kept),
+    next: `${kept.length ? 'Captions keep out of what they cover by themselves, and useSafeArea() gives your own words and drawings the free space (get_film_craft, "Where it is published"). It counts only for vertical films, 9:16.' : "The film has its whole frame."} ${current(ctx, name) ? "render_stills makes the draft for it." : "It is kept for when the film is written."} The person can change it on the draft's page.`,
+  };
 }
 
 /** What the person changed in the captions since the film was written, for the agent. */
@@ -2650,7 +2728,8 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     asked &&
     answers.some((a) => a.done) &&
     readStills(p.stills)?.hash === story.hash &&
-    !captionsChanged(ctx, name).length
+    !captionsChanged(ctx, name).length &&
+    !appsChanged(ctx, name)
   )
     return {
       error:
@@ -2824,7 +2903,11 @@ async function showNotes(
   try {
     const ref = filmReference(film.text);
     if (ref) await stage(ctx, ref);
-    return await ctx.showNotes(paths(ctx, name).storyboard, notes);
+    return await ctx.showNotes(
+      paths(ctx, name).storyboard,
+      notes,
+      readStills(paths(ctx, name).stills)?.apps ?? [],
+    );
   } catch (e) {
     console.error(
       `The notes' frames couldn't be drawn: ${e instanceof Error ? e.message : String(e)}`,
@@ -2883,9 +2966,9 @@ export async function waitForNotes(
   const stills = readStills(p.stills);
   // Notes still to answer come back whatever became of the draft they were on.
   const owed = unanswered(ctx.workDir, name).length > 0;
-  const captions = captionsSent(ctx, name);
-  if (owed) return { ...(await notesFor(ctx, name)), ...(captions ? { captions } : {}) };
-  if (captions) return { sent: true, notes: [], captions, next: captions.next };
+  const besides = besidesNotes(ctx, name);
+  if (owed) return { ...(await notesFor(ctx, name)), ...besides?.more };
+  if (besides) return { sent: true, notes: [], ...besides.more, next: besides.next };
   if (!stills?.stamp || !stills.draft || stills.hash !== current(ctx, name)?.hash)
     return { sent: false, error: `"${name}" has no current draft to note: render_stills first.` };
   if (stills.findings.length > 0 || stills.unmeasured > 0)
@@ -2895,9 +2978,9 @@ export async function waitForNotes(
     };
   const started = performance.now();
   for (;;) {
-    if (notesOn(ctx.workDir, name)) return notesFor(ctx, name);
-    const now = captionsSent(ctx, name);
-    if (now) return { sent: true, notes: [], captions: now, next: now.next };
+    const now = besidesNotes(ctx, name);
+    if (notesOn(ctx.workDir, name)) return { ...(await notesFor(ctx, name)), ...now?.more };
+    if (now) return { sent: true, notes: [], ...now.more, next: now.next };
     const waited = performance.now() - started;
     if (signal?.aborted || waited >= within) {
       const address = await servePage(ctx, name, stills.sheet, "notes");
@@ -3000,6 +3083,10 @@ export function renderBlockers(ctx: ToolContext, name: string, approval = true):
     blockers.push("No Look page for this version of the film: render_stills first.");
   } else if (captionsChanged(ctx, name).length > 0) {
     blockers.push("The captions changed since this film was rendered: render_stills first.");
+  } else if (appsChanged(ctx, name)) {
+    blockers.push(
+      "Where the film is published changed since this draft was rendered: render_stills first.",
+    );
   } else if (stills.findings.length > 0 || stills.unmeasured > 0) {
     blockers.push(`The Look page has ${String(stills.findings.length)} finding(s).`);
   }

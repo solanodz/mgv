@@ -241,6 +241,22 @@ describe("the Look page", () => {
     expect(lookPage({ ...clean, draft: null, stamp })).not.toContain('class="notes"');
   });
 
+  it("asks where a vertical film goes, and draws what is covered only on the page", () => {
+    const clean = { ...input, stills: [], lint: [], stamp: "0123456789abcdef" };
+    const tall = { ...clean, width: 1080, height: 1920, apps: ["tiktok"] };
+    const html = lookPage(tall);
+    for (const name of ["Instagram Reels", "TikTok", "YouTube Shorts"])
+      expect(html).toContain(`>${name}</label>`);
+    expect(html).toContain('toldApps = ["tiktok"]');
+    const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+    expect(() => new Script(script)).not.toThrow();
+    // A click goes through it, to what is under.
+    expect(html).toMatch(/\.covers \{[^}]*pointer-events: none/);
+    // Not for a film no app shows whole, nor for one with no choice to keep.
+    expect(lookPage({ ...clean, apps: [] })).not.toContain('class="goes"');
+    expect(lookPage({ ...clean, width: 1080, height: 1920 })).not.toContain('class="goes"');
+  });
+
   it("without a draft, shows the frames and says why nothing moves", () => {
     const html = lookPage({ ...input, draft: null });
     expect(html).not.toContain("<video");
@@ -607,6 +623,32 @@ describe("where a thing the person dragged is now", () => {
 });
 
 describe("the captions page", () => {
+  it("shows them at the height they have on the film, out of what the apps cover", () => {
+    const over = (size: { width: number; height: number }, apps?: string[]) =>
+      /\.over \{ position: absolute; (.*?) text-align/.exec(
+        transcriptPage({
+          ...size,
+          name: "acme",
+          src: "a.mp4",
+          clip: "a.mp4",
+          timed: "word",
+          version: "1",
+          seconds: 1,
+          lines: [[{ text: "a", from: 0, to: 1 }]],
+          accent: "#fff",
+          style: "plate",
+          faces: false,
+          ...(apps ? { apps } : {}),
+        }),
+      )?.[1];
+    const tall = { width: 1080, height: 1920 };
+    expect(over(tall)).toBe("left: 7%; right: 7%; bottom: 20%;");
+    expect(over(tall, [])).toBe(over(tall));
+    expect(over(tall, ["tiktok"])).toBe("left: 7.00%; right: 18.52%; bottom: 22.92%;");
+    const wide = { width: 1920, height: 1080 };
+    expect(over(wide, ["tiktok"])).toBe(over(wide));
+  });
+
   it("plays a video's captions to be corrected, whatever words are in them", () => {
     const html = transcriptPage({
       name: "acme",
