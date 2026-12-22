@@ -35,7 +35,7 @@ import { briefForPerson, loadBrief } from "./brief.ts";
 import { pageText, referenceDir } from "./film.ts";
 import { saveAngleChoice } from "./angles.ts";
 import { saveMaterialChoice } from "./material.ts";
-import { saveNotes } from "./notes.ts";
+import { answeredNotes, saveNotes } from "./notes.ts";
 import { choicePages } from "./choice-server.ts";
 import { chosenForPerson, chosenOf, saveChoice, saveRedoChoice } from "./proposal.ts";
 import { saveEndingChoice } from "./ending.ts";
@@ -218,6 +218,7 @@ export function createContext(setup: Setup): ToolContext {
           ...(picked
             ? { told: Object.fromEntries(picked.picked.map((w) => [w.beat, w.moves])) }
             : {}),
+          earlier: answeredNotes(setup.workDir, basename(dirname(file))),
           draft: true,
           onDraftProgress: (p) => {
             const step = Math.floor(p * 10);

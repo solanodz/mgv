@@ -16,6 +16,7 @@ import {
   type HeldFinding,
 } from "./code-play.js";
 import { lookPage } from "./look.js";
+import type { AnsweredNote } from "./notes.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
 import {
@@ -47,6 +48,8 @@ export type CodeSheetOptions = {
   read?: { label: string; text: string }[];
   /** What happens in each beat, in words, by its id: shown next to it as it plays. */
   told?: Record<string, string[]>;
+  /** The person's notes on the draft before, and what was done with each. */
+  earlier?: AnsweredNote[];
 };
 
 /** What one look at the film showed. */
@@ -118,6 +121,7 @@ export async function codeSheet({
   onDraftProgress,
   read,
   told = {},
+  earlier = [],
 }: CodeSheetOptions): Promise<CodeSheet> {
   const started = performance.now();
   rmSync(outDir, { recursive: true, force: true });
@@ -277,6 +281,7 @@ export async function codeSheet({
           }
         : null,
       stamp,
+      earlier,
       noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
       faces,
       ...(read?.length ? { read } : {}),

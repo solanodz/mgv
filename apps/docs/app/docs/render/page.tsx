@@ -38,7 +38,13 @@ export default function Render() {
           body: (
             <>
               <P>
-                Tell the agent in the chat, as often as you like. Each change is a new draft,
+                Pause the draft where something is off, add a note and point at it. When you send
+                your notes, the agent gets each one with its moment, what you pointed at and a
+                picture of it. The next draft shows your notes again, each with what was done, or
+                why it wasn&apos;t. Sending notes never approves the film.
+              </P>
+              <P>
+                Or tell the agent in the chat, as often as you like. Each change is a new draft,
                 measured again from the start. When you want a beat to move another way, it is
                 sketched again and you pick.
               </P>

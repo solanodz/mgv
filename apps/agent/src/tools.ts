@@ -42,7 +42,7 @@ import {
   saveMaterial,
   saveMaterialChoice,
 } from "./material.ts";
-import { notesOn } from "./notes.ts";
+import { noteBeats, notesOn, saveAnswers, unanswered, type Answer } from "./notes.ts";
 import {
   type Carries,
   castOf,
@@ -2152,12 +2152,28 @@ export async function readComponent(ctx: ToolContext, reference: string, compone
   };
 }
 
-export async function renderStills(ctx: ToolContext, name: string) {
+export async function renderStills(ctx: ToolContext, name: string, answers: Answer[] = []) {
   const story = current(ctx, name);
   if (!story) return { error: `There is no film "${name}". Write it with write_film.` };
   const p = paths(ctx, name);
   const ref = filmReference(story.text);
   if (!ref && ctx.filmsOnly) return { error: NOT_A_FILM(name) };
+  // The person reads what was done with their notes next to the new draft: every one is answered.
+  const asked = notesOn(ctx.workDir, name);
+  if (asked && answers.some((a) => a.done) && readStills(p.stills)?.hash === story.hash)
+    return {
+      error:
+        "The film is the same one the person wrote their notes on: change film.tsx with write_film_code before you answer that a note is done.",
+    };
+  if (answers.length) {
+    const r = saveAnswers(ctx.workDir, name, answers);
+    if (!r.ok) return { error: r.error };
+  }
+  const waiting = unanswered(ctx.workDir, name);
+  if (waiting.length)
+    return {
+      error: `The person sent notes you haven't answered: ${waiting.map((n) => `${String(n.note)} ("${n.text}")`).join(", ")}. Call wait_for_notes to read them in full, change the film, and call render_stills with answers: what you did with each one.`,
+    };
   let look: string[] = [];
   let brief: ReturnType<typeof briefOf> = null;
   let chosen: ReturnType<typeof chosenOf> = null;
@@ -2234,7 +2250,9 @@ export async function renderStills(ctx: ToolContext, name: string) {
   }
   const clean = report.findings.length === 0 && report.unmeasured === 0;
   // A clean film is looked at moving: its page opens in front of the person, once per version.
-  const opened = clean && ctx.open !== undefined;
+  // Notes sent while this one rendered are on the draft before it, and come first.
+  const late = unanswered(ctx.workDir, name).length > 0;
+  const opened = clean && !late && ctx.open !== undefined;
   // Served, so the person can send what they would change from the page itself.
   const served =
     clean && report.draft && report.stamp
@@ -2253,21 +2271,25 @@ export async function renderStills(ctx: ToolContext, name: string) {
   rmSync(p.approval, { force: true });
   // Opened once the record is written: notes are taken only on the draft it names.
   if (opened) ctx.open?.(served ?? report.sheet);
+  const lengths = noteBeats(ctx.workDir, name, report.beats ?? []);
   const code = ref !== null && isCode(story.text);
   const picked = code ? chosenSketches(ctx.workDir, ref) : null;
   return {
     ...shown,
     ...(served ? { page: served } : {}),
+    ...(lengths.length ? { lengths } : {}),
     ...(look.length ? { look } : {}),
     // What the stills are looked at against.
     ...(brief ? { brief: briefInShort(brief) } : {}),
     ...(chosen ? { chosen: chosenInShort(chosen) } : {}),
     ...(picked ? { chosen: picked.picked.map((w) => `${w.beat}: ${w.title}`) } : {}),
-    next: clean
-      ? `${code ? "Look at film and handoffs first, the film as pictures of its frames: if a moment is empty, crowded or jumps, fix it and render again. " : ""}${report.draft ? "The film is rendered as a draft, in low quality" : "The film's frames are clean"}, and its Look page ${opened ? "is open in front of the person" : served ? `is ready (give the person this address to open: ${served})` : "is ready (give the person its path to open)"}: ${report.draft ? "the film plays there, each scene and handoff looping next to what it does" : "it shows each scene with what it does"}. Tell them in a few lines what the film does, and ask what they would change${served ? ": they can point at it on the page and send it, so call wait_for_notes next" : ""}. Change it and render the stills again as often as they ask. Call render_video only when they ask for the final video: it asks them to approve, then renders in full quality.`
-      : code
-        ? "Fix the findings in film.tsx, write it again with write_film_code and render the stills again. Each says the frames it holds for. The draft is rendered all the same: look at film and handoffs (the film as pictures of its frames) to judge each finding, and fix what looks weak too. The person hasn't been shown this version."
-        : `Fix what the stills report, ${ref ? "write the film again with write_film" : "write the storyboard again"} and render the stills again.`,
+    next: late
+      ? "The person sent notes on the draft before this one while it rendered, so this one hasn't been shown to them. Call wait_for_notes: it returns them at once."
+      : clean
+        ? `${code ? "Look at film and handoffs first, the film as pictures of its frames: if a moment is empty, crowded or jumps, fix it and render again. " : ""}${report.draft ? "The film is rendered as a draft, in low quality" : "The film's frames are clean"}, and its Look page ${opened ? "is open in front of the person" : served ? `is ready (give the person this address to open: ${served})` : "is ready (give the person its path to open)"}: ${report.draft ? "the film plays there, each scene and handoff looping next to what it does" : "it shows each scene with what it does"}. ${lengths.length ? "Your answers to their notes are on the page, next to the film. Check each against lengths (how long its beat was and is now, at the film's fps) and the pictures: if one says more than the film does, fix the film or answer it again. Tell them in a few lines what changed" : "Tell them in a few lines what the film does"}, and ask what they would change${served ? ": they can point at it on the page and send it, so call wait_for_notes next" : ""}. Change it and render the stills again as often as they ask. Call render_video only when they ask for the final video: it asks them to approve, then renders in full quality.`
+        : code
+          ? "Fix the findings in film.tsx, write it again with write_film_code and render the stills again. Each says the frames it holds for. The draft is rendered all the same: look at film and handoffs (the film as pictures of its frames) to judge each finding, and fix what looks weak too. The person hasn't been shown this version."
+          : `Fix what the stills report, ${ref ? "write the film again with write_film" : "write the storyboard again"} and render the stills again.`,
   };
 }
 
@@ -2291,6 +2313,26 @@ async function showNotes(
   }
 }
 
+/** The person's notes as the agent gets them: each with its frame, and what they pointed at. */
+async function notesFor(ctx: ToolContext, name: string) {
+  const sent = notesOn(ctx.workDir, name);
+  if (!sent) return { sent: false, error: "The notes are gone: ask the person what they said." };
+  // Drawn only on the film they are about: a frame of another one isn't what they saw.
+  const shown = sent.current && sent.notes.length ? await showNotes(ctx, name, sent.notes) : null;
+  return {
+    sent: true,
+    at: sent.at,
+    source: join(paths(ctx, name).dir, "film.tsx"),
+    notes: sent.notes.map((n) => {
+      const s = shown?.find((x) => x.note === n.note);
+      return { ...n, ...(s ? { picture: s.picture, ...(n.point ? { on: s.on } : {}) } : {}) };
+    }),
+    next: sent.notes.length
+      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame.${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
+      : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
+  };
+}
+
 /** Waits for the person to send their notes on the current draft from its page. */
 export async function waitForNotes(
   ctx: ToolContext,
@@ -2310,6 +2352,9 @@ export async function waitForNotes(
 ) {
   const p = paths(ctx, name);
   const stills = readStills(p.stills);
+  // Notes still to answer come back whatever became of the draft they were on.
+  const owed = unanswered(ctx.workDir, name).length > 0;
+  if (owed) return notesFor(ctx, name);
   if (!stills?.stamp || !stills.draft || stills.hash !== current(ctx, name)?.hash)
     return { sent: false, error: `"${name}" has no current draft to note: render_stills first.` };
   if (stills.findings.length > 0 || stills.unmeasured > 0)
@@ -2319,21 +2364,7 @@ export async function waitForNotes(
     };
   const started = performance.now();
   for (;;) {
-    const sent = notesOn(ctx.workDir, name);
-    if (sent) {
-      const shown = sent.notes.length ? await showNotes(ctx, name, sent.notes) : null;
-      return {
-        sent: true,
-        at: sent.at,
-        notes: sent.notes.map((n) => {
-          const s = shown?.find((x) => x.note === n.note);
-          return { ...n, ...(s ? { picture: s.picture, ...(n.point ? { on: s.on } : {}) } : {}) };
-        }),
-        next: sent.notes.length
-          ? `These are the person's words about this draft. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame.${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code and render_stills again, and tell them what you did with each note.`
-          : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
-      };
-    }
+    if (notesOn(ctx.workDir, name)) return notesFor(ctx, name);
     const waited = performance.now() - started;
     if (signal?.aborted || waited >= within) {
       const address = await servePage(ctx, name, stills.sheet, "notes");

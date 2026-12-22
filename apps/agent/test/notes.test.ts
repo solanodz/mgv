@@ -4,8 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { choicePages } from "../src/choice-server.ts";
-import { notesOn, saveNotes } from "../src/notes.ts";
-import { renderBlockers, waitForNotes, type ToolContext } from "../src/tools.ts";
+import {
+  answeredNotes,
+  noteBeats,
+  notesOn,
+  saveAnswers,
+  saveNotes,
+  unanswered,
+} from "../src/notes.ts";
+import { renderBlockers, renderStills, waitForNotes, type ToolContext } from "../src/tools.ts";
 
 process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
@@ -105,12 +112,53 @@ describe("notes on a draft", () => {
     expect(JSON.stringify(words)).not.toContain("picture");
   });
 
-  it("are for one draft: older ones are refused, and dropped once there is a new draft", () => {
+  it("are for one draft: older ones are refused, and answered ones dropped with a new draft", () => {
     expect(saveNotes(workDir, "promo", { stamp: "f".repeat(16), notes: [slower] }).ok).toBe(false);
     expect(saveNotes(workDir, "promo", { stamp: STAMP, notes: [slower] }).ok).toBe(true);
     expect(notesOn(workDir, "promo")?.notes).toHaveLength(1);
     drafted({ stamp: "f".repeat(16) });
+    // Not answered yet, they are still owed: a draft with findings in between doesn't lose them.
+    expect(notesOn(workDir, "promo")).toMatchObject({
+      current: false,
+      notes: [{ beat: "ending" }],
+    });
+    expect(saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "Twice as long." }]).ok).toBe(
+      true,
+    );
     expect(notesOn(workDir, "promo")).toBeNull();
+    expect(answeredNotes(workDir, "promo")).toEqual([
+      {
+        note: 1,
+        done: true,
+        did: "Twice as long.",
+        text: "Slower",
+        beat: { id: "ending", frames: 60 },
+      },
+    ]);
+    // Measured, so an answer that says more than the film does shows.
+    expect(noteBeats(workDir, "promo", [{ id: "ending", from: 60, to: 135 }])).toEqual([
+      "ending: 60 frames, now 75 (+15)",
+    ]);
+  });
+
+  it("are each answered before the next draft, and not as done on the same film", async () => {
+    saveNotes(workDir, "promo", {
+      stamp: STAMP,
+      notes: [slower, { frame: 3, point: null, text: "Sooner" }],
+    });
+    const one = { note: 1, done: false, did: "It would cut the line." };
+    expect(saveAnswers(workDir, "promo", [{ ...one, note: 3 }]).ok).toBe(false);
+    expect(await renderStills(ctx, "promo", [{ ...one, done: true }])).toMatchObject({
+      error: expect.stringContaining("same one") as string,
+    });
+    expect(await renderStills(ctx, "promo", [one])).toMatchObject({
+      error: expect.stringContaining('2 ("Sooner")') as string,
+    });
+    expect(unanswered(workDir, "promo").map((n) => n.note)).toEqual([2]);
+    // New notes start over: the answers were to the ones before.
+    saveNotes(workDir, "promo", { stamp: STAMP, notes: [slower] });
+    expect(answeredNotes(workDir, "promo")).toEqual([]);
+    expect(unanswered(workDir, "promo")).toHaveLength(1);
   });
 
   it("changed or written by hand, without the person's seal, they don't count", () => {

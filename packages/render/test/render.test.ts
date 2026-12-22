@@ -111,6 +111,30 @@ describe("the Look page", () => {
     const stamp = "0123456789abcdef";
     expect(lookPage({ ...clean, draft, stamp })).toContain(`STAMP = "${stamp}"`);
     expect(lookPage({ ...clean, draft })).not.toContain('class="notes"');
+    // The notes before, with what was done: words from the person and the agent, escaped.
+    const earlier = [
+      { note: 1, text: "Hold <b>", done: true, did: "One second more.", frame: 99999 },
+      { note: 2, text: "Bigger", done: false, did: "It would be cut." },
+    ];
+    const html = lookPage({ ...clean, draft, stamp, earlier });
+    expect(html).toContain("Hold &lt;b&gt;");
+    expect(html).toContain("<b>Not changed.</b> It would be cut.");
+    expect(html).toContain(`data-see="${String(input.frames - 1)}"`);
+    // A frame of another beat isn't where the change is: the middle of the note's own beat is.
+    const [first] = clean.scenes;
+    if (!first) throw new Error("no beats");
+    const moved = {
+      note: 1,
+      text: "Hold",
+      done: true,
+      did: "Held.",
+      frame: first.to,
+      beat: { id: first.id, frames: 1 },
+    };
+    expect(lookPage({ ...clean, draft, stamp, earlier: [moved] })).toContain(
+      `data-see="${String(Math.floor((first.from + first.to) / 2))}"`,
+    );
+    expect(lookPage({ ...clean, draft, stamp })).not.toContain("Your last notes");
     expect(lookPage({ ...clean, draft: null, stamp })).not.toContain('class="notes"');
   });
 

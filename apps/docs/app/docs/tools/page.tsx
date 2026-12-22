@@ -103,8 +103,8 @@ const filming: Tool[] = [
   },
   {
     name: "render_stills",
-    takes: ["name"],
-    does: "Plays the film, measures it and renders the draft. Opens the Look page once it is clean.",
+    takes: ["name", "answers"],
+    does: "Plays the film, measures it and renders the draft. Opens the Look page once it is clean. After you send notes, it takes what was done with each one.",
     returns: "The findings, the draft, and the film and its handoffs as pictures of their frames.",
   },
   {

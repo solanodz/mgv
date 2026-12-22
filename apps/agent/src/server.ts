@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { AngleChoice, Angles } from "./angles.ts";
 import { MaterialChoice } from "./material.ts";
+import { Answer } from "./notes.ts";
 import { Brief } from "./brief.ts";
 import { StoryChoice, Storyboards } from "./story.ts";
 import { getIdeas } from "./ideas.ts";
@@ -59,7 +60,7 @@ The flow, always in this order:
 8. The person picks one sketch in every row, says what they would change, and presses Send: call wait_for_choice with step "sketches" right away. If they answer in the chat, record it with choose_sketches. Never choose for them.
 9. write_film_code: one film.tsx, the sketches they picked in their order, then the ending, each beat handing on to the next without a cut, and the changes they asked for. Fix what it refuses (compile errors come with their line) and write again.
 10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean it opens its Look page in front of the person.
-11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, so call wait_for_notes right away. What they say in the chat counts the same. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
+11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, so call wait_for_notes right away. What they say in the chat counts the same. Answer each note in the next render_stills: they read what you did next to the new draft. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
 12. Only when they ask for the final video: render_video. It asks them to approve, with Accept and Decline (you can't approve it), and renders in full quality.
 
 Ask the person whether they have a music track of their own, and which format they want (16:9 unless they say).`;
@@ -561,9 +562,18 @@ export function createServer(ctx: ToolContext): McpServer {
     {
       description:
         "Renders the Look page of the saved film: the film is played and measured every few frames for words cut, lines on top of each other, ink that doesn't read, buttons and material that isn't the page's, and only what holds is a finding. Renders the whole film as a draft, in low quality, and once there are no findings opens the page in front of the person: the film playing, each beat and handoff looping next to what it does. Returns the page's path, the draft's, the film and its handoffs as pictures of small frames (film, handoffs: look at both), each still's image and the findings.",
-      inputSchema: { name },
+      inputSchema: {
+        name,
+        answers: z
+          .array(Answer)
+          .max(30)
+          .optional()
+          .describe(
+            "After the person sent notes: what you did with each one. Every note needs an answer before the next draft renders, and they read it there. Leave it out when they sent none.",
+          ),
+      },
     },
-    async ({ name }) => reply(await renderStills(ctx, name)),
+    async ({ name, answers }) => reply(await renderStills(ctx, name, answers)),
   );
 
   server.registerTool(

@@ -1,5 +1,6 @@
 // The notes on the Look page: the person pauses the draft, points at what they would change, says
 // it and sends it to the agent. Without a server behind the page, the notes are copied instead.
+import { esc } from "./page.js";
 
 export const notesCss = `
   .stage { position: relative; }
@@ -22,9 +23,61 @@ export const notesCss = `
   .notes li p { padding-top: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
   .notes li button { min-height: 44px; padding: 0 10px; border: 0; color: var(--muted); font: 400 12px/1 var(--mono); }
   .notes li button:hover { color: var(--text); }
+  .notes .did { padding: 4px 0 10px; color: var(--muted); } .notes .did b { font-weight: 500; color: var(--text); }
+  .notes li .time { padding: 0 0 10px; font: 400 12px/1.5 var(--mono); color: var(--muted); }
   .notes .said { margin-top: 12px; font-size: 14px; } .notes .said:empty { display: none; } .notes .said.bad { color: var(--danger); }
   @media (max-width: 560px) { .notes li { grid-template-columns: 26px minmax(0, 1fr); } .notes li .acts { grid-column: 2; margin-left: -10px; } }
   @media (prefers-reduced-motion: reduce) { .notes button { transition: none; } }`;
+
+/** A note on the draft before, and what the agent did with it. */
+export type AnsweredNote = {
+  note: number;
+  text: string;
+  done: boolean;
+  did: string;
+  /** Where the change can be seen in this draft. */
+  frame?: number | undefined;
+  /** The beat it was about, and how long it was on that draft. */
+  beat?: { id: string; frames: number };
+};
+
+/** The person's last notes, answered: read first, then checked on the film. */
+export function answeredHtml(
+  earlier: AnsweredNote[],
+  {
+    fps,
+    frames,
+    beats,
+  }: { fps: number; frames: number; beats: { id: string; from: number; to: number }[] },
+): string {
+  if (earlier.length === 0) return "";
+  const secs = (f: number) => (f / fps).toFixed(1);
+  /** Measured, whatever the answer says. */
+  const length = ({ beat }: AnsweredNote) => {
+    const now = beat && beats.find((b) => b.id === beat.id);
+    return now && now.to - now.from !== beat.frames
+      ? `<p class="time">${esc(beat.id)}: ${secs(beat.frames)} s before, ${secs(now.to - now.from)} s now</p>`
+      : "";
+  };
+  /** The agent's frame, unless it falls outside the beat the note is about: then its middle. */
+  const seenAt = ({ frame, beat }: AnsweredNote) => {
+    if (frame === undefined) return null;
+    const now = beat && beats.find((b) => b.id === beat.id);
+    if (now && (frame < now.from || frame >= now.to)) return Math.floor((now.from + now.to) / 2);
+    return Math.min(frame, Math.max(0, frames - 1));
+  };
+  const items = earlier
+    .map((n) => {
+      const at = seenAt(n);
+      return `<li><span class="n">${String(n.note)}</span><div><p>${esc(n.text)}</p><p class="did">${n.done ? "" : "<b>Not changed.</b> "}${esc(n.did)}</p>${length(n)}</div>${at === null ? "" : `<div class="acts"><button type="button" data-see="${String(at)}" aria-label="See note ${String(n.note)} in this draft">See ${(at / fps).toFixed(1)} s</button></div>`}</li>`;
+    })
+    .join("");
+  return `<section class="notes earlier" aria-label="Your last notes">
+      <h2>Your last notes</h2>
+      <p class="note">What your agent did with each one, in this draft.</p>
+      <ol>${items}</ol>
+    </section>`;
+}
 
 export const notesHtml = `<section class="notes" aria-label="Your notes">
       <h2>What would you change?</h2>
@@ -44,7 +97,7 @@ export const notesHtml = `<section class="notes" aria-label="Your notes">
 export const notesScript = (i: { stamp: string; fps: number; frames: number }) => `
   (() => {
     const STAMP = ${JSON.stringify(i.stamp)}, FPS = ${String(i.fps)}, LAST = ${String(Math.max(0, i.frames - 1))};
-    const box = document.querySelector(".notes"), stage = document.querySelector(".stage");
+    const box = document.querySelector(".notes:not(.earlier)"), stage = document.querySelector(".stage");
     const film = stage.querySelector("video"), aim = stage.querySelector(".aim");
     const $ = (s) => box.querySelector(s);
     const add = $(".add"), compose = $(".compose"), when = $(".when"), text = $(".compose textarea");
@@ -122,6 +175,10 @@ export const notesScript = (i: { stamp: string; fps: number; frames: number }) =
     });
     film.addEventListener("timeupdate", pins);
     film.addEventListener("seeked", pins);
+
+    document.querySelectorAll("[data-see]").forEach((b) => {
+      b.onclick = () => { film.pause(); film.currentTime = (Number(b.dataset.see) + 0.5) / FPS; stage.scrollIntoView({ block: "nearest" }); };
+    });
 
     const offer = (body) => {
       copy.hidden = false;

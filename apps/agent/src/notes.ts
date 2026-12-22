@@ -1,6 +1,7 @@
 // What the person asks to change on a draft, said by pointing: each note is a moment of the film,
 // maybe a place in the frame, and their words. They send the notes from the draft's page, sealed,
-// for that draft only. Sending them never approves the film.
+// for that draft only. Sending them never approves the film. The agent answers each one before
+// the next draft is rendered, and the person reads its answers next to that draft.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -24,7 +25,35 @@ const Sent = z.strictObject({
     .max(30),
 });
 export type Notes = z.infer<typeof Sent>;
-type Saved = Notes & { at: string; seal: string };
+type Saved = Notes & {
+  at: string;
+  seal: string;
+  /** The beat each note falls in, on the draft it was written on. */
+  beats: ({ id: string; frames: number } | null)[];
+};
+
+/** What the agent did with one note. */
+export const Answer = z.strictObject({
+  note: z.number().int().min(1).describe("The note's number."),
+  done: z.boolean().describe("Whether the film changed as the note asks."),
+  did: z
+    .string()
+    .trim()
+    .min(1)
+    .max(400)
+    .describe(
+      "What you changed, or why you didn't, in a sentence the person reads next to their note. In their language.",
+    ),
+  frame: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("A frame of the new film where the change can be seen."),
+});
+export type Answer = z.infer<typeof Answer>;
+/** `to` is the seal of the notes they answer. */
+type Answers = { to: string; answers: Answer[] };
 
 type Drafted = {
   stamp?: string;
@@ -33,6 +62,7 @@ type Drafted = {
 };
 
 const notesFile = (workDir: string, name: string) => join(workDir, name, "notes.json");
+const answersFile = (workDir: string, name: string) => join(workDir, name, "answers.json");
 const statement = (name: string, at: string, n: Notes) =>
   `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text])])}`;
 
@@ -55,7 +85,18 @@ export function saveNotes(
       errors: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     };
   const draft = draftOf(workDir, name);
-  if (!draft?.stamp || draft.stamp !== parsed.data.stamp)
+  if (!draft)
+    return {
+      ok: false,
+      errors: [
+        {
+          path: "stamp",
+          message:
+            "Your agent is already changing the film. Send your notes on the new draft, when it opens.",
+        },
+      ],
+    };
+  if (!draft.stamp || draft.stamp !== parsed.data.stamp)
     return {
       ok: false,
       errors: [{ path: "stamp", message: "There is a newer draft: reload the page to see it." }],
@@ -68,37 +109,125 @@ export function saveNotes(
       errors: [{ path: `notes.${String(past)}.frame`, message: "That is after the film ends." }],
     };
   const at = new Date().toISOString();
-  const saved: Saved = { ...parsed.data, at, seal: seal(statement(name, at, parsed.data)) };
+  const saved: Saved = {
+    ...parsed.data,
+    at,
+    seal: seal(statement(name, at, parsed.data)),
+    beats: parsed.data.notes.map((n) => {
+      const b = draft.beats?.find((x) => n.frame >= x.from && n.frame < x.to);
+      return b ? { id: b.id, frames: b.to - b.from } : null;
+    }),
+  };
   writeFileSync(notesFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
   return { ok: true };
 }
 
-/** The person's notes on the current draft: null until they send them, or if the seal isn't good. */
-export function notesOn(workDir: string, name: string) {
+/** What the person last sent, on whichever draft: null with none, or if the seal isn't good. */
+function lastSent(workDir: string, name: string): Saved | null {
   const file = notesFile(workDir, name);
-  const draft = draftOf(workDir, name);
-  if (!draft?.stamp || !existsSync(file)) return null;
-  let saved: Saved;
+  if (!existsSync(file)) return null;
   try {
-    const { at, seal: mark, ...rest } = JSON.parse(readFileSync(file, "utf8")) as Saved;
+    const { at, seal: mark, beats, ...rest } = JSON.parse(readFileSync(file, "utf8")) as Saved;
     const parsed = Sent.safeParse(rest);
     if (!parsed.success || !sealed(statement(name, at, parsed.data), mark)) return null;
-    saved = { ...parsed.data, at, seal: mark };
+    return { ...parsed.data, at, seal: mark, beats };
   } catch {
     return null;
   }
-  if (saved.stamp !== draft.stamp) return null;
-  return {
-    at: saved.at,
-    notes: saved.notes.map((n, i) => {
-      const beat = draft.beats?.find((b) => n.frame >= b.from && n.frame < b.to)?.id;
-      return {
-        note: i + 1,
-        frame: n.frame,
-        ...(beat ? { beat } : {}),
-        point: n.point,
-        text: n.text,
-      };
-    }),
+}
+
+/** The agent's answers to `sent`; none if they are to notes sent before. */
+function answersTo(workDir: string, name: string, sent: Saved): Answer[] {
+  const file = answersFile(workDir, name);
+  if (!existsSync(file)) return [];
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8")) as Answers;
+    return saved.to === sent.seal ? saved.answers : [];
+  } catch {
+    return [];
+  }
+}
+
+const told = (sent: Saved) =>
+  sent.notes.map((n, i) => {
+    const beat = sent.beats[i];
+    return {
+      note: i + 1,
+      frame: n.frame,
+      ...(beat ? { beat: beat.id } : {}),
+      point: n.point,
+      text: n.text,
+    };
+  });
+
+/**
+ * The person's notes the agent has to look at: those on the current draft, and those it hasn't
+ * answered yet, though a newer draft was rendered since. Null when there are none.
+ */
+export function notesOn(workDir: string, name: string) {
+  const sent = lastSent(workDir, name);
+  if (!sent) return null;
+  const current = draftOf(workDir, name)?.stamp === sent.stamp;
+  if (!current && unanswered(workDir, name).length === 0) return null;
+  return { at: sent.at, current, notes: told(sent) };
+}
+
+/** The notes the agent hasn't said what it did with. */
+export function unanswered(workDir: string, name: string) {
+  const sent = lastSent(workDir, name);
+  if (!sent) return [];
+  const answered = new Set(answersTo(workDir, name, sent).map((a) => a.note));
+  return told(sent).filter((n) => !answered.has(n.note));
+}
+
+/** Keeps what the agent did with the person's last notes; a later answer to a note replaces it. */
+export function saveAnswers(
+  workDir: string,
+  name: string,
+  answers: Answer[],
+): { ok: true } | { ok: false; error: string } {
+  const sent = lastSent(workDir, name);
+  const none = answers.find((a) => !sent?.notes[a.note - 1]);
+  if (none || !sent)
+    return {
+      ok: false,
+      error: `There is no note ${String(none?.note ?? "")} to answer: the person sent ${String(sent?.notes.length ?? 0)}.`,
+    };
+  const all = new Map(answersTo(workDir, name, sent).map((a) => [a.note, a]));
+  for (const a of answers) all.set(a.note, a);
+  const saved: Answers = {
+    to: sent.seal,
+    answers: [...all.values()].sort((a, b) => a.note - b.note),
   };
+  writeFileSync(answersFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
+  return { ok: true };
+}
+
+/** The person's last notes, each with what the agent did: what the next draft's page shows. */
+export function answeredNotes(workDir: string, name: string) {
+  const sent = lastSent(workDir, name);
+  if (!sent) return [];
+  const notes = told(sent);
+  return answersTo(workDir, name, sent).flatMap((a) => {
+    const n = notes[a.note - 1];
+    const beat = sent.beats[a.note - 1];
+    return n ? [{ ...a, text: n.text, ...(beat ? { beat } : {}) }] : [];
+  });
+}
+
+/** How long each beat the person noted was on their draft and is now, in frames: measured. */
+export function noteBeats(
+  workDir: string,
+  name: string,
+  beats: { id: string; from: number; to: number }[],
+): string[] {
+  const noted = new Map(
+    answeredNotes(workDir, name).flatMap((n) => (n.beat ? [[n.beat.id, n.beat.frames]] : [])),
+  );
+  return [...noted].map(([id, was]) => {
+    const b = beats.find((x) => x.id === id);
+    if (!b) return `${id}: ${String(was)} frames, now gone`;
+    const now = b.to - b.from;
+    return `${id}: ${String(was)} frames, now ${now === was ? "the same" : `${String(now)} (${now > was ? "+" : ""}${String(now - was)})`}`;
+  });
 }
