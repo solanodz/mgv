@@ -51,6 +51,8 @@ export function choicePages(
   make?: (key: string, file: string, out: string) => Promise<boolean>,
   /** The page another one links to by a name, served now; null when there is none. */
   go?: (key: string, file: string) => Promise<string | null>,
+  /** What a page asks for as "draft" while it is open: which draft is the last one. */
+  last?: (key: string) => unknown,
 ): ChoicePages {
   let server: Server | null = null;
   let port = 0;
@@ -103,6 +105,10 @@ export function choicePages(
 
     if (req.method !== "GET" && req.method !== "HEAD") {
       end(res, 405, "Only GET.");
+      return;
+    }
+    if (last && file === "draft") {
+      json(res, 200, last(served.key));
       return;
     }
     const root = resolve(served.dir);

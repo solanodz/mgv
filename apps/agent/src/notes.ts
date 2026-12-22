@@ -119,6 +119,8 @@ type Drafted = {
   stamp?: string;
   frames?: number;
   beats?: { id: string; from: number; to: number }[];
+  findings?: unknown[];
+  unmeasured?: number;
 };
 
 const notesFile = (workDir: string, name: string) => join(workDir, name, "notes.json");
@@ -131,6 +133,16 @@ const statement = (name: string, at: string, n: Notes, picked?: Picked[][]) =>
 function draftOf(workDir: string, name: string): Drafted | null {
   const file = join(workDir, name, "stills.json");
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Drafted) : null;
+}
+
+/**
+ * The draft the person is to look at, for a page open on the one before: none while it has
+ * something to fix, or notes they sent meanwhile are still to answer.
+ */
+export function shownDraft(workDir: string, name: string): string | null {
+  const draft = draftOf(workDir, name);
+  if (!draft?.stamp || draft.findings?.length || draft.unmeasured) return null;
+  return unanswered(workDir, name).length ? null : draft.stamp;
 }
 
 /** One of the things on a frame of the draft, as it was measured when the draft was rendered. */
@@ -197,7 +209,12 @@ export function saveNotes(
   if (!draft.stamp || draft.stamp !== parsed.data.stamp)
     return {
       ok: false,
-      errors: [{ path: "stamp", message: "There is a newer draft: reload the page to see it." }],
+      errors: [
+        {
+          path: "stamp",
+          message: "There is a newer draft: press Show it, and send your notes there.",
+        },
+      ],
     };
   const end = draft.frames;
   const past = parsed.data.notes.findIndex(

@@ -18,6 +18,7 @@ import {
   codeSketches,
   codeStrip,
   contactSheet,
+  cutSound,
   cutVideo,
   type Cutter,
   ensureFonts,
@@ -44,8 +45,8 @@ import { briefForPerson, loadBrief } from "./brief.ts";
 import { pageText, referenceDir } from "./film.ts";
 import { saveAngleChoice } from "./angles.ts";
 import { saveMaterialChoice } from "./material.ts";
-import { answeredNotes, saveNotes } from "./notes.ts";
-import { saveTranscriptChoice, transcriptsIn } from "./transcript.ts";
+import { answeredNotes, saveNotes, shownDraft } from "./notes.ts";
+import { transcriptsIn } from "./transcript.ts";
 import { choicePages } from "./choice-server.ts";
 import { chosenForPerson, chosenOf, saveChoice, saveRedoChoice } from "./proposal.ts";
 import { saveEndingChoice } from "./ending.ts";
@@ -57,6 +58,7 @@ import {
   type ProposalReport,
   type StillFinding,
   type StillsReport,
+  keepTranscript,
   type ToolContext,
 } from "./tools.ts";
 
@@ -174,7 +176,7 @@ export function createContext(setup: Setup): ToolContext {
           : kind === "material"
             ? saveMaterialChoice(setup.workDir, reference, body, "page")
             : kind === "transcript"
-              ? saveTranscriptChoice(referenceDir(setup.workDir, reference), body, "page")
+              ? keepTranscript(setup.workDir, reference, body, "page")
               : kind === "story"
                 ? recordStory(setup.workDir, reference, body, "page")
                 : kind === "ending"
@@ -192,6 +194,11 @@ export function createContext(setup: Setup): ToolContext {
     (key, file) => {
       const [kind = "", name = ""] = key.split(":");
       return captionsPage(ctx, kind, name, file);
+    },
+    // The draft's page asks which one is the last, to tell the person of a newer one.
+    (key) => {
+      const [kind, name = ""] = key.split(":");
+      return kind === "notes" ? { stamp: shownDraft(setup.workDir, name) } : null;
     },
   );
   const ctx: ToolContext = {
@@ -295,6 +302,7 @@ export function createContext(setup: Setup): ToolContext {
           ...(made.moves ? { moves: made.moves } : {}),
           beats: made.beats,
           looks: made.looks,
+          ...(made.emptied.length ? { emptied: made.emptied } : {}),
           film: made.film,
           ...(made.handoffs ? { handoffs: made.handoffs } : {}),
         };
@@ -463,6 +471,7 @@ export function createContext(setup: Setup): ToolContext {
       await posterOf(to, facts.seconds / 3, poster);
       return facts;
     },
+    cutSound,
     async cutVideo({ file, outDir, pointed, onProgress }) {
       let shown = -1;
       return cutVideo({

@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brandModule } from "../src/code.ts";
-import { addTranscript, chooseTranscript, waitForChoice, type ToolContext } from "../src/tools.ts";
+import {
+  addTranscript,
+  chooseTranscript,
+  keepTranscript,
+  waitForChoice,
+  type ToolContext,
+} from "../src/tools.ts";
 import {
   captionAccent,
   captionsFor,
@@ -152,6 +158,49 @@ describe("a transcript", () => {
       style: "plain",
       lines: [],
     });
+  });
+
+  it("keeps what the person cut from the video apart from its captions", async () => {
+    const { ref, ctx } = setup();
+    const words = say("Open um an LLC today.");
+    expect(await addTranscript(ctx, "acme", SRC, { words })).toMatchObject({
+      couldGo: { pauses: 1, fillers: 1, repeats: 0 },
+      next: expect.stringContaining("they take each one or leave it there") as string,
+    });
+    // Offered, never done.
+    expect(brandModule(ref, "acme")).toContain('"out":[]');
+
+    const cut = { src: SRC, style: "plate", cuts: [[0.33, 0.67]] };
+    expect(chooseTranscript(ctx, "acme", cut)).toMatchObject({
+      chosen: true,
+      cut: [{ words: "um" }],
+      seconds: { was: 6, now: 5.7 },
+      corrected: [],
+      lines: [{ text: "Open an LLC today." }],
+    });
+    // Emptied, a line has no caption and the video keeps it: what was cut before stays cut.
+    expect(
+      keepTranscript(ctx.workDir, "acme", { src: SRC, style: "pop", lines: [""] }, "page"),
+    ).toMatchObject({
+      ok: true,
+      chosen: { lines: [[]], cuts: [[0.33333, 0.66667]] },
+    });
+    expect(chosenTranscript(ref, SRC)?.by).toBe("page");
+    // Their cuts are sealed like their words.
+    const file = join(ref, "transcripts", "transcripts.json");
+    const kept = readFileSync(file, "utf8");
+    writeFileSync(file, kept.replace("0.66667", "2.5"));
+    expect(chosenTranscript(ref, SRC)?.by).toBe("chat");
+    writeFileSync(file, kept);
+
+    for (const cuts of [[[2, 1]], [[7, 8]], [[0, 6]]])
+      expect(chooseTranscript(ctx, "acme", { src: SRC, style: "pop", cuts })).toMatchObject({
+        chosen: false,
+      });
+    // Put back.
+    const back = chooseTranscript(ctx, "acme", { src: SRC, style: "pop", cuts: [] });
+    expect(back).toMatchObject({ chosen: true });
+    expect(back).not.toHaveProperty("cut");
   });
 
   it("from a subtitle file, has the times of its lines only", async () => {

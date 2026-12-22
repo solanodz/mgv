@@ -4,6 +4,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import type { Stretch } from "@repo/render";
+import { soundFile, tidyCuts } from "./cuts.ts";
 import { seal, sealed } from "./seal.ts";
 
 export const CAPTION_STYLES = ["plate", "pop", "plain"] as const;
@@ -37,6 +39,8 @@ export type Transcript = {
 type Chosen = {
   style: CaptionStyle;
   lines: Said[][];
+  /** What they took out of the video, in seconds of it. */
+  cuts?: Stretch[];
   at: string;
   by: "page" | "chat";
   seal?: string;
@@ -50,7 +54,14 @@ export const TranscriptChoice = z.strictObject({
     .max(3000)
     .optional()
     .describe(
-      "Every line as the person left it, in order: an empty one isn't shown. Leave it out when they changed no words.",
+      "Every line as the person left it, in order: an empty one has no caption, and the video still says it. Leave it out when they changed no words.",
+    ),
+  cuts: z
+    .array(z.tuple([z.number().min(0), z.number().min(0)]))
+    .max(2000)
+    .optional()
+    .describe(
+      "What the person takes out of the video itself, picture and sound: every stretch, [from, to] in seconds of the video, from where the first word they don't want starts to where the last one ends. It replaces the ones before; [] puts everything back; left out, what they cut before stays. Never cut anything they didn't ask for.",
     ),
 });
 
@@ -225,7 +236,7 @@ export function checkWords(words: Said[], long: number): Checked<{ words: Said[]
 
 const file = (dir: string) => join(dir, "transcripts", "transcripts.json");
 const statement = (t: Pick<Transcript, "src" | "at">, c: Omit<Chosen, "seal">) =>
-  `transcript:${t.src}:${t.at}:${JSON.stringify([c.style, c.at, c.lines.map((l) => l.map((w) => [w.text, w.from, w.to]))])}`;
+  `transcript:${t.src}:${t.at}:${JSON.stringify([c.style, c.at, c.lines.map((l) => l.map((w) => [w.text, w.from, w.to])), ...(c.cuts?.length ? [c.cuts] : [])])}`;
 
 export function transcriptsIn(dir: string): Transcript[] {
   if (!existsSync(file(dir))) return [];
@@ -267,6 +278,8 @@ export function saveTranscriptChoice(
   dir: string,
   input: unknown,
   by: "page" | "chat",
+  /** How long the video lasts, in seconds. */
+  long = Infinity,
 ): Checked<{ chosen: Chosen }> {
   const r = TranscriptChoice.safeParse(input);
   if (!r.success)
@@ -274,7 +287,7 @@ export function saveTranscriptChoice(
       ok: false,
       errors: r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     };
-  const { src, style, lines: texts } = r.data;
+  const { src, style, lines: texts, cuts: asked } = r.data;
   const t = transcriptOf(dir, src);
   if (!t) return no("src", `There is no transcript of "${src}": add_transcript first.`);
   if (texts && texts.length !== t.lines.length)
@@ -286,11 +299,36 @@ export function saveTranscriptChoice(
     const text = texts?.[i];
     return text === undefined || text === l.map((w) => w.text).join(" ") ? l : retime(l, text);
   });
-  const c = { style, lines, at: new Date().toISOString(), by };
+  const wrong = asked?.findIndex(([from, to]) => to <= from || from >= long) ?? -1;
+  if (wrong >= 0)
+    return no(`cuts.${String(wrong)}`, "A cut ends after it starts, and starts inside the video.");
+  const cuts = asked ? tidyCuts(asked, long) : (t.chosen?.cuts ?? []);
+  const said = t.lines.flat();
+  if (cuts.length && said.every((w) => isOut(w, cuts)))
+    return no("cuts", "That takes out all that is said: keep something of the video.");
+  const c = {
+    style,
+    lines,
+    ...(cuts.length ? { cuts } : {}),
+    at: new Date().toISOString(),
+    by,
+  };
   const chosen: Chosen = { ...c, ...(by === "page" ? { seal: seal(statement(t, c)) } : {}) };
   write(dir, { ...t, chosen });
   return { ok: true, chosen };
 }
+
+/** Whether a word went with what was cut: most of it is in there. */
+export const isOut = (w: Said, cuts: Stretch[]) =>
+  cuts.some(([from, to]) => (w.from + w.to) / 2 >= from && (w.from + w.to) / 2 < to);
+
+/** What "mgv:brand" gives a film as `cuts`, by video: each file is still to be an address. */
+export const cutsFor = (dir: string) =>
+  transcriptsIn(dir).map(({ src, chosen }) => {
+    const out = chosen?.cuts ?? [];
+    const sound = soundFile(src, out);
+    return { src, sound: out.length && existsSync(join(dir, sound)) ? sound : null, out };
+  });
 
 /** What the person chose, and whether it came from the page. */
 export function chosenTranscript(dir: string, src: string): Chosen | null {

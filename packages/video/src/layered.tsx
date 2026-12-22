@@ -2,6 +2,7 @@
 // the person or the thing cut out of it.
 import { useContext, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { OffthreadVideo, useCurrentFrame } from "remotion";
+import { Heard } from "./cuts.js";
 import { Muted, Reading } from "./muted.js";
 
 /** A video's layers, as "mgv:brand" gives them: every `src` is an address already. */
@@ -174,7 +175,7 @@ export function Layered({
     <div style={{ position: "absolute", inset: 0, overflow: "hidden", ...style }}>
       {/* The video itself, always: it carries the sound, and is all there is while nothing parts. */}
       <span data-gtv-src={video.src} style={{ display: "contents" }}>
-        <OffthreadVideo
+        <Heard
           {...trim}
           src={video.src}
           muted={muted || still}
