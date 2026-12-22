@@ -853,6 +853,7 @@ describe("over MCP", () => {
       "render_video",
       "show_material",
       "wait_for_choice",
+      "wait_for_notes",
       "write_brief",
       "write_film",
       "write_film_code",

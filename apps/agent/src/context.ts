@@ -34,6 +34,7 @@ import { briefForPerson, loadBrief } from "./brief.ts";
 import { pageText, referenceDir } from "./film.ts";
 import { saveAngleChoice } from "./angles.ts";
 import { saveMaterialChoice } from "./material.ts";
+import { saveNotes } from "./notes.ts";
 import { choicePages } from "./choice-server.ts";
 import { chosenForPerson, chosenOf, saveChoice, saveRedoChoice } from "./proposal.ts";
 import { saveEndingChoice } from "./ending.ts";
@@ -153,7 +154,9 @@ export function createContext(setup: Setup): ToolContext {
                 ? saveSketchesChoice(setup.workDir, reference, body, "page")
                 : kind === "redo"
                   ? saveRedoChoice(setup.workDir, reference, body, "page")
-                  : saveChoice(setup.workDir, reference, body, "page");
+                  : kind === "notes"
+                    ? saveNotes(setup.workDir, reference, body)
+                    : saveChoice(setup.workDir, reference, body, "page");
     return r.ok ? { ok: true } : { ok: false, errors: r.errors };
   });
   const ctx: ToolContext = {
@@ -241,7 +244,7 @@ export function createContext(setup: Setup): ToolContext {
           })),
           findings,
           unmeasured: made.unmeasured,
-          ...(made.draft ? { draft: made.draft } : {}),
+          ...(made.draft ? { draft: made.draft, stamp: made.stamp } : {}),
           beats: made.beats,
           looks: made.looks,
           film: made.film,

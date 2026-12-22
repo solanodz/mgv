@@ -1,6 +1,7 @@
 // The Look page: the film playing in draft quality, each scene and each handoff looping next
 // to what it does in words, and the frames that were measured. One file a person opens.
 import type { LintFinding, SceneTold } from "@repo/schema";
+import { notesCss, notesHtml, notesScript } from "./notes.js";
 import { baseCss, esc, readBlock } from "./page.js";
 import type { Still } from "./sheet.js";
 
@@ -22,6 +23,8 @@ export type LookInput = {
   scenes: SceneTold[];
   /** The draft video next to the page, when there is one. */
   draft: { file: string; width: number; height: number } | null;
+  /** Which draft this is: with it, a clean draft takes the person's notes. */
+  stamp?: string;
   /** Why there is no draft, said to the person. */
   noDraft: string;
   /** Whether our faces sit next to the page, in fonts/. */
@@ -43,6 +46,8 @@ export function lookPage(i: LookInput): string {
   );
   const unmeasured = i.stills.filter((s) => s.report === null).length;
   const problems = geometric.length + unmeasured + i.lint.filter((f) => !f.waived).length;
+
+  const stamp = i.draft && problems === 0 ? i.stamp : undefined;
 
   const figure = (s: Still) => {
     const fails = s.report?.findings ?? [];
@@ -118,8 +123,9 @@ export function lookPage(i: LookInput): string {
   const poster = i.stills.find((s) => s.kind !== "cut" && s.label.endsWith("at rest"));
   const film = i.draft
     ? `<section class="film">
-      <video controls playsinline preload="metadata"${poster ? ` poster="${poster.image}"` : ""} src="${i.draft.file}"></video>
+      ${stamp ? '<div class="stage">' : ""}<video controls playsinline preload="metadata"${poster ? ` poster="${poster.image}"` : ""} src="${i.draft.file}"></video>${stamp ? '<button type="button" class="aim" tabindex="-1" aria-label="Point at what to change" hidden></button></div>' : ""}
       <p class="note">Draft quality, ${String(i.draft.width)} by ${String(i.draft.height)}, to watch it move and ask for changes. The final video is rendered in full quality only when you ask for it.</p>
+      ${stamp ? notesHtml : ""}
     </section>`
     : `<section class="film"><p class="note">${esc(i.noDraft)}</p></section>`;
 
@@ -146,6 +152,7 @@ export function lookPage(i: LookInput): string {
   .plain .grid { grid-template-columns: repeat(auto-fill, minmax(${tall ? "220px" : "340px"}, 1fr)); gap: 24px; margin-top: 48px; }
   figure { margin: 0; } figure.fail img { border-color: var(--danger); }
   figcaption { margin-top: 8px; font-size: 13px; line-height: 1.4; } figcaption small { display: block; }
+  ${stamp ? `${notesCss}${tall ? "\n  .stage { max-width: 420px; }" : ""}` : ""}
   @media (max-width: 820px) {
     main { padding: 40px 20px 80px; } h1 { font-size: 34px; }
     .read dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } .read dd { margin-bottom: 10px; }
@@ -200,6 +207,7 @@ export function lookPage(i: LookInput): string {
     };
     requestAnimationFrame(loop);
   }
+  ${stamp ? notesScript({ stamp, fps: i.fps, frames: i.frames }) : ""}
 </script>
 </body></html>`;
 }

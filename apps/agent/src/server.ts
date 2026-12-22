@@ -25,6 +25,7 @@ import {
   chooseRedo,
   chooseEnding,
   waitForChoice,
+  waitForNotes,
   renderStills,
   extractReference,
   getFilmSchema,
@@ -58,7 +59,7 @@ The flow, always in this order:
 8. The person picks one sketch in every row, says what they would change, and presses Send: call wait_for_choice with step "sketches" right away. If they answer in the chat, record it with choose_sketches. Never choose for them.
 9. write_film_code: one film.tsx, the sketches they picked in their order, then the ending, each beat handing on to the next without a cut, and the changes they asked for. Fix what it refuses (compile errors come with their line) and write again.
 10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean it opens its Look page in front of the person.
-11. Tell the person in a few lines what the film does and ask what they would change. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
+11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, so call wait_for_notes right away. What they say in the chat counts the same. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
 12. Only when they ask for the final video: render_video. It asks them to approve, with Accept and Decline (you can't approve it), and renders in full quality.
 
 Ask the person whether they have a music track of their own, and which format they want (16:9 unless they say).`;
@@ -71,6 +72,29 @@ const name = z
   .string()
   .regex(/^[a-z][a-z0-9-]{1,40}$/)
   .describe("The video's name: lowercase letters, digits and dashes. The same name across tools.");
+
+/** Each word of progress keeps the client's call alive while the person looks. */
+const keepAlive =
+  (
+    extra: {
+      _meta?: { progressToken?: string | number | undefined } | undefined;
+      sendNotification: (n: {
+        method: "notifications/progress";
+        params: { progressToken: string | number; progress: number; message: string };
+      }) => Promise<void>;
+    },
+    message: string,
+  ) =>
+  (waited: number) => {
+    const progressToken = extra._meta?.progressToken;
+    if (progressToken === undefined) return;
+    void extra
+      .sendNotification({
+        method: "notifications/progress",
+        params: { progressToken, progress: Math.round(waited / 1000), message },
+      })
+      .catch(() => undefined);
+  };
 
 /** How long a person has to look and answer before the gate falls back to its command. */
 const ANSWER_WITHIN = 30 * 60_000;
@@ -370,21 +394,23 @@ export function createServer(ctx: ToolContext): McpServer {
         await waitForChoice(ctx, reference, {
           step,
           signal: extra.signal,
-          onWait: (waited) => {
-            const token = extra._meta?.progressToken;
-            if (token === undefined) return;
-            // Each word of progress keeps the client's call alive while the person looks.
-            void extra
-              .sendNotification({
-                method: "notifications/progress",
-                params: {
-                  progressToken: token,
-                  progress: Math.round(waited / 1000),
-                  message: "Waiting for the person to send their choice from the page",
-                },
-              })
-              .catch(() => undefined);
-          },
+          onWait: keepAlive(extra, "Waiting for the person to send their choice from the page"),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "wait_for_notes",
+    {
+      description:
+        "Right after render_stills opens a clean draft: waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment) and their words; no notes means they wouldn't change anything, which isn't an approval. They are for this draft only: change the film and render_stills again for the next ones. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
+      inputSchema: { name },
+    },
+    async ({ name }, extra) =>
+      reply(
+        await waitForNotes(ctx, name, {
+          signal: extra.signal,
+          onWait: keepAlive(extra, "Waiting for the person to send their notes on the draft"),
         }),
       ),
   );

@@ -1,6 +1,7 @@
 // The Look page of a film written as code: stills from each of its beats, measured by the
 // host's inspector, and once they are clean the film as a draft. The same page a film written
 // as JSON gets; only the frames are chosen from the beats the code exports.
+import { randomBytes } from "node:crypto";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,6 +49,8 @@ export type CodeSheet = {
   dir: string;
   stills: Still[];
   draft: string | null;
+  /** Which draft this is, new every time: what the person's notes are about. */
+  stamp: string;
   beats: CodeBeat[];
   seconds: number;
   /** What holds wrong as the film plays, with the stretch it holds for. */
@@ -220,6 +223,7 @@ export async function codeSheet({
       ...(onDraftProgress && { onProgress: onDraftProgress }),
     });
   const faces = copyFaces(serveUrl, outDir);
+  const stamp = randomBytes(8).toString("hex");
   const seconds = (performance.now() - started) / 1000;
   writeFileSync(
     join(outDir, "report.json"),
@@ -262,6 +266,7 @@ export async function codeSheet({
             height: Math.round(size.height * DRAFT_SCALE),
           }
         : null,
+      stamp,
       noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
       faces,
       ...(read?.length ? { read } : {}),
@@ -272,6 +277,7 @@ export async function codeSheet({
     dir: outDir,
     stills,
     draft: film ? join(outDir, film) : null,
+    stamp,
     beats,
     seconds,
     findings,

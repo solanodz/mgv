@@ -24,8 +24,8 @@ const TYPES: Record<string, string> = {
   ".otf": "font/otf",
 };
 
-/** A choice is a few ids and a sentence: anything larger isn't one. */
-const MAX_BODY = 16 * 1024;
+/** A choice is a few ids and a sentence, and notes on a draft a page of text: no more. */
+const MAX_BODY = 128 * 1024;
 
 export type Received = { ok: true } | { ok: false; errors: { path: string; message: string }[] };
 

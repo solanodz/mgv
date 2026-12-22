@@ -105,6 +105,15 @@ describe("the Look page", () => {
     expect(html).toContain("<dt>Its tone</dt><dd>precise, fast</dd>");
   });
 
+  it("takes notes only on a clean draft that says which one it is", () => {
+    const clean = { ...input, stills: [], lint: [] };
+    const draft = { file: "draft.mp4", width: 640, height: 360 };
+    const stamp = "0123456789abcdef";
+    expect(lookPage({ ...clean, draft, stamp })).toContain(`STAMP = "${stamp}"`);
+    expect(lookPage({ ...clean, draft })).not.toContain('class="notes"');
+    expect(lookPage({ ...clean, draft: null, stamp })).not.toContain('class="notes"');
+  });
+
   it("without a draft, shows the frames and says why nothing moves", () => {
     const html = lookPage({ ...input, draft: null });
     expect(html).not.toContain("<video");
