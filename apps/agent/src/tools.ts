@@ -252,8 +252,7 @@ export type ToolContext = {
       note: number;
       frame: number;
       point: { x: number; y: number } | null;
-      picked?: Picked;
-      move?: { dx: number; dy: number };
+      picked?: Picked[];
     }[],
   ) => Promise<
     {
@@ -2339,7 +2338,7 @@ async function notesFor(ctx: ToolContext, name: string) {
       };
     }),
     next: sent.notes.length
-      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. picked is the one thing they chose in the frame, its box in frame pixels: the note is about it. move is how far they dragged it, dx to the right and dy down in frame pixels: put it that far from where it was, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are where they dragged it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
+      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. picked is what they chose in the frame, each thing with its box in frame pixels: the note is about all of them, and only them. A thing's move is how far they dragged it, dx to the right and dy down in frame pixels: put it that far from where it was, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are where they dragged it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
       : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
   };
 }

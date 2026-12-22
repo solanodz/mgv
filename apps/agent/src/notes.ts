@@ -19,14 +19,22 @@ const Sent = z.strictObject({
         point: z
           .strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
           .nullable(),
-        /** Which of the things on that frame they picked: its place in the draft's layers. */
-        layer: z.number().int().min(0).optional(),
-        /** How far they dragged it from where it was, in frame pixels: right and down. */
-        move: z
-          .strictObject({
-            dx: z.number().int().min(-10_000).max(10_000),
-            dy: z.number().int().min(-10_000).max(10_000),
-          })
+        /** The things on that frame they picked: each by its place in the draft's layers. */
+        picks: z
+          .array(
+            z.strictObject({
+              layer: z.number().int().min(0),
+              /** How far they dragged it from where it was, in frame pixels: right and down. */
+              move: z
+                .strictObject({
+                  dx: z.number().int().min(-10_000).max(10_000),
+                  dy: z.number().int().min(-10_000).max(10_000),
+                })
+                .optional(),
+            }),
+          )
+          .min(1)
+          .max(60)
           .optional(),
         text: z.string().trim().min(1, "A note says what to change.").max(600),
       }),
@@ -39,8 +47,8 @@ type Saved = Notes & {
   seal: string;
   /** The beat each note falls in, on the draft it was written on. */
   beats: ({ id: string; frames: number; from?: number } | null)[];
-  /** What each note is about, when they picked one thing: as it was measured on that draft. */
-  picked?: (Picked | null)[];
+  /** What each note is about, when they picked it: as it was measured on that draft. */
+  picked?: Picked[][];
 };
 
 export type Picked = {
@@ -48,6 +56,8 @@ export type Picked = {
   name: string;
   /** In frame pixels. */
   box: { x: number; y: number; w: number; h: number };
+  /** How far they dragged it. */
+  move?: { dx: number; dy: number };
 };
 type Layers = {
   names: [Picked["kind"], string][];
@@ -85,8 +95,8 @@ type Drafted = {
 
 const notesFile = (workDir: string, name: string) => join(workDir, name, "notes.json");
 const answersFile = (workDir: string, name: string) => join(workDir, name, "answers.json");
-const statement = (name: string, at: string, n: Notes, picked?: (Picked | null)[]) =>
-  `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text]), ...(picked?.some(Boolean) ? [picked] : []), ...(n.notes.some((x) => x.move) ? [{ moves: n.notes.map((x) => (x.move ? [x.move.dx, x.move.dy] : null)) }] : [])])}`;
+const statement = (name: string, at: string, n: Notes, picked?: Picked[][]) =>
+  `notes:${name}:${at}:${JSON.stringify([n.stamp, n.notes.map((x) => [x.frame, x.point?.x ?? null, x.point?.y ?? null, x.text]), ...(picked ? [picked] : [])])}`;
 
 /** The film's draft as it was last rendered. */
 function draftOf(workDir: string, name: string): Drafted | null {
@@ -149,17 +159,22 @@ export function saveNotes(
       errors: [{ path: `notes.${String(past)}.frame`, message: "That is after the film ends." }],
     };
   const at = new Date().toISOString();
-  const picked = parsed.data.notes.map((n) =>
-    n.layer === undefined ? null : layerOf(workDir, name, n.frame, n.layer),
+  const found = parsed.data.notes.map((n) =>
+    (n.picks ?? []).map(({ layer, move }) => {
+      const thing = layerOf(workDir, name, n.frame, layer);
+      return { move, thing: thing && move ? { ...thing, move } : thing };
+    }),
   );
+  const picked = found.map((n) => n.flatMap((p) => (p.thing ? [p.thing] : [])));
+  const any = picked.some((p) => p.length) ? picked : undefined;
   // Without what it moves, a move says nothing.
-  const lost = parsed.data.notes.findIndex((n, i) => n.move && !picked[i]);
+  const lost = found.findIndex((n) => n.some((p) => p.move && !p.thing));
   if (lost >= 0)
     return {
       ok: false,
       errors: [
         {
-          path: `notes.${String(lost)}.layer`,
+          path: `notes.${String(lost)}.picks`,
           message: `Note ${String(lost + 1)} moves something that isn't in this draft: pick it again.`,
         },
       ],
@@ -167,12 +182,12 @@ export function saveNotes(
   const saved: Saved = {
     ...parsed.data,
     at,
-    seal: seal(statement(name, at, parsed.data, picked)),
+    seal: seal(statement(name, at, parsed.data, any)),
     beats: parsed.data.notes.map((n) => {
       const b = draft.beats?.find((x) => n.frame >= x.from && n.frame < x.to);
       return b ? { id: b.id, frames: b.to - b.from, from: b.from } : null;
     }),
-    ...(picked.some(Boolean) ? { picked } : {}),
+    ...(any ? { picked: any } : {}),
   };
   writeFileSync(notesFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
   return { ok: true };
@@ -219,8 +234,7 @@ const told = (sent: Saved) =>
       frame: n.frame,
       ...(beat ? { beat: beat.id } : {}),
       point: n.point,
-      ...(picked ? { picked } : {}),
-      ...(picked && n.move ? { move: n.move } : {}),
+      ...(picked?.length ? { picked } : {}),
       text: n.text,
     };
   });
@@ -278,20 +292,16 @@ export function answeredNotes(workDir: string, name: string) {
     const beat = sent.beats[a.note - 1];
     if (!n) return [];
     const from = beat?.from;
+    const things = (n.picked ?? []).flatMap(({ move, ...thing }) =>
+      move ? [{ picked: thing, move }] : [],
+    );
     return [
       {
         ...a,
         text: n.text,
         ...(beat ? { beat: { id: beat.id, frames: beat.frames } } : {}),
-        ...(n.picked && n.move
-          ? {
-              moved: {
-                frame: n.frame,
-                ...(from === undefined ? {} : { from }),
-                picked: n.picked,
-                move: n.move,
-              },
-            }
+        ...(things.length
+          ? { moved: { frame: n.frame, ...(from === undefined ? {} : { from }), things } }
           : {}),
       },
     ];

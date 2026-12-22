@@ -42,6 +42,8 @@ export type PointedAt = {
   kind: "words" | "media" | "component" | "drawing";
   name: string;
   box: { x: number; y: number; w: number; h: number };
+  /** How round its corners are, in frame pixels, when they are. */
+  radius?: number;
 };
 
 export type Still = {

@@ -16,7 +16,7 @@ import {
   type HeldFinding,
 } from "./code-play.js";
 import { lookPage } from "./look.js";
-import { inPlace, landed, packLayers, readLayers, wayOf, type Moved } from "./layers.js";
+import { inPlace, landed, packLayers, readLayers, wayOf, type Move } from "./layers.js";
 import type { AnsweredNote } from "./notes.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
@@ -258,15 +258,18 @@ export async function codeSheet({
         }
       : n,
   );
-  const moves = answered.flatMap((n) => {
-    if (!n.moved || n.landed === undefined) return [];
-    const now = n.landed
-      ? inPlace(n.moved.move, n.landed)
-        ? "it is there"
-        : `it moved ${wayOf(n.landed)}`
-      : "nothing by that name is there to measure";
-    return [`note ${String(n.note)}: asked for ${wayOf(n.moved.move)}, ${now}`];
-  });
+  const moves = answered.flatMap((n) =>
+    (n.moved?.things ?? []).flatMap(({ picked, move }, i) => {
+      const at = n.landed?.[i];
+      if (at === undefined) return [];
+      const now = at
+        ? inPlace(move, at)
+          ? "it is there"
+          : `it moved ${wayOf(at)}`
+        : "nothing by that name is there to measure";
+      return [`note ${String(n.note)}, ${picked.name}: asked for ${wayOf(move)}, ${now}`];
+    }),
+  );
   const faces = copyFaces(serveUrl, outDir);
   const stamp = randomBytes(8).toString("hex");
   const seconds = (performance.now() - started) / 1000;
@@ -421,10 +424,8 @@ export type NoteAsked = {
   note: number;
   frame: number;
   point: { x: number; y: number } | null;
-  /** What they picked, when they picked one thing. */
-  picked?: PointedAt;
-  /** How far they dragged it, in frame pixels. */
-  move?: Moved["move"];
+  /** What they picked, each with how far they dragged it, in frame pixels. */
+  picked?: (PointedAt & { move?: Move })[];
 };
 export type NoteShown = {
   note: number;
@@ -459,14 +460,12 @@ export async function codeNotes({
                 frame: n.frame,
                 ...n.point,
                 label: String(n.note),
-                ...(n.picked ? { box: n.picked.box } : {}),
-                ...(n.picked && n.move
+                ...(n.picked
                   ? {
-                      to: {
-                        ...n.picked.box,
-                        x: n.picked.box.x + n.move.dx,
-                        y: n.picked.box.y + n.move.dy,
-                      },
+                      things: n.picked.map(({ box, move }) => ({
+                        box,
+                        ...(move ? { to: { ...box, x: box.x + move.dx, y: box.y + move.dy } } : {}),
+                      })),
                     }
                   : {}),
               },
@@ -497,7 +496,7 @@ export async function codeNotes({
     return notes.map((n) => ({
       note: n.note,
       picture: join(outDir, lookFile(n.frame)),
-      on: n.picked ? [n.picked] : (pointed.get(String(n.note)) ?? []),
+      on: n.picked ?? pointed.get(String(n.note)) ?? [],
     }));
   } finally {
     await browser.close({ silent: true });

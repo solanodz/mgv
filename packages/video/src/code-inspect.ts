@@ -18,10 +18,8 @@ export type Seen = { words: string; media: string[] };
 
 /** A place a person pointed at, as parts of the frame's width and height from its top left. */
 export type Mark = {
-  /** The thing they picked, when they picked one: outlined as it is. */
-  box?: Box;
-  /** Where they dragged it to: outlined in dashes. */
-  to?: Box;
+  /** The things they picked, and where they dragged them to. */
+  things?: { box: Box; to?: Box }[];
   frame: number;
   x: number;
   y: number;
@@ -35,6 +33,8 @@ export type Part = {
   name: string;
   /** In frame pixels. */
   box: { x: number; y: number; w: number; h: number };
+  /** How round its corners are, in frame pixels, when they are. */
+  radius?: number;
 };
 
 export type CodeReport = {
@@ -583,7 +583,7 @@ export function measureCodeFrame(
             : `an outline in ${s.borderTopColor}`;
       put("drawing", text ? `with ${short(text)}` : looks, box, depthOf([el]));
     }
-    if (m.box) return { label: m.label, parts: [{ kind: "drawing", name: "picked", box: m.box }] };
+    if (m.things) return { label: m.label, parts: [] };
     return { label: m.label, parts: partsAt(parts, at, frameBox.w) };
   });
 

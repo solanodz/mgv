@@ -156,19 +156,52 @@ describe("notes on a draft", () => {
     const sent = {
       stamp: STAMP,
       notes: [
-        { ...slower, layer: 0 },
-        { ...slower, layer: 9 },
+        { ...slower, picks: [{ layer: 0 }] },
+        { ...slower, picks: [{ layer: 9 }] },
       ],
     };
     expect(saveNotes(workDir, "promo", sent)).toEqual({ ok: true });
     const notes = notesOn(workDir, "promo")?.notes;
-    expect(notes?.[0]).toMatchObject({ picked });
+    expect(notes?.[0]).toMatchObject({ picked: [picked] });
     // Nothing there by that number: the place they clicked still says it.
     expect(notes?.[1]).not.toHaveProperty("picked");
     // What it is about is part of what they sent.
     const file = join(workDir, "promo", "notes.json");
     writeFileSync(file, readFileSync(file, "utf8").replace("690", "10"));
     expect(notesOn(workDir, "promo")).toBeNull();
+  });
+
+  it("about several things picked together, reach the agent with each, and only the moved ones move", () => {
+    const at = Array.from({ length: 120 }, (_, i) =>
+      i === 70
+        ? [
+            [0, 160, 690, 220, 8],
+            [1, 10, 20, 30, 40, 6],
+          ]
+        : [],
+    );
+    writeFileSync(
+      join(workDir, "promo", "sheet", "layers.json"),
+      JSON.stringify({
+        names: [
+          ["words", "Hi"],
+          ["media", "images/a.png"],
+        ],
+        at,
+      }),
+    );
+    const move = { dx: 5, dy: 0 };
+    const picks = [{ layer: 0, move }, { layer: 1 }];
+    const notes = [{ ...slower, picks }];
+    expect(saveNotes(workDir, "promo", { stamp: STAMP, notes })).toEqual({ ok: true });
+    expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({
+      picked: [
+        { name: "Hi", move },
+        { name: "images/a.png", box: { x: 10, y: 20, w: 30, h: 40 } },
+      ],
+    });
+    saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "Done." }]);
+    expect(answeredNotes(workDir, "promo")[0]?.moved?.things).toHaveLength(1);
   });
 
   it("that drag a thing reach the agent, and the next draft, with how far", () => {
@@ -180,22 +213,20 @@ describe("notes on a draft", () => {
     const move = { dx: 120, dy: -40 };
     const drag = (layer?: number) => ({
       stamp: STAMP,
-      notes: [
-        { ...slower, text: "Move it here.", move, ...(layer === undefined ? {} : { layer }) },
-      ],
+      notes: [{ ...slower, text: "Move it here.", picks: [{ layer, move }] }],
     });
     // A move of nothing is refused: the page says which note.
     expect(saveNotes(workDir, "promo", drag())).toMatchObject({ ok: false });
     expect(saveNotes(workDir, "promo", drag(9))).toMatchObject({ ok: false });
     expect(saveNotes(workDir, "promo", drag(0))).toEqual({ ok: true });
-    expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({ picked: { name: "Hi" }, move });
+    expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({ picked: [{ name: "Hi", move }] });
     saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "Moved." }]);
     expect(answeredNotes(workDir, "promo")[0]).toMatchObject({
-      moved: { frame: 70, from: 60, picked: { name: "Hi" }, move },
+      moved: { frame: 70, from: 60, things: [{ picked: { name: "Hi" }, move }] },
     });
     // How far is part of what they sent.
     const file = join(workDir, "promo", "notes.json");
-    writeFileSync(file, readFileSync(file, "utf8").replace("120", "12"));
+    writeFileSync(file, readFileSync(file, "utf8").replaceAll('"dx": 120', '"dx": 12'));
     expect(notesOn(workDir, "promo")).toBeNull();
   });
 

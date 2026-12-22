@@ -58,7 +58,12 @@ export function apart(parts: Part[]): Part[] {
     const i = kept.findIndex((k) => same(k.box, p.box));
     const twin = kept[i];
     if (!twin) kept.push(p);
-    else if (RANK[p.kind] >= RANK[twin.kind]) kept[i] = p;
+    else {
+      // The roundest of the two is what is seen: a card cuts the video that fills it.
+      const radius = Math.max(p.radius ?? 0, twin.radius ?? 0);
+      const one = RANK[p.kind] >= RANK[twin.kind] ? p : twin;
+      kept[i] = radius ? { ...one, radius } : one;
+    }
   }
   return kept;
 }
@@ -105,10 +110,10 @@ export function layersOf(root: HTMLElement, base: string): Part[] {
     const found: Part[] = [];
     const at = new Map<Element, number[]>();
     const looks: { x: number; y: number }[] = [];
-    const put = (kind: Part["kind"], name: string, box: Box, els: Element[]) => {
+    const put = (kind: Part["kind"], name: string, box: Box, els: Element[], radius = 0) => {
       if (area(box) < 1 || found.length >= MOST) return;
       for (const e of els) at.set(e, [found.length, ...(at.get(e) ?? [])]);
-      found.push({ kind, name, box });
+      found.push({ kind, name, box, ...(radius ? { radius } : {}) });
     };
     /** Whether any of a few places of it is what a viewer sees. */
     const seen = (el: Element, b: Box) =>
@@ -186,12 +191,24 @@ export function layersOf(root: HTMLElement, base: string): Part[] {
           const box = boxed(el);
           // The frame's own ground is behind everything: it is what no one points at.
           if (area(box) >= 1 && area(box) <= area(frame) * 0.9 && seen(el, box)) {
+            const corner = parseFloat(s.borderTopLeftRadius);
+            const least = Math.min(box.w, box.h);
+            const radius = Math.round(
+              Math.min(
+                least / 2,
+                s.borderTopLeftRadius.includes("%") ? (least * corner) / 100 : corner,
+              ),
+            );
             if (picture) {
               const path = sourceOf(from);
               const i = path.indexOf(base);
-              put("media", i >= 0 ? decodeURIComponent(path.slice(i + base.length)) : path, box, [
-                el,
-              ]);
+              put(
+                "media",
+                i >= 0 ? decodeURIComponent(path.slice(i + base.length)) : path,
+                box,
+                [el],
+                radius,
+              );
             } else {
               const text = art ? "" : el.textContent.trim();
               put(
@@ -207,6 +224,7 @@ export function layersOf(root: HTMLElement, base: string): Part[] {
                         : `an outline in ${s.borderTopColor}`,
                 box,
                 [el],
+                radius,
               );
             }
           }

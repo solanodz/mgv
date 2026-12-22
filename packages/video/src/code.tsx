@@ -210,21 +210,27 @@ function CodeInspector({
           />
         ) : null,
       )}
-      {(marks ?? []).map((m) =>
-        m.to && m.frame === frame ? (
-          <div
-            key={`to-${m.label}`}
-            style={{
-              position: "absolute",
-              left: m.to.x - 6,
-              top: m.to.y - 6,
-              width: m.to.w + 12,
-              height: m.to.h + 12,
-              outline: "4px dashed #ff3b30",
-            }}
-          />
-        ) : null,
-      )}
+      {(marks ?? [])
+        .filter((m) => m.frame === frame)
+        .flatMap((m) =>
+          (m.things ?? []).flatMap(({ box, to }, i) =>
+            [box, to].map((b, k) =>
+              b ? (
+                <div
+                  key={`thing-${m.label}-${String(i)}-${String(k)}`}
+                  style={{
+                    position: "absolute",
+                    left: b.x - 6,
+                    top: b.y - 6,
+                    width: b.w + 12,
+                    height: b.h + 12,
+                    outline: `4px ${k ? "dashed" : "solid"} #ff3b30`,
+                  }}
+                />
+              ) : null,
+            ),
+          ),
+        )}
       {(marks ?? [])
         .filter((m) => m.frame === frame)
         .map((m) => (

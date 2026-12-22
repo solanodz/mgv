@@ -132,17 +132,34 @@ describe("the Look page", () => {
       did: "Moved.",
       moved: {
         frame: 3,
-        picked: { kind: "words" as const, name: "a", box: { x: 0, y: 0, w: 9, h: 9 } },
-        move: { dx: 120, dy: -40 },
+        things: [
+          {
+            picked: { kind: "words" as const, name: "a", box: { x: 0, y: 0, w: 9, h: 9 } },
+            move: { dx: 120, dy: -40 },
+          },
+        ],
       },
     };
     const placed = (now: { dx: number; dy: number } | null) =>
-      lookPage({ ...clean, draft, stamp, earlier: [{ ...dragged, landed: now }] });
+      lookPage({ ...clean, draft, stamp, earlier: [{ ...dragged, landed: [now] }] });
     expect(placed({ dx: 118, dy: -40 })).toContain(
       "Now where you put it, 120 px right and 40 px up",
     );
     expect(placed({ dx: 20, dy: 0 })).toContain("Now it is 20 px right from where it was");
     expect(placed(null)).toContain("be measured in this draft");
+    // Several at once: said together when all are there, and by name the one that isn't.
+    const [a] = dragged.moved.things;
+    if (!a) throw new Error("no thing");
+    const both = {
+      ...dragged,
+      moved: { frame: 3, things: [a, { ...a, picked: { ...a.picked, name: "b" } }] },
+    };
+    const there = { dx: 120, dy: -40 };
+    const group = (second: { dx: number; dy: number }) =>
+      lookPage({ ...clean, draft, stamp, earlier: [{ ...both, landed: [there, second] }] });
+    expect(group(there)).toContain("Now where you put them, 120 px right and 40 px up");
+    expect(group({ dx: 0, dy: 0 })).toContain("1 of 2 are where you put them");
+    expect(group({ dx: 0, dy: 0 })).toContain("You moved b 120 px right and 40 px up");
     // The notes before, with what was done: words from the person and the agent, escaped.
     const earlier = [
       { note: 1, text: "Hold <b>", done: true, did: "One second more.", frame: 99999 },
@@ -423,22 +440,39 @@ describe("where a thing the person dragged is now", () => {
     ]),
     60,
   );
-  const asked = { frame: 10, picked: words(10, 10), move: { dx: 120, dy: 50 } };
+  const move = { dx: 120, dy: 50 };
+  const asked = { frame: 10, things: [{ picked: words(10, 10), move }] };
 
   it("is measured at the same moment of its beat, though the beat starts later", () => {
-    expect(landed(layers, asked, undefined)).toEqual({ dx: 0, dy: 0 });
-    const now = landed(layers, { ...asked, from: 0 }, { from: 30, to: 60 });
+    expect(landed(layers, asked, undefined)).toEqual([{ dx: 0, dy: 0 }]);
+    const [now] = landed(layers, { ...asked, from: 0 }, { from: 30, to: 60 });
     expect(now).toEqual({ dx: 121, dy: 50 });
-    expect(now && inPlace(asked.move, now)).toBe(true);
-    expect(inPlace(asked.move, { dx: 100, dy: 50 })).toBe(false);
+    expect(now && inPlace(move, now)).toBe(true);
+    expect(inPlace(move, { dx: 100, dy: 50 })).toBe(false);
   });
   it("is there by any of its sides, when its size changed with it", () => {
     const risen = { ...words(10, -6), box: { x: 10, y: -6, w: 100, h: 56 } };
-    const now = landed(layers, { frame: 40, picked: risen, move: { dx: 121, dy: 50 } }, undefined);
-    expect(now).toEqual({ dx: 121, dy: 50 });
+    const things = [{ picked: risen, move: { dx: 121, dy: 50 } }];
+    expect(landed(layers, { frame: 40, things }, undefined)).toEqual([{ dx: 121, dy: 50 }]);
   });
   it("is unknown when nothing there has its name", () => {
-    expect(landed(layers, { ...asked, frame: 20 }, undefined)).toBeNull();
+    expect(landed(layers, { ...asked, frame: 20 }, undefined)).toEqual([null]);
+  });
+  it("is measured for each thing of a group", () => {
+    const things = [
+      { picked: words(10, 10), move },
+      { picked: words(10, 10, "Gone"), move },
+    ];
+    expect(landed(layers, { frame: 40, things }, undefined)).toEqual([{ dx: 121, dy: 50 }, null]);
+  });
+  it("keeps how round a thing is", () => {
+    const card = {
+      kind: "drawing" as const,
+      name: "a",
+      box: { x: 1, y: 2, w: 3, h: 4 },
+      radius: 8,
+    };
+    expect(packLayers(new Map([[0, [card]]]), 1).at).toEqual([[[0, 1, 2, 3, 4, 8]]]);
   });
   it("is said in words", () => {
     expect(wayOf({ dx: -5, dy: 12 })).toBe("5 px left and 12 px down");
