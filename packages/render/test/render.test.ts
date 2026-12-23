@@ -17,6 +17,7 @@ import { anglesPage } from "../src/angles.js";
 import { storyPage } from "../src/story.js";
 import { lookPage, type LookInput } from "../src/look.js";
 import { stripScenes } from "../src/scenes-strip.js";
+import { transcriptPage } from "../src/transcript.js";
 import { proposalPage, type ProposalPageInput } from "../src/proposal.js";
 
 describe("render", () => {
@@ -122,6 +123,10 @@ describe("the Look page", () => {
     const stamp = "0123456789abcdef";
     expect(lookPage({ ...clean, draft, stamp })).toContain(`STAMP = "${stamp}"`);
     expect(lookPage({ ...clean, draft })).not.toContain('class="notes"');
+    // Its captions are a click away, only when there are any.
+    expect(lookPage({ ...clean, draft, stamp, captions: true })).toContain('href="captions"');
+    expect(lookPage({ ...clean, draft, stamp, captions: true })).toContain('class="capsheet"');
+    expect(lookPage({ ...clean, draft, stamp })).not.toContain('href="captions"');
     // What can be picked, by the film's own names: none of them ends the page's script.
     const layers = packLayers(
       new Map([
@@ -138,6 +143,10 @@ describe("the Look page", () => {
     const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(picking)?.[1] ?? "";
     expect(script).toContain("STAMP");
     expect(() => new Script(script)).not.toThrow();
+    // It asks for a newer draft, and shows it only when the person says so.
+    expect(script).toContain('fetch("draft"');
+    expect(script.match(/location\.reload\(\)/g)).toHaveLength(1);
+    expect(script).toContain("carry(); location.reload()");
     // Each scene can be taken out, unless it is the only one.
     expect(picking.match(/class="cut"/g)).toHaveLength(input.scenes.length);
     const [one] = clean.scenes;
@@ -236,6 +245,22 @@ describe("the Look page", () => {
     );
     expect(lookPage({ ...clean, draft, stamp })).not.toContain("Your last notes");
     expect(lookPage({ ...clean, draft: null, stamp })).not.toContain('class="notes"');
+  });
+
+  it("asks where a vertical film goes, and draws what is covered only on the page", () => {
+    const clean = { ...input, stills: [], lint: [], stamp: "0123456789abcdef" };
+    const tall = { ...clean, width: 1080, height: 1920, apps: ["tiktok"] };
+    const html = lookPage(tall);
+    for (const name of ["Instagram Reels", "TikTok", "YouTube Shorts"])
+      expect(html).toContain(`>${name}</label>`);
+    expect(html).toContain('toldApps = ["tiktok"]');
+    const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+    expect(() => new Script(script)).not.toThrow();
+    // A click goes through it, to what is under.
+    expect(html).toMatch(/\.covers \{[^}]*pointer-events: none/);
+    // Not for a film no app shows whole, nor for one with no choice to keep.
+    expect(lookPage({ ...clean, apps: [] })).not.toContain('class="goes"');
+    expect(lookPage({ ...clean, width: 1080, height: 1920 })).not.toContain('class="goes"');
   });
 
   it("without a draft, shows the frames and says why nothing moves", () => {
@@ -619,5 +644,122 @@ describe("where a thing the person dragged is now", () => {
     expect(shapeOf(p, { resize: { x: 0.5, y: 0.5 }, rotate: -5 })).toEqual({
       box: { x: 461, y: 361, w: 80, h: 80 },
     });
+  });
+});
+
+describe("the captions page", () => {
+  it("shows them at the height they have on the film, out of what the apps cover", () => {
+    const over = (size: { width: number; height: number }, apps?: string[]) =>
+      /\.over \{ position: absolute; (.*?) text-align/.exec(
+        transcriptPage({
+          ...size,
+          name: "acme",
+          src: "a.mp4",
+          clip: "a.mp4",
+          timed: "word",
+          version: "1",
+          seconds: 1,
+          lines: [[{ text: "a", from: 0, to: 1 }]],
+          accent: "#fff",
+          style: "plate",
+          faces: false,
+          ...(apps ? { apps } : {}),
+        }),
+      )?.[1];
+    const tall = { width: 1080, height: 1920 };
+    expect(over(tall)).toBe("left: 7%; right: 7%; bottom: 20%;");
+    expect(over(tall, [])).toBe(over(tall));
+    expect(over(tall, ["tiktok"])).toBe("left: 7.00%; right: 18.52%; bottom: 22.92%;");
+    const wide = { width: 1920, height: 1080 };
+    expect(over(wide, ["tiktok"])).toBe(over(wide));
+  });
+
+  it("plays a video's captions to be corrected, whatever words are in them", () => {
+    const html = transcriptPage({
+      name: "acme",
+      src: "footage/talk-1.mp4",
+      clip: "video.mp4",
+      width: 1080,
+      height: 1920,
+      timed: "word",
+      version: "1",
+      seconds: 1,
+      lines: [
+        [
+          { text: '"Open"', from: 0, to: 0.4 },
+          { text: "</script>", from: 0.4, to: 1, sure: 0.3 },
+        ],
+      ],
+      accent: "#7fdcff",
+      style: "pop",
+      faces: false,
+    });
+    expect(html).toContain("Not sure of: &lt;/script&gt;");
+    expect(html).toContain("One word was hard to hear");
+    expect(html.split("</script>")).toHaveLength(3);
+    const script = /<main[\s\S]*<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+    expect(() => new Script(script)).not.toThrow();
+  });
+
+  const talk = (over: Partial<Parameters<typeof transcriptPage>[0]> = {}) =>
+    transcriptPage({
+      name: "acme",
+      src: "footage/talk-1.mp4",
+      clip: "video.mp4",
+      width: 1080,
+      height: 1920,
+      timed: "word",
+      version: "1",
+      seconds: 6,
+      lines: [
+        [
+          { text: "So", from: 1, to: 1.3 },
+          { text: "um", from: 1.3, to: 1.7 },
+        ],
+        [{ text: "<hello>", from: 3, to: 3.5 }],
+      ],
+      cuts: [[1.3, 1.7]],
+      proposals: [
+        { kind: "filler", words: [1] },
+        { kind: "pause", words: [], pause: 2 },
+      ],
+      accent: "#7fdcff",
+      style: "pop",
+      faces: false,
+      ...over,
+    });
+  it("lets the person strike words, pauses and lines, apart from what is written", () => {
+    const html = talk();
+    // Two things to change, each under its name and saying what it does.
+    expect(html).toContain('aria-controls="write"');
+    expect(html).toContain('aria-controls="cut"');
+    expect(html).toContain("Empty a line and it has no caption: the video still says it.");
+    expect(html).toContain("What you strike leaves the video, picture and sound.");
+    expect(html).toContain('placeholder="No caption here. The video still says it."');
+    expect(html.match(/class="w"/g)).toHaveLength(3);
+    expect(html).toContain(">&lt;hello&gt;</button>");
+    // The pauses before, between and after, each by the word after it.
+    expect([...html.matchAll(/data-p="(\d)"[^>]*>([^<]*)/g)].map((m) => [m[1], m[2]])).toEqual([
+      ["0", "1.0 s pause"],
+      ["2", "1.3 s pause"],
+      ["3", "2.5 s pause"],
+    ]);
+    // It opens as they left it.
+    expect(html).toContain("CUTS = [[1.3,1.7]]");
+    const script = /<main[\s\S]*<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+    expect(() => new Script(script)).not.toThrow();
+  });
+  it("offers what could go, each to take or to leave", () => {
+    const html = talk();
+    expect(html).toContain("Nothing goes unless you say so.");
+    expect(html.match(/class="[^"]*\btake"/g)).toHaveLength(2);
+    expect(html).toContain("So <s>um</s> &lt;hello&gt;");
+    expect(html).toContain("1.3 s, after “So um”");
+    expect(talk({ proposals: [] })).not.toContain("You could cut these");
+  });
+  it("of a subtitle file, strikes whole lines", () => {
+    const html = talk({ timed: "line" });
+    expect(html).not.toContain('<button type="button" class="w"');
+    expect(html.match(/class="[^"]*\bwhole"/g)).toHaveLength(2);
   });
 });

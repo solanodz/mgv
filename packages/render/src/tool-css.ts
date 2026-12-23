@@ -21,6 +21,11 @@ export const toolCss = `
   /* One white key on screen, the next step: while a note is open, it is the note's. Once sent, there is none. */
   .tool:is(.writing, .sent) .send { background: var(--key); color: var(--text); }
   .num { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 11px 11px 11px 4px; background: var(--pick); color: #fff; font: 500 12px/1 var(--sans); font-variant-numeric: tabular-nums; }
+  /* What else they can do to the film, on its name's line. */
+  .tool a.key { font: 500 13px/1 var(--sans); color: var(--text); text-decoration: none; border-radius: 9px; } .tool a.key:focus-visible { outline: 2px solid #6ea2ff; outline-offset: 2px; }
+  /* The next draft, once it is ready: seeing it is the next step, so its key is the white one. */
+  .tool .fresh { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding-left: 12px; font-size: 14px; line-height: 1.4; } .fresh b { font-weight: 500; } .fresh b::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 2px; background: var(--done); vertical-align: 1px; } .fresh p { grid-column: 1 / -1; font-size: 13px; line-height: 1.45; color: var(--muted); } .fresh p:empty { display: none; }
+  .tool.aside > .fresh { display: grid; position: sticky; top: 12px; z-index: 5; max-width: 420px; margin: 12px auto 0; } .capsheet > .fresh { margin: 0 12px; } .tool:has(.fresh) .send { background: var(--key); color: var(--text); }
 
   /* The film, and its name on the table. */
   .bar { grid-area: bar; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 4px; min-width: 0; } .bar h1 { font-size: 18px; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bar p { color: var(--muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -67,12 +72,20 @@ export const toolCss = `
   /* A saved card on its way to its place in the stack. */
   .tool .flyer { position: fixed; z-index: 21; list-style: none; box-shadow: var(--hand); pointer-events: none; }
 
-  @media (hover: hover) { .tool .key:not(.main, :disabled, [aria-pressed="true"]):hover, .tool:is(.writing, .sent) .send:not(:disabled):hover { background: var(--key-over); color: var(--text); } .tool:not(.writing, .sent) .send:not(:disabled):hover, .tool .keep:hover { background: #fff; } }
+  @media (hover: hover) { .tool .key:not(.main, :disabled, [aria-pressed="true"]):hover, .tool:is(.writing, .sent) .send:not(:disabled):hover { background: var(--key-over); color: var(--text); } .tool:not(.writing, .sent) .send:not(:disabled):hover, .tool .keep:hover, .fresh .main:hover { background: #fff; } }
   @media (max-width: 1100px) { .tool { grid-template-columns: minmax(0, 1fr) 288px; } }
+  /* The captions, on a table of their own over the draft's: they need as much room as the film. */
+  .capsheet { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text); overflow: hidden; opacity: 0; scale: 0.985; transition: opacity 130ms var(--out), scale 130ms var(--out), overlay 130ms allow-discrete, display 130ms allow-discrete; }
+  .capsheet[open] { display: flex; flex-direction: column; opacity: 1; scale: 1; } @starting-style { .capsheet[open] { opacity: 0; scale: 0.985; } }
+  .capsheet header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 16px; } .capsheet h2 { font-size: 18px; letter-spacing: -0.02em; }
+  .capsheet iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); color-scheme: dark; }
+  @media (prefers-reduced-motion: reduce) { .capsheet { transition: none; } }
+  /* With the film's controls on it, the line has no room for the steps. */
+  @media (max-width: 1280px) { .bar:has(.caps, .goes) .steps { display: none; } .bar:has(.caps, .goes) p { margin-right: auto; } }
   /* A phone: the film stays on top, the cards are under it, and writing happens in a sheet. */
   @media (max-width: 819px) {
     .tool { display: flex; flex-direction: column; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); } .tool.aside { padding-top: 12px; }
-    .work { order: -1; flex: none; container-type: normal; margin: 0 -12px; } .tool .stage { width: min(100%, calc(46dvh * var(--ratio))); } .tool .stage :is(video, .aim, .lifted, .copies) { border-radius: 0; } .bar { flex: none; } .bar .see-rest { margin-left: auto; } .tool .player { flex: none; }
+    .work { order: -1; flex: none; container-type: normal; margin: 0 -12px; } .tool .stage { width: min(100%, calc(46dvh * var(--ratio))); } .tool .stage :is(video, .aim, .lifted, .copies) { border-radius: 0; } .bar { flex: none; } .bar { gap: 6px; } .bar p { display: none; } .bar h1 { flex: 1; min-width: 0; } .tool .player { flex: none; }
     .tool .key { height: 44px; } .tool .key.only { width: 44px; } .tool .mine .gone { right: 2px; top: 2px; }
     .controls :is(.full, .sound), .hint, .add span { display: none !important; } .tool .controls .add { margin-left: auto; padding: 0 16px; }
     .notes { flex: 1; } .stack { margin-top: 0; padding-top: 1px; }

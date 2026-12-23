@@ -4,9 +4,14 @@ import { Audio } from "@remotion/media";
 import { SOUND_IDS, type SoundId } from "@repo/schema";
 import { useContext, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Easing, interpolate, Sequence, staticFile, useCurrentFrame } from "remotion";
+import { CutContext, startsAt } from "./cuts.js";
 import { Muted, Reading } from "./muted.js";
 
+export { Captions, type CaptionLines, type Without } from "./captions.js";
+export { cutting, WithCuts, type Cutting, type VideoCuts } from "./cuts.js";
 export { Layered, type Place, type VideoLayers } from "./layered.js";
+export { Covered, useSafeArea, type SafeArea } from "./safe.js";
+export { Zoom, Zoomed, type Stretch } from "./zoom.js";
 export { Muted, Reading };
 
 /** Things arriving: fast, then settling. */
@@ -145,11 +150,12 @@ export function Sound({
   rate?: number;
 }): ReactElement | null {
   const muted = useContext(Muted);
+  const start = startsAt(useContext(CutContext), from, useCurrentFrame());
   if (!SOUND_IDS.includes(id))
     throw new Error(`There is no sound "${id}". There are: ${SOUND_IDS.join(", ")}.`);
-  if (muted) return null;
+  if (muted || start === null) return null;
   return (
-    <Sequence from={from} layout="none">
+    <Sequence from={start} layout="none">
       <Audio src={staticFile(`sfx/${id}.wav`)} volume={volume} playbackRate={rate} />
     </Sequence>
   );

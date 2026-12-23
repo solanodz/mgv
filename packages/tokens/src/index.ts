@@ -48,6 +48,18 @@ export {
   type Neutrals,
 } from "./brand.js";
 export { springs, type SpringConfig, type SpringName } from "./springs.js";
+export {
+  PUBLISH_APP_IDS,
+  coveredBy,
+  fitsApps,
+  knownApps,
+  publishApps,
+  safeAreaFor,
+  type Covered,
+  type PublishApp,
+  type PublishAppId,
+  type SafeArea,
+} from "./apps.js";
 export { videoFormats, type VideoFormat, type VideoFormatId } from "./video.js";
 
 /** Converts milliseconds to whole frames. Use the same fps as the composition. */

@@ -18,6 +18,7 @@ import {
   codeSketches,
   codeStrip,
   contactSheet,
+  cutSound,
   cutVideo,
   type Cutter,
   ensureFonts,
@@ -44,17 +45,21 @@ import { briefForPerson, loadBrief } from "./brief.ts";
 import { pageText, referenceDir } from "./film.ts";
 import { saveAngleChoice } from "./angles.ts";
 import { saveMaterialChoice } from "./material.ts";
-import { answeredNotes, saveNotes } from "./notes.ts";
+import { answeredNotes, saveNotes, shownDraft } from "./notes.ts";
+import { appsOf } from "./publish.ts";
+import { transcriptsIn } from "./transcript.ts";
 import { choicePages } from "./choice-server.ts";
 import { chosenForPerson, chosenOf, saveChoice, saveRedoChoice } from "./proposal.ts";
 import { saveEndingChoice } from "./ending.ts";
 import { chosenSketches, saveSketchesChoice, sketchesForPerson } from "./sketches.ts";
 import {
+  captionsPage,
   recordStory,
   VIDEO_NAME,
   type ProposalReport,
   type StillFinding,
   type StillsReport,
+  keepTranscript,
   type ToolContext,
 } from "./tools.ts";
 
@@ -127,8 +132,14 @@ export function createContext(setup: Setup): ToolContext {
    * A film written as code, served: its compiled module copied where the bundle serves it, and
    * what its frames may show.
    */
-  const codeProps = async (file: string, input: Record<string, unknown>) => {
+  const codeProps = async (
+    file: string,
+    input: Record<string, unknown>,
+    apps?: readonly string[],
+  ) => {
     const name = basename(dirname(file));
+    // Where the person will publish it, now or on the draft it is about.
+    const goes = [...(apps ?? appsOf(setup.workDir, name))];
     const code = typeof input.code === "string" ? input.code : "";
     const ref = typeof input.reference === "string" ? input.reference : "";
     if (!/^film-[0-9a-f]+\.js$/.test(code) || !VIDEO_NAME.test(ref))
@@ -145,6 +156,7 @@ export function createContext(setup: Setup): ToolContext {
     return {
       code: served,
       allowed: allowedFor(referenceDir(setup.workDir, ref), ref),
+      ...(goes.length ? { apps: goes } : {}),
       ...(music ? { music } : {}),
     };
   };
@@ -163,26 +175,42 @@ export function createContext(setup: Setup): ToolContext {
 
   // What the person sends from a page, recorded as theirs: the angle, the material, or how the
   // film is told.
-  const pages = choicePages((key, body) => {
-    const [kind, reference = ""] = key.split(":");
-    const r =
-      kind === "angle"
-        ? saveAngleChoice(setup.workDir, reference, body, "page")
-        : kind === "material"
-          ? saveMaterialChoice(setup.workDir, reference, body, "page")
-          : kind === "story"
-            ? recordStory(setup.workDir, reference, body, "page")
-            : kind === "ending"
-              ? saveEndingChoice(setup.workDir, reference, body, "page")
-              : kind === "sketches"
-                ? saveSketchesChoice(setup.workDir, reference, body, "page")
-                : kind === "redo"
-                  ? saveRedoChoice(setup.workDir, reference, body, "page")
-                  : kind === "notes"
-                    ? saveNotes(setup.workDir, reference, body)
-                    : saveChoice(setup.workDir, reference, body, "page");
-    return r.ok ? { ok: true } : { ok: false, errors: r.errors };
-  }, drawPart);
+  const pages = choicePages(
+    (key, body) => {
+      const [kind, reference = ""] = key.split(":");
+      const r =
+        kind === "angle"
+          ? saveAngleChoice(setup.workDir, reference, body, "page")
+          : kind === "material"
+            ? saveMaterialChoice(setup.workDir, reference, body, "page")
+            : kind === "transcript"
+              ? keepTranscript(setup.workDir, reference, body, "page")
+              : kind === "story"
+                ? recordStory(setup.workDir, reference, body, "page")
+                : kind === "ending"
+                  ? saveEndingChoice(setup.workDir, reference, body, "page")
+                  : kind === "sketches"
+                    ? saveSketchesChoice(setup.workDir, reference, body, "page")
+                    : kind === "redo"
+                      ? saveRedoChoice(setup.workDir, reference, body, "page")
+                      : kind === "notes"
+                        ? saveNotes(setup.workDir, reference, body)
+                        : saveChoice(setup.workDir, reference, body, "page");
+      return r.ok ? { ok: true } : { ok: false, errors: r.errors };
+    },
+    drawPart,
+    (key, file) => {
+      const [kind = "", name = ""] = key.split(":");
+      return captionsPage(ctx, kind, name, file);
+    },
+    // The draft's page asks which one is the last, to tell the person of a newer one.
+    (key) => {
+      const [kind, name = ""] = key.split(":");
+      return kind === "notes"
+        ? { stamp: shownDraft(setup.workDir, name), apps: appsOf(setup.workDir, name) }
+        : null;
+    },
+  );
   const ctx: ToolContext = {
     workDir: setup.workDir,
     command: setup.command,
@@ -248,6 +276,7 @@ export function createContext(setup: Setup): ToolContext {
             ? { told: Object.fromEntries(picked.picked.map((w) => [w.beat, w.moves])) }
             : {}),
           earlier: answeredNotes(setup.workDir, basename(dirname(file))),
+          captions: from !== null && transcriptsIn(from).length > 0,
           draft: true,
           onDraftProgress: (p) => {
             const step = Math.floor(p * 10);
@@ -280,11 +309,13 @@ export function createContext(setup: Setup): ToolContext {
           })),
           findings,
           unmeasured: made.unmeasured,
+          apps: props.apps ?? [],
           ...(made.draft ? { draft: made.draft, stamp: made.stamp } : {}),
           frames: made.frames,
           ...(made.moves ? { moves: made.moves } : {}),
           beats: made.beats,
           looks: made.looks,
+          ...(made.emptied.length ? { emptied: made.emptied } : {}),
           film: made.film,
           ...(made.handoffs ? { handoffs: made.handoffs } : {}),
         };
@@ -411,14 +442,14 @@ export function createContext(setup: Setup): ToolContext {
         strips: Object.fromEntries(made.sketches.map((s) => [s.id, s.strip])),
       };
     },
-    async showNotes(file, notes) {
+    async showNotes(file, notes, apps) {
       await installBrowser();
       syncBrands(ctx);
       await ensureFonts(await publicDir(), brands, log);
       const input = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
       return codeNotes({
         serveUrl: await bundle(),
-        props: await codeProps(file, input),
+        props: await codeProps(file, input, apps),
         notes,
         outDir: join(dirname(file), "notes"),
       });
@@ -453,6 +484,7 @@ export function createContext(setup: Setup): ToolContext {
       await posterOf(to, facts.seconds / 3, poster);
       return facts;
     },
+    cutSound,
     async cutVideo({ file, outDir, pointed, onProgress }) {
       let shown = -1;
       return cutVideo({

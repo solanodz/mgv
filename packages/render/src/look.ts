@@ -1,12 +1,14 @@
 // The Look page: the film playing in draft quality, each scene and each handoff looping next
 // to what it does in words, and the frames that were measured. One file a person opens.
 import type { LintFinding, SceneTold } from "@repo/schema";
+import { fitsApps } from "@repo/tokens";
 import type { Layers } from "./layers.js";
 import { answeredHtml, notesCss, notesScript, toolHtml, type AnsweredNote } from "./notes.js";
 import { stepsCss } from "./choice.js";
 import { baseCss, esc, readBlock } from "./page.js";
 import { stripCss, stripHtml, stripScenes } from "./scenes-strip.js";
 import type { Still } from "./sheet.js";
+import { publishCss, publishHtml, publishScript } from "./publish.js";
 import { toolCss } from "./tool-css.js";
 
 export type LookInput = {
@@ -33,6 +35,10 @@ export type LookInput = {
   layers?: Layers;
   /** The person's notes on the draft before this one, and what was done with each. */
   earlier?: AnsweredNote[];
+  /** Whether a video in it has captions the person can correct. */
+  captions?: boolean;
+  /** Where they said they will publish it, by id; left out when it can't be said here. */
+  apps?: string[];
   /** Why there is no draft, said to the person. */
   noDraft: string;
   /** Whether our faces sit next to the page, in fonts/. */
@@ -153,12 +159,15 @@ export function lookPage(i: LookInput): string {
     i.frames,
   );
   const earlier = i.earlier ?? [];
+  const publish = i.apps && fitsApps(i.width, i.height) ? i.apps : null;
   const tool = stamp
     ? toolHtml({
+        publish: publish ? publishHtml() : null,
         name: i.name,
         secs: secs(i.frames),
         film: video,
         strip: stripHtml(strip, { fps: i.fps, frames: i.frames }),
+        captions: i.captions === true,
         answers: earlier.length,
         answered: answeredHtml(earlier, { fps: i.fps, frames: i.frames, beats: i.scenes }),
       })
@@ -193,7 +202,7 @@ export function lookPage(i: LookInput): string {
     .scene { grid-template-columns: minmax(0, 1fr); gap: 20px; }${tall ? " .scene .clip { max-width: 240px; }" : ""}
     .handoff { grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 16px; padding-left: 0; }
   }
-  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${stepsCss}${stripCss}` : ""}
+  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${stepsCss}${stripCss}${publish ? publishCss : ""}` : ""}
 </style></head><body>${tool}<main${stamp ? ' class="rest" hidden' : ""}>
   <header>
     <h1>${esc(i.name)}</h1>
@@ -252,6 +261,9 @@ export function lookPage(i: LookInput): string {
           height: i.height,
           layers: i.layers ?? { names: [], at: [] },
           scenes: strip,
+          publish: publish
+            ? publishScript({ name: i.name, apps: publish, width: i.width, height: i.height })
+            : "",
           stops: i.scenes.flatMap((s) => (s.handoff ? [s.handoff.from, s.handoff.to] : [])),
         })
       : ""

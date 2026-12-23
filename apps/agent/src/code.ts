@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
 import { layersIn } from "./footage.ts";
+import { captionsFor, cutsFor } from "./transcript.ts";
 
 /** What a film may import, besides "cutside:brand". */
 export const HOST_IMPORTS = ["react", "react/jsx-runtime", "remotion", "cutside:kit"] as const;
@@ -108,6 +109,15 @@ export const layers = Object.fromEntries(
   ${JSON.stringify(layersIn(dir))}.map((v) => [
     v.src,
     { ...v, src: asset(v.src), back: asset(v.back), subjects: v.subjects.map(({ file, ...s }) => ({ ...s, src: asset(file) })) },
+  ]),
+);
+/** What is said in the videos with a transcript, by their file: what <Captions> takes. */
+export const captions = ${JSON.stringify(captionsFor(dir, { font: brand.type.heading, weight: brand.type.headingWeight, accent: brand.colors.accent }))};
+/** What the person cut from those videos, by their file: what cutting() takes. */
+export const cuts = Object.fromEntries(
+  ${JSON.stringify(cutsFor(dir))}.map((c) => [
+    c.src,
+    { ...c, src: asset(c.src), sound: c.sound && asset(c.sound) },
   ]),
 );
 if (typeof document !== "undefined" && !globalThis.__gtvFaces) {

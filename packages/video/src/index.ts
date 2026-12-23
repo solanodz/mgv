@@ -25,6 +25,9 @@ export {
   type InspectRule,
 } from "./inspect.js";
 export { FilmComposition, css as filmColor, curve } from "./film.js";
+export { captionsPlace, lineAt, type Without } from "./captions.js";
+export { drawnUnder, safeMessage, wordsUnder } from "./safe-inspect.js";
+export { cutting, startsAt, wordOut, type Cutting, type CutNow, type VideoCuts } from "./cuts.js";
 export { MOTION_SCRIPTS, SCRIPT_SHADOWED, motionScripts } from "./kit.js";
 export {
   CodeComposition,
@@ -46,6 +49,7 @@ export {
   type Place,
   type VideoLayers,
 } from "./layered.js";
+export { CLOSEST, closer, framed, zoomAt, zoomMoves, type Stretch } from "./zoom.js";
 export { outlineOf } from "./outline.js";
 export { LAYERS_LOG, layersOf } from "./code-layers.js";
 export { overIt, PART_LOG, type PartAsked } from "./code-parts.js";

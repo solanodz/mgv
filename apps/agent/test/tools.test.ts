@@ -857,14 +857,17 @@ describe("over MCP", () => {
     expect(client.getInstructions()).toContain("extract_reference");
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "add_transcript",
       "add_video",
       "choose",
       "choose_angle",
       "choose_ending",
       "choose_material",
+      "choose_publish",
       "choose_redo",
       "choose_sketches",
       "choose_story",
+      "choose_transcript",
       "extract_reference",
       "get_film_craft",
       "get_film_schema",

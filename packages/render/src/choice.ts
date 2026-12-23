@@ -30,7 +30,7 @@ export const BIN = icon(
 );
 export const UNDO = icon('<path d="M5.500 3L2.500 6l3 3M2.500 6H9.500a3.500 3.500 0 0 1 0 7H6"/>');
 
-const choiceCss = `
+export const choiceCss = `
   body:has(.tool.choice) { background: var(--bg); }
   .tool.choice { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 332px; grid-template-areas: "bar side" "table side"; }
   #choice { display: contents; }

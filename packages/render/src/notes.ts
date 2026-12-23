@@ -191,12 +191,16 @@ export function toolHtml(i: {
   secs: string;
   film: string;
   strip: string;
+  /** Whether there are captions to correct. */
+  captions: boolean;
+  /** Where it will be published: its control and what it opens; null when it can't be said. */
+  publish: { button: string; panel: string } | null;
   /** How many notes the last draft had, and what was done with each. */
   answers: number;
   answered: string;
 }): string {
   return `<div class="tool none-yet">
-  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p>${stepsHtml("Draft")}<button type="button" class="key see-rest">Scene by scene</button></header>
+  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p>${stepsHtml("Draft")}${i.captions ? `<a class="key caps" href="captions" hidden>Captions</a>` : ""}${i.publish?.button ?? ""}<button type="button" class="key see-rest">Scene by scene</button></header>
   <section class="work" aria-label="The draft"><div class="stage">${i.film}<div class="aim"></div></div></section>
   ${playerHtml(i.strip)}
   <aside class="notes" aria-label="Notes">
@@ -206,6 +210,8 @@ export function toolHtml(i: {
       <div class="feet"><button type="button" class="key bare none">I wouldn't change anything</button><button type="button" class="key main send" disabled>Send</button></div></div>
   </aside>
   ${composeHtml}
+  ${i.captions ? `<dialog class="capsheet" aria-label="Captions"><header><h2>Captions</h2><button type="button" class="key only shut" aria-label="Close" title="Close">${CROSS}</button></header><iframe title="Captions"></iframe></dialog>` : ""}
+  ${i.publish?.panel ?? ""}
 </div>`;
 }
 
@@ -219,6 +225,8 @@ export const notesScript = (i: {
   scenes: StripScene[];
   /** Frames where something begins or ends, besides the scenes: a stretch catches on them. */
   stops: number[];
+  /** What runs where it will be published, when that can be said. */
+  publish: string;
 }) => `
   (() => {
     const STAMP = ${JSON.stringify(i.stamp)}, FPS = ${String(i.fps)}, LAST = ${String(Math.max(0, i.frames - 1))}, W = ${String(i.width)}, H = ${String(i.height)};
@@ -229,10 +237,40 @@ export const notesScript = (i: {
     const pop = tool.querySelector(".compose"), $ = (s) => pop.querySelector(s) || tool.querySelector(s);
     const add = $(".add"), compose = $(".compose"), when = $(".when"), text = pop.querySelector("textarea"), hint = tool.querySelector(".hint");
     const list = tool.querySelector(".mine"), send = $(".send"), none = $(".none"), said = $(".said"), copy = $(".copy");
+    // Only the agent's server has the captions' page.
+    const caps = tool.querySelector(".caps"), sheet = tool.querySelector(".capsheet");
+    if (caps && location.protocol.startsWith("http")) {
+      const frame = sheet.querySelector("iframe");
+      const shut = () => { try { frame.contentDocument.querySelector("video").pause(); } catch {} sheet.close(); home(); };
+      caps.hidden = false;
+      caps.onclick = (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        // What was typed there stays while it is closed: it is loaded once.
+        e.preventDefault(); film.pause(); if (!frame.src) frame.src = caps.href; sheet.showModal(); home();
+      };
+      sheet.querySelector(".shut").onclick = shut;
+      sheet.addEventListener("cancel", (e) => { e.preventDefault(); shut(); });
+      sheet.addEventListener("click", (e) => { if (e.target === sheet) shut(); });
+      // The film's own keys are not for what is in front of it.
+      sheet.addEventListener("keydown", (e) => e.stopPropagation());
+      addEventListener("message", (e) => {
+        if (e.source !== frame.contentWindow || e.origin !== location.origin) return;
+        if (e.data === "cutside:close") shut();
+        if (e.data === "cutside:sent") { shut(); say("Captions sent. Your agent puts them in the next draft."); }
+      });
+    }
     const key = "cutside-notes-" + STAMP;
-    let notes = [], open = null, busy = false, flying = null, sent = null;
+    let notes = [], open = null, busy = false, flying = null, sentAs = null;
+    // Where it will be published, when they changed it: null until then.
+    let newApps = () => null, appsTaken = () => {};
     // A reload doesn't lose what was written on this draft.
     try { notes = JSON.parse(sessionStorage.getItem(key)) || []; } catch {}
+    // What was sent isn't lost with this page: only the rest goes on to the next draft.
+    let sent = new Set();
+    try { sent = new Set(JSON.parse(sessionStorage.getItem(key + "-sent")) || []); } catch {}
+    const unsent = () => notes.filter((n) => !sent.has(JSON.stringify(n)));
+    /** All that would be sent, to know when nothing changed since. */
+    const asIs = () => JSON.stringify([notes, newApps()]);
     const say = (t, bad) => { said.textContent = t; said.className = bad ? "said bad" : "said"; };
     const secs = (f) => (f / FPS).toFixed(1) + " s";
     const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t !== undefined) e.textContent = t; return e; };
@@ -865,8 +903,8 @@ export const notesScript = (i: {
         return li;
       }));
       add.disabled = open !== null || notes.length >= 30;
-      send.disabled = busy || notes.length === 0;
-      none.hidden = notes.length > 0; none.disabled = busy || open !== null;
+      send.disabled = busy || (notes.length === 0 && !newApps());
+      none.hidden = notes.length > 0 || Boolean(newApps()); none.disabled = busy || open !== null;
       compose.hidden = open === null;
       place(); idle(); count(); markCuts();
       pins();
@@ -969,9 +1007,10 @@ export const notesScript = (i: {
     const offer = (body) => {
       copy.hidden = false;
       const t = copy.querySelector("textarea");
-      t.value = body.notes.length
+      const goesTo = body.apps ? (body.apps.length ? "I will publish it on " + goes.getAttribute("aria-label").replace("Publish to ", "") + "." : "It isn't for any app in particular: use the whole frame.") : "";
+      t.value = (goesTo && body.notes.length ? goesTo + "\\n" : goesTo) + (goesTo && !body.notes.length ? "" : body.notes.length
         ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + n.picks.map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (changed(q) ? " (" + saying(q) + ")" : "")).join("") + (n.span ? ", on " + spanName(n.span) + ", from " + stretch(n.span) : "") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
-        : "I wouldn't change anything in the draft.";
+        : "I wouldn't change anything in the draft.");
       copy.querySelector("button").onclick = async () => {
         t.select();
         try { await navigator.clipboard.writeText(t.value); say("Copied. Paste it to your agent in the chat."); } catch { say("Select the text and copy it."); }
@@ -984,12 +1023,13 @@ export const notesScript = (i: {
       try {
         const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const answer = await r.json().catch(() => null);
-        if (r.ok && answer && answer.ok) { copy.hidden = true; sent = JSON.stringify(notes); say(body.notes.length ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
+        if (r.ok && answer && answer.ok) { copy.hidden = true; sent = new Set(notes.map((n) => JSON.stringify(n))); try { sessionStorage.setItem(key + "-sent", JSON.stringify([...sent])); } catch {} if (body.apps) appsTaken(body.apps); sentAs = asIs(); say(body.notes.length || body.apps ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
         else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
+        if (!r.ok) look();
       } catch { offer(body); }
-      finally { busy = false; draw(); }
+      finally { busy = false; draw(); if (fresh) tellFresh(); }
     };
-    send.onclick = () => (leave(), post)({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)) });
+    send.onclick = () => (leave(), post)({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)), ...(newApps() ? { apps: newApps() } : {}) });
     none.onclick = () => post({ stamp: STAMP, notes: [] });
 
     ${stripScript(i.scenes, i.stops)}
@@ -1039,7 +1079,7 @@ export const notesScript = (i: {
     function idle() { tool.classList.toggle("writing", Boolean(open)); markSpan(); if (open) return; hint.textContent = film.paused ? "Click what you would change, or drag it. Scenes are below." : "Click the film to stop on a moment."; }
     const dots = tool.querySelector(".dots");
     function count() {
-      const n = notes.length, had = sent === JSON.stringify(notes);
+      const n = notes.length, had = sentAs === asIs();
       send.textContent = n ? "Send " + n + (n > 1 ? " notes" : " note") : "Send";
       tool.querySelector(".doing").textContent = had ? (n ? "has your notes" : "has your answer") : !n && tool.querySelector(".last") ? "made this draft" : "is waiting for your notes";
       tool.classList.toggle("sent", had);
@@ -1047,6 +1087,73 @@ export const notesScript = (i: {
       tool.classList.toggle("none-yet", !notes.length);
       dots.replaceChildren(...notes.map((n, k) => { const b = el("button", open && open.at === k ? "dot now" : "dot"); b.type = "button"; b.title = (k + 1) + ". " + n.text; b.setAttribute("aria-label", "Note " + (k + 1) + ", at " + secs(n.frame)); if (n.span) { b.classList.add("long"); b.style.left = n.span.from / (LAST + 1) * 100 + "%"; b.style.width = (n.span.to - n.span.from) / (LAST + 1) * 100 + "%"; } else b.style.left = (n.frame + 0.5) / (LAST + 1) * 100 + "%"; b.onclick = () => { leave(); const at = notes.indexOf(n); if (at >= 0) start(at); }; return b; }));
     }
-    const seeRest = document.querySelector(".see-rest"), restEl = document.querySelector(".rest"); seeRest.onclick = () => { leave(); film.pause(); const on = restEl.hidden; restEl.hidden = !on; tool.classList.toggle("aside", on); seeRest.textContent = on ? "Back to the film" : "Scene by scene"; scrollTo(0, 0); };
-    fit(); draw(); tick();
+    const seeRest = document.querySelector(".see-rest"), restEl = document.querySelector(".rest"); seeRest.onclick = () => { leave(); film.pause(); const on = restEl.hidden; restEl.hidden = !on; tool.classList.toggle("aside", on); seeRest.textContent = on ? "Back to the film" : "Scene by scene"; scrollTo(0, 0); home(); };
+
+    // ── The next draft: said here when it is ready, and shown only when they ask for it.
+    const CARRY = "cutside-notes-carried";
+    let fresh = null, looking = false;
+    /** In front of what they are doing: over the captions, or on top of the notes. */
+    function home() {
+      if (!fresh) return;
+      if (sheet && sheet.open) sheet.querySelector("header").after(fresh);
+      else if (tool.classList.contains("aside")) tool.append(fresh);
+      else panel.prepend(fresh);
+      tellFresh();
+    }
+    function tellFresh() {
+      const n = unsent().length + (open && (text.value.trim() || touched(open)) && open.at === null ? 1 : 0);
+      let captions = false;
+      try { captions = Object.keys(sessionStorage).some((k) => k.startsWith("cutside-captions-")); } catch {}
+      fresh.querySelector("p").textContent = [n ? (n === 1 ? "The note you haven't sent goes with you." : "The " + n + " notes you haven't sent go with you.") : "", captions ? "What you changed in the captions is kept too." : "", newApps() ? "Where you publish it is kept too." : ""].filter(Boolean).join(" ");
+    }
+    /** What they hadn't sent, told by its scene: on the next draft the frames are others. */
+    const carry = () => {
+      leave();
+      const list = unsent().map((n) => {
+        const k = Math.max(0, SCENES.findIndex((s) => n.frame < s.to)), s = SCENES[k] || { id: "", from: 0, to: LAST + 1 };
+        const about = n.picks.length ? names(n) + (moved(n) ? ", " + went(n) : "") : "";
+        const whole = n.span ? wholes(n.span).map((x) => x.id) : [];
+        return { scene: s.id, into: n.frame - s.from, text: about ? n.text.slice(0, Math.max(0, 597 - about.length)) + " (" + about.slice(0, 300) + ")" : n.text, point: n.picks.length ? null : n.point, ...(n.remove ? { remove: true } : {}), ...(n.span ? { whole, into2: n.span.from - s.from, long: n.span.to - n.span.from } : {}) };
+      });
+      try { if (list.length) sessionStorage.setItem(CARRY, JSON.stringify({ from: STAMP, list })); } catch {}
+    };
+    const bring = () => {
+      let kept = null;
+      try { kept = JSON.parse(sessionStorage.getItem(CARRY)); } catch {}
+      if (!kept || kept.from === STAMP) return;
+      try { sessionStorage.removeItem(CARRY); } catch {}
+      let came = 0;
+      for (const c of kept.list) {
+        const s = SCENES.find((x) => x.id === c.scene), whole = (c.whole || []).map((id) => SCENES.find((x) => x.id === id));
+        // The scene they were taking out is gone already.
+        if (notes.length >= 30 || (c.remove && (!whole.length || whole.includes(undefined)))) continue;
+        const inside = (v) => Math.min(LAST, Math.max(0, v)), base = s ? s.from : 0;
+        let span;
+        if (whole.length && !whole.includes(undefined)) span = { from: whole[0].from, to: whole[whole.length - 1].to };
+        else if (c.long && s) { const from = Math.min(s.to - 1, s.from + Math.max(0, c.into2)); span = { from, to: Math.min(LAST + 1, from + c.long) }; }
+        const frame = span ? Math.min(span.to - 1, Math.max(span.from, base + c.into)) : s ? Math.min(s.to - 1, base + c.into) : inside(c.into);
+        notes.push({ frame, point: c.point, picks: [], text: c.text, ...(span ? { span } : {}), ...(c.remove ? { remove: true } : {}) }); came++;
+      }
+      if (came) say(came === 1 ? "Your note came along. Check it on this draft, then send it." : "Your " + came + " notes came along. Check them on this draft, then send them.");
+    };
+    async function look() {
+      if (looking || fresh) return;
+      looking = true;
+      try {
+        const r = await fetch("draft", { cache: "no-store" }), now = r.ok ? await r.json() : null;
+        if (now && now.stamp && now.stamp !== STAMP) {
+          fresh = el("div", "fresh card"); fresh.setAttribute("role", "status");
+          const b = el("button", "key main", "Show it"); b.type = "button"; b.onclick = () => { carry(); location.reload(); };
+          fresh.append(el("b", "", "The next draft is ready"), b, el("p")); document.title = "Next draft ready: " + document.title; home();
+        }
+      } catch {} finally { looking = false; }
+    }
+    if (location.protocol.startsWith("http")) {
+      let turn = 0;
+      setInterval(() => { if (!document.hidden || ++turn % 5 === 0) look(); }, 3000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
+    }
+    text.addEventListener("input", () => { if (fresh) tellFresh(); });
+    ${i.publish}
+    bring(); fit(); draw(); tick();
   })();`;

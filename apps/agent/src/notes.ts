@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { Apps, saveApps } from "./publish.ts";
 import { seal, sealed } from "./seal.ts";
 
 const Sent = z.strictObject({
@@ -56,8 +57,10 @@ const Sent = z.strictObject({
       }),
     )
     .max(30),
+  /** Where they will publish it, when they changed it on that page; none of the apps is one too. */
+  apps: Apps.optional(),
 });
-export type Notes = z.infer<typeof Sent>;
+export type Notes = Omit<z.infer<typeof Sent>, "apps">;
 type Saved = Notes & {
   at: string;
   seal: string;
@@ -119,6 +122,8 @@ type Drafted = {
   stamp?: string;
   frames?: number;
   beats?: { id: string; from: number; to: number }[];
+  findings?: unknown[];
+  unmeasured?: number;
 };
 
 const notesFile = (workDir: string, name: string) => join(workDir, name, "notes.json");
@@ -131,6 +136,16 @@ const statement = (name: string, at: string, n: Notes, picked?: Picked[][]) =>
 function draftOf(workDir: string, name: string): Drafted | null {
   const file = join(workDir, name, "stills.json");
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Drafted) : null;
+}
+
+/**
+ * The draft the person is to look at, for a page open on the one before: none while it has
+ * something to fix, or notes they sent meanwhile are still to answer.
+ */
+export function shownDraft(workDir: string, name: string): string | null {
+  const draft = draftOf(workDir, name);
+  if (!draft?.stamp || draft.findings?.length || draft.unmeasured) return null;
+  return unanswered(workDir, name).length ? null : draft.stamp;
 }
 
 /** One of the things on a frame of the draft, as it was measured when the draft was rendered. */
@@ -182,6 +197,12 @@ export function saveNotes(
       ok: false,
       errors: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     };
+  const { apps, ...sent } = parsed.data;
+  // Only where it goes: about the film and not one of its drafts, and not "I wouldn't change it".
+  if (apps && sent.notes.length === 0) {
+    saveApps(workDir, name, apps, "page");
+    return { ok: true };
+  }
   const draft = draftOf(workDir, name);
   if (!draft)
     return {
@@ -197,7 +218,12 @@ export function saveNotes(
   if (!draft.stamp || draft.stamp !== parsed.data.stamp)
     return {
       ok: false,
-      errors: [{ path: "stamp", message: "There is a newer draft: reload the page to see it." }],
+      errors: [
+        {
+          path: "stamp",
+          message: "There is a newer draft: press Show it, and send your notes there.",
+        },
+      ],
     };
   const end = draft.frames;
   const past = parsed.data.notes.findIndex(
@@ -262,9 +288,9 @@ export function saveNotes(
       ],
     };
   const saved: Saved = {
-    ...parsed.data,
+    ...sent,
     at,
-    seal: seal(statement(name, at, parsed.data, any)),
+    seal: seal(statement(name, at, sent, any)),
     beats: parsed.data.notes.map((n) => {
       const b = draft.beats?.find((x) => n.frame >= x.from && n.frame < x.to);
       return b ? { id: b.id, frames: b.to - b.from, from: b.from } : null;
@@ -276,6 +302,7 @@ export function saveNotes(
   };
   writeFileSync(notesFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
   keepRemoved(workDir, name, parsed.data.stamp, removed);
+  if (apps) saveApps(workDir, name, apps, "page");
   return { ok: true };
 }
 

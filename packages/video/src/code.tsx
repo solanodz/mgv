@@ -22,6 +22,8 @@ import { measureCodeFrame, type Allowed, type CodeReport, type Mark } from "./co
 import { LAYERS_LOG, layersOf } from "./code-layers.js";
 import { PART_LOG, showPart, type PartAsked } from "./code-parts.js";
 import { INSPECT_LOG } from "./inspect.js";
+import { PublishedOn } from "./safe.js";
+import { Filmed } from "./zoom.js";
 
 /** Where a compiled film finds the modules it may import. */
 export const HOST_GLOBAL = "__gtvHost";
@@ -63,7 +65,7 @@ async function pictured(root: HTMLElement | null, within = 5000) {
 
 const lent = {
   ...remotion,
-  OffthreadVideo: marked(remotion.OffthreadVideo as unknown as ComponentType<{ src: string }>),
+  OffthreadVideo: marked(Filmed as unknown as ComponentType<{ src: string }>),
 };
 
 /** The modules a film may import, by the name it imports them under. */
@@ -92,6 +94,8 @@ export type CodeProps = {
   /** Measure each still (the Look page's stills only). */
   inspect?: boolean;
   allowed?: Allowed;
+  /** Where the person will publish it, by id: what must be read stays out of what they cover. */
+  apps?: string[];
   /** Say what each frame is made of as it is rendered (the draft only). */
   layers?: boolean;
   /** One piece of the frame, for the Look page to move (its stills only). */
@@ -146,11 +150,13 @@ export const codeMetadata: CalculateMetadataFunction<CodeProps> = async ({ props
 function CodeInspector({
   root,
   allowed,
+  apps,
   outline,
   marks,
 }: {
   root: React.RefObject<HTMLDivElement | null>;
   allowed: Allowed;
+  apps?: string[] | undefined;
   outline?: string[] | undefined;
   marks?: Mark[] | undefined;
 }): ReactElement {
@@ -173,7 +179,7 @@ function CodeInspector({
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             if (!cancelled && root.current) {
-              const r = measureCodeFrame(root.current, allowed, frame, marks);
+              const r = measureCodeFrame(root.current, allowed, frame, marks, apps);
               console.log(INSPECT_LOG + JSON.stringify(r));
               setReport(r);
             }
@@ -186,7 +192,7 @@ function CodeInspector({
       cancelled = true;
       release();
     };
-  }, [root, allowed, frame, marks]);
+  }, [root, allowed, frame, marks, apps]);
 
   const drawn =
     report?.frame === frame
@@ -357,12 +363,15 @@ function Music({ src }: { src: string }): ReactElement {
   );
 }
 
+const NOWHERE: string[] = [];
+
 export function CodeComposition({
   code,
   inspect = false,
   layers = false,
   part,
   allowed,
+  apps,
   outline,
   marks,
   music,
@@ -388,7 +397,9 @@ export function CodeComposition({
       <AbsoluteFill ref={root} style={{ overflow: "hidden" }}>
         <kit.Muted.Provider value={inspect}>
           <kit.Reading.Provider value={layers || part !== undefined}>
-            <Film />
+            <PublishedOn.Provider value={apps ?? NOWHERE}>
+              <Film />
+            </PublishedOn.Provider>
           </kit.Reading.Provider>
         </kit.Muted.Provider>
       </AbsoluteFill>
@@ -396,7 +407,7 @@ export function CodeComposition({
       {layers && allowed && <CodeLayers root={root} base={allowed.base} />}
       {part && allowed && <CodePart root={root} base={allowed.base} part={part} />}
       {inspect && allowed && (
-        <CodeInspector root={root} allowed={allowed} outline={outline} marks={marks} />
+        <CodeInspector root={root} allowed={allowed} apps={apps} outline={outline} marks={marks} />
       )}
     </AbsoluteFill>
   );

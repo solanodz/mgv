@@ -3,8 +3,10 @@
 // a button a video can't be clicked through, a picture or a face that isn't the page's.
 
 import { outlineOf } from "./outline.js";
+import { drawnUnder, safeMessage, wordsUnder } from "./safe-inspect.js";
 
-export type CodeRule = "cut" | "ink" | "overlap" | "behind" | "button" | "material" | "font";
+export type CodeRule =
+  "cut" | "ink" | "overlap" | "behind" | "safe" | "button" | "material" | "font";
 
 export type CodeFinding = {
   rule: CodeRule;
@@ -407,11 +409,24 @@ export const rounded = (b: Box): Box => ({
   h: Math.round(b.h),
 });
 
+/** Whether a shape of a drawing has any ink: one that is still to be drawn isn't there. */
+function drawnIn(el: Element): boolean {
+  const s = getComputedStyle(el);
+  const tag = el.tagName.toLowerCase();
+  if (tag === "image" || tag === "use") return true;
+  return (
+    (s.fill !== "none" && (rgba(s.fill)?.[3] ?? 1) > 0.05) ||
+    (s.stroke !== "none" && (rgba(s.stroke)?.[3] ?? 1) > 0.05 && parseFloat(s.strokeWidth) > 0)
+  );
+}
+
 export function measureCodeFrame(
   root: HTMLElement,
   allowed: Allowed,
   frame: number,
   marks: Mark[] = [],
+  /** Where it will be published: what they cover is judged only then. */
+  apps: readonly string[] = [],
 ): CodeReport {
   const findings: CodeFinding[] = [];
   const frameBox = boxOf(root.getBoundingClientRect());
@@ -461,6 +476,25 @@ export function measureCodeFrame(
   const said: string[] = [];
   const runs: { text: string; el: Element; box: Box }[] = [];
   const media = new Set<string>();
+  // Judged whole at the end: a line's letters may move one by one, and only some be behind someone.
+  const safe = new Map<Element, { words: string[]; rows: Box[]; behind: boolean; size: number }>();
+  const local = (b: Box): Box => ({ ...b, x: b.x - frameBox.x, y: b.y - frameBox.y });
+  // A component that fills the frame is what the film happens on, words and all.
+  // So is what the person wants there all the same.
+  const grounds = apps.length
+    ? [
+        ...root.querySelectorAll("[data-gtv-covered]"),
+        ...[...root.querySelectorAll("[data-gtv-component]")].filter((mark) => {
+          const boxes = [...mark.querySelectorAll("*")]
+            .filter((el) => shown(el, root) >= 0.3)
+            .map((el) =>
+              intersect(intersect(boxOf(el.getBoundingClientRect()), clipOf(el, root)), frameBox),
+            )
+            .filter((b) => area(b) > 64);
+          return boxes.length > 0 && area(boxes.reduce(union)) > area(frameBox) * 0.5;
+        }),
+      ]
+    : [];
 
   // Words: each run of text where it actually landed.
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -538,6 +572,41 @@ export function measureCodeFrame(
         });
     }
 
+    if (apps.length && !grounds.some((g) => g.contains(el))) {
+      const block = blockOf(el, root);
+      const line = safe.get(block) ?? { words: [], rows: [], behind: false, size: 0 };
+      const before = line.rows.at(-1);
+      const at = local(onFrame);
+      // A word with its first letter in another color is still one word.
+      const joined =
+        before !== undefined &&
+        !/^\s/.test(text) &&
+        !/\s$/.test(line.words.at(-1) ?? "") &&
+        at.x >= before.x &&
+        at.x - before.x - before.w < Math.min(at.h, before.h) * 0.12 &&
+        Math.abs(at.y + at.h / 2 - before.y - before.h / 2) < before.h * 0.5;
+      line.words.push(joined ? `${line.words.pop() ?? ""}${text}` : text);
+      line.rows.push(
+        ...rects
+          .map((r) => intersect(intersect(boxOf(r), clip), frameBox))
+          .filter((r) => area(r) > 0)
+          .map(local),
+      );
+      line.behind ||= rects.some((r) =>
+        cutouts.some((c) => {
+          // Where the two meet, and it is the person who is in front: that is why they are there.
+          const both = c.part ? intersect(boxOf(r), intersect(c.part.box, frameBox)) : null;
+          if (!both || area(both) <= 0) return false;
+          const stack = document.elementsFromPoint(both.x + both.w / 2, both.y + both.h / 2);
+          const over = stack.indexOf(c.el);
+          const me = stack.indexOf(el);
+          return over >= 0 && (me < 0 || over < me);
+        }),
+      );
+      line.size = Math.max(line.size, Math.max(...rects.map((r) => r.height)) / 1.15);
+      safe.set(block, line);
+    }
+
     // A run's box is its font's whole height, above the caps and below the descenders: a sliver
     // past the top or bottom is room, not words. Its sides are tight: a tenth of its height lost
     // there is a letter or its full stop.
@@ -596,6 +665,69 @@ export function measureCodeFrame(
   }
 
   for (const { finding, words } of lines.values()) finding.item = short(words.join(" "));
+
+  // Under what an app the person chose puts over the film.
+  if (apps.length) {
+    const size = { w: frameBox.w, h: frameBox.h };
+    const put = (item: string, box: Box, under: ReturnType<typeof wordsUnder>) => {
+      if (under.length)
+        add({
+          rule: "safe",
+          item,
+          message: safeMessage(under, apps, size),
+          box: { ...box, x: box.x + frameBox.x, y: box.y + frameBox.y },
+        });
+    };
+    for (const { words, ...line } of safe.values())
+      if (line.rows.length)
+        put(
+          short(words.join(" ").replace(/\s+/g, " ")),
+          line.rows.reduce(union),
+          wordsUnder(line, apps, size),
+        );
+    // What a viewer sees of it, with its line's width: a straight stroke has no box of its own.
+    const boxed = (el: Element, stroke = 0) => {
+      const b = boxOf(el.getBoundingClientRect());
+      const round = { x: b.x - stroke, y: b.y - stroke, w: b.w + stroke * 2, h: b.h + stroke * 2 };
+      return local(intersect(intersect(round, clipOf(el, root)), frameBox));
+    };
+    const skipped = (el: Element) =>
+      Boolean(el.closest('[aria-hidden="true"], [data-gtv-cutout]')) ||
+      grounds.some((g) => g.contains(el));
+    for (const svg of root.querySelectorAll("svg")) {
+      if (svg.parentElement?.closest("svg") || skipped(svg) || shown(svg, root) < SEEN) continue;
+      const shapes = [
+        ...svg.querySelectorAll("path, line, polyline, polygon, rect, circle, ellipse, image, use"),
+      ]
+        .filter((el) => !el.closest("defs, clipPath, mask, pattern, marker, symbol"))
+        .filter((el) => shown(el, root) >= SEEN && drawnIn(el))
+        .map((el) => boxed(el, 1))
+        .filter((b) => area(b) > 0);
+      if (shapes.length === 0) continue;
+      const first = svg.querySelector("path")?.getAttribute("d")?.slice(0, 24);
+      put(
+        `the drawing <svg${svg.getAttribute("viewBox") ? ` viewBox="${svg.getAttribute("viewBox") ?? ""}"` : ""}>${first ? ` that starts with "${first}"` : ""}`,
+        shapes.reduce(union),
+        drawnUnder(shapes, apps, size),
+      );
+    }
+    for (const el of root.querySelectorAll("img, canvas, [data-gtv-src] > *")) {
+      if (skipped(el) || shown(el, root) < SEEN) continue;
+      const box = boxed(el);
+      if (area(box) < 64) continue;
+      const url =
+        el.closest("[data-gtv-src]")?.getAttribute("data-gtv-src") ??
+        (el as HTMLImageElement).currentSrc;
+      const file = url ? decodeURIComponent(sourceOf(url).split("/").at(-1) ?? "") : "";
+      put(
+        url && file && !url.startsWith("data:")
+          ? `the picture ${short(file)}`
+          : `<${el.tagName.toLowerCase()}>`,
+        box,
+        drawnUnder([box], apps, size),
+      );
+    }
+  }
 
   // Two lines in one place. The same words twice are one line in two inks, as a highlight has.
   runs.forEach((a, i) => {
