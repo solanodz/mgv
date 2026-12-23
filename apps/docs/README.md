@@ -23,4 +23,4 @@ The page shows no brands but its own.
 
 ## The mark
 
-`logo.tsx` draws `://` and a play button: the end of an address that starts moving. It takes the ink of the text around it, and in the nav its pieces run forward when the pointer comes over. Its shapes live in `@repo/tokens` (`mark.ts`), which the installer draws in the terminal too. `app/icon.svg` is the same mark without the colon, which is lost at a tab's size; it follows the browser's light or dark.
+`logo.tsx` draws the C of the titles cut from the top right to the bottom left, in the ink of the text around it. The nav shows the whole name, and its C is cut while the pointer is over; a phone gets the mark alone. Its shapes live in `@repo/tokens` (`mark.ts`), which the installer draws in the terminal too. `app/icon.svg` is the same mark; it follows the browser's light or dark.

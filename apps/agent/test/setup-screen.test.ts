@@ -8,7 +8,7 @@ const cells = (lines: string[]) => lines.join("").replace(/[^█▀▄]/g, "").l
 describe("the setup screen", () => {
   it("fills the mark by as much as was downloaded", () => {
     const all = cells(at(1));
-    expect(all).toBeGreaterThan(80);
+    expect(all).toBeGreaterThan(70);
     expect(cells(at(0))).toBe(0);
     expect(cells(at(0.5))).toBe(Math.round(all / 2));
   });

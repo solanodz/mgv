@@ -1,29 +1,35 @@
 /**
- * The Cutside mark: the end of an address, `://`, that starts moving and becomes a play button.
- * Every piece leans the same way. Each is a polygon drawn with a round stroke of `MARK_ROUND`
- * in its own ink, which is what softens its corners.
+ * The Cutside mark: the C of its titles (Funnel Display, 700) cut from the top right to the bottom
+ * left, the spine slid up along the cut and the two ends down. Its parts are flattened outlines,
+ * drawn where the cut leaves them.
  */
 export type MarkPiece = {
-  /** What it stands for; the pieces go in reading order. */
-  part: "colon" | "slash" | "play";
+  part: "spine" | "tip" | "foot";
   points: readonly (readonly [number, number])[];
+  /** How far it moves to close the cut: with all of them moved, the C is whole and shows no seam. */
+  whole: readonly [number, number];
 };
 
-/** How far the ink reaches past each polygon. */
-export const MARK_ROUND = 1.5;
-
 /** The box the ink fills, as x, y, width and height. */
-export const MARK_BOX = [-8.5, 9.5, 70, 45] as const;
+export const MARK_BOX = [-0.1, -4, 52.3, 63.9] as const;
 
 export const MARK: readonly MarkPiece[] = [
-  // prettier-ignore
-  { part: "colon", points: [[-1, 25], [4, 25], [2.5, 32], [-2.5, 32]] },
-  // prettier-ignore
-  { part: "colon", points: [[-5.5, 46], [-0.5, 46], [-2, 53], [-7, 53]] },
-  // prettier-ignore
-  { part: "slash", points: [[15, 11], [20, 11], [11, 53], [6, 53]] },
-  // prettier-ignore
-  { part: "slash", points: [[28, 11], [33, 11], [24, 53], [19, 53]] },
-  // prettier-ignore
-  { part: "play", points: [[41.5, 11], [60, 32], [32.5, 53]] },
+  {
+    part: "spine",
+    whole: [0.13, 3.96],
+    // prettier-ignore
+    points: [[39, -1.8], [36.6, -2.7], [34.1, -3.3], [31.4, -3.7], [28.6, -3.9], [25.8, -3.9], [22.9, -3.7], [20.1, -3.2], [17.4, -2.5], [15.3, -1.7], [14.1, -1.1], [12.9, -0.5], [11, 0.6], [9, 2.2], [7.1, 4], [5.4, 5.9], [3.9, 8.1], [2.9, 10], [2.3, 11.2], [1.8, 12.5], [1, 15.2], [0.4, 18], [-0, 20.9], [-0.1, 22.5], [-0.1, 24.6], [0, 27.7], [0.4, 30.6], [1.1, 33.3], [2, 36], [3.1, 38.4], [4.4, 40.7], [6, 42.8], [6.8, 43.8], [7.7, 44.7], [8.6, 45.6], [9.6, 46.4], [11.7, 47.9], [14.1, 49.2], [14.1, 49.2], [18.7, 39.9], [17.6, 39.2], [16.4, 38.1], [15.3, 37], [14.3, 35.7], [13.4, 34.3], [12.9, 33.2], [12.3, 31.6], [11.8, 29.9], [11.5, 28.1], [11.2, 26.1], [11.2, 23.5], [11.3, 21.5], [11.5, 19.6], [11.9, 17.8], [12.4, 16.1], [13.1, 14.5], [13.6, 13.4], [14.5, 12.1], [15.3, 11.1], [16.4, 10], [17.6, 9], [18.6, 8.3], [19.9, 7.6], [21.4, 7], [23, 6.5], [24.7, 6.2], [26.4, 6.1], [28.3, 6.1], [29.9, 6.2], [31.6, 6.5], [33.2, 7], [34.5, 7.6]],
+  },
+  {
+    part: "tip",
+    whole: [-0.13, -3.96],
+    // prettier-ignore
+    points: [[34.3, 15.3], [35.6, 15.9], [36.7, 16.7], [37.6, 17.5], [38.4, 18.4], [39.1, 19.4], [39.7, 20.6], [40.1, 21.8], [40.4, 23.1], [52.2, 23.1], [51.9, 21.6], [51.6, 20.2], [51.2, 18.9], [50.7, 17.6], [50.1, 16.3], [49.5, 15.1], [48.2, 13.1], [47.4, 12.1], [46.5, 11.1], [45.5, 10.1], [44.5, 9.3], [43.4, 8.5], [42, 7.5], [40.8, 6.9], [39.5, 6.3], [38.8, 6]],
+  },
+  {
+    part: "foot",
+    whole: [-0.13, -3.96],
+    // prettier-ignore
+    points: [[13.9, 56.9], [15.5, 57.7], [17.2, 58.3], [19.9, 59.1], [21.7, 59.5], [23.1, 59.7], [24.6, 59.8], [26.6, 59.9], [28.5, 59.9], [30.1, 59.9], [31.7, 59.7], [33.6, 59.5], [35, 59.2], [36.8, 58.7], [38.2, 58.2], [39.5, 57.7], [40.8, 57.1], [42, 56.4], [43.1, 55.7], [44.5, 54.7], [45.5, 53.8], [46.5, 52.9], [47.4, 51.9], [48.2, 50.8], [49.5, 48.8], [50.1, 47.6], [50.7, 46.4], [51.2, 45.1], [51.6, 43.7], [51.9, 42.3], [52.2, 40.8], [40.4, 40.8], [40, 42.4], [39.8, 43.1], [39.4, 44], [38.9, 44.9], [38.4, 45.5], [37.4, 46.6], [36.3, 47.6], [35.6, 48], [34.7, 48.5], [33.2, 49.1], [31.3, 49.6], [29.5, 49.9], [28, 50], [26.2, 49.9], [24.5, 49.8], [22.8, 49.4], [21.3, 48.9], [19.8, 48.3], [18.5, 47.5]],
+  },
 ];

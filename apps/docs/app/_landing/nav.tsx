@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Logo } from "./logo";
+import { Logo, Name } from "./logo";
 import { ThemeSwitch } from "./theme-toggle";
 
 /** Each is a page of the docs, so they go to the same place from anywhere on the site. */
@@ -11,7 +11,7 @@ const links = [
   ["/docs/setup", "Set up"],
 ] as const;
 
-/** A pill that floats over the page: the mark, its links and the theme. */
+/** A pill that floats over the page: the name, its links and the theme. */
 export function Nav() {
   const at = usePathname();
   return (
@@ -20,10 +20,10 @@ export function Nav() {
         <Link
           href="/"
           aria-label="Cutside, home"
-          className="mark-run hit flex h-9 items-center gap-2 rounded-full pr-3 pl-2.5 max-[360px]:pr-1.5 text-label whitespace-nowrap text-text"
+          className="cuts hit flex h-9 items-center rounded-full pr-3 pl-3 max-[360px]:pr-1.5 text-label whitespace-nowrap text-text"
         >
-          <Logo height={17} />
-          <span className="max-sm:hidden">cutside</span>
+          <Logo height={18} className="sm:hidden" />
+          <Name height={16} className="max-sm:hidden" />
         </Link>
         <nav aria-label="Main" className="flex items-center">
           {links.map(([href, label]) => (

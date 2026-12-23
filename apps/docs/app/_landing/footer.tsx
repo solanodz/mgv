@@ -35,7 +35,7 @@ const about = "Videos made from your page and your own footage, with the agent y
 
 /**
  * The end of every page: the idea once more with the way in, everywhere else there is to go, and
- * the mark and the name in the hero's pixels, standing on the last line.
+ * the name in the hero's pixels, standing on the last line.
  */
 export function Footer() {
   return (
