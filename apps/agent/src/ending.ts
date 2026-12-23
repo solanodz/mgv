@@ -44,7 +44,7 @@ const Handoff = z.strictObject({
           .string()
           .trim()
           .min(3)
-          .max(48)
+          .max(80)
           .describe(
             "What the viewer sees carry the film on, in a few words: 'The card slides aside for the rule'. Not a transition's name.",
           ),
@@ -83,7 +83,7 @@ export const Endings = z.strictObject({
           .string()
           .trim()
           .min(3)
-          .max(48)
+          .max(80)
           .describe(
             "What the viewer sees as the film closes, in a few words, for the person: 'The total lands and holds'.",
           ),

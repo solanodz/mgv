@@ -600,7 +600,7 @@ export function PointTool() {
     set((s) => ({
       ...s,
       phase: "working",
-      said: "Sent. Your agent changes the film and opens a new draft.",
+      said: "Sent. The new draft opens here by itself.",
     }));
     await nap(1900);
     let next = { ...now.current.draft, n: now.current.draft.n + 1 };

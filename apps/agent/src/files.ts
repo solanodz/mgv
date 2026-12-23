@@ -15,6 +15,11 @@ export function writeWhole(file: string, text: string): void {
   }
 }
 
+/** The same, leaving a file that already says this as it is: its date tells when it last changed. */
+export function writeIfNew(file: string, text: string): void {
+  if (!existsSync(file) || readFileSync(file, "utf8") !== text) writeWhole(file, text);
+}
+
 /**
  * Runs what makes a folder anew. If it fails or is stopped halfway, the folder is left as it was:
  * a draft the person can still open is worth more than half of the next one.

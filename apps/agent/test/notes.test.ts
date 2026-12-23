@@ -80,7 +80,7 @@ describe("notes on a draft", () => {
           notes: [slower, { frame: 3, point: null, text: " Start sooner " }],
         }),
       });
-      expect(await sent.json()).toEqual({ ok: true });
+      expect(await sent.json()).toMatchObject({ ok: true });
       expect(await waiting).toMatchObject({
         sent: true,
         notes: [
@@ -170,7 +170,9 @@ describe("notes on a draft", () => {
       drafted({ stamp: NEWER });
       expect(await last()).toBe(NEWER);
       // Nor one made before their last notes were answered.
-      expect(saveNotes(workDir, "promo", { stamp: NEWER, notes: [slower] })).toEqual({ ok: true });
+      expect(saveNotes(workDir, "promo", { stamp: NEWER, notes: [slower] })).toMatchObject({
+        ok: true,
+      });
       drafted({ stamp: "eeeeeeeeeeeeeeee" });
       expect(await last()).toBeNull();
       // Notes on an older one say where to go.
@@ -203,7 +205,7 @@ describe("notes on a draft", () => {
         { ...slower, picks: [{ layer: 9 }] },
       ],
     };
-    expect(saveNotes(workDir, "promo", sent)).toEqual({ ok: true });
+    expect(saveNotes(workDir, "promo", sent)).toMatchObject({ ok: true });
     const notes = notesOn(workDir, "promo")?.notes;
     expect(notes?.[0]).toMatchObject({ picked: [picked] });
     // Nothing there by that number: the place they clicked still says it.
@@ -236,7 +238,7 @@ describe("notes on a draft", () => {
     const move = { dx: 5, dy: 0 };
     const picks = [{ layer: 0, move }, { layer: 1 }];
     const notes = [{ ...slower, picks }];
-    expect(saveNotes(workDir, "promo", { stamp: STAMP, notes })).toEqual({ ok: true });
+    expect(saveNotes(workDir, "promo", { stamp: STAMP, notes })).toMatchObject({ ok: true });
     expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({
       picked: [
         { name: "Hi", move },
@@ -261,7 +263,7 @@ describe("notes on a draft", () => {
     // A move of nothing is refused: the page says which note.
     expect(saveNotes(workDir, "promo", drag())).toMatchObject({ ok: false });
     expect(saveNotes(workDir, "promo", drag(9))).toMatchObject({ ok: false });
-    expect(saveNotes(workDir, "promo", drag(0))).toEqual({ ok: true });
+    expect(saveNotes(workDir, "promo", drag(0))).toMatchObject({ ok: true });
     expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({ picked: [{ name: "Hi", move }] });
     saveAnswers(workDir, "promo", [{ note: 1, done: true, did: "Moved." }]);
     expect(answeredNotes(workDir, "promo")[0]).toMatchObject({
@@ -277,12 +279,12 @@ describe("notes on a draft", () => {
     const send = (note: object) =>
       saveNotes(workDir, "promo", { stamp: STAMP, notes: [{ frame: 70, point: null, ...note }] });
     const night = { span: { from: 60, to: 120 }, text: "At night" };
-    expect(send(night)).toEqual({ ok: true });
+    expect(send(night)).toMatchObject({ ok: true });
     expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({
       notes: [{ span: { from: 60, to: 120, beats: [{ id: "ending", whole: true }] } }],
     });
 
-    expect(send({ span: { from: 30, to: 120 }, text: "Faster" })).toEqual({ ok: true });
+    expect(send({ span: { from: 30, to: 120 }, text: "Faster" })).toMatchObject({ ok: true });
     expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({
       notes: [
         {
@@ -318,7 +320,7 @@ describe("notes on a draft", () => {
     const hook = { frame: 0, point: null, text: "Remove this scene", remove: true };
     const send = (stamp: string, ...notes: unknown[]) =>
       saveNotes(workDir, "promo", { stamp, notes });
-    expect(send(STAMP, { ...hook, span: { from: 0, to: 60 } })).toEqual({ ok: true });
+    expect(send(STAMP, { ...hook, span: { from: 0, to: 60 } })).toMatchObject({ ok: true });
     expect(notesOn(workDir, "promo")?.notes).toMatchObject([
       { remove: true, span: { from: 0, to: 60, beats: [{ id: "hook", whole: true }] } },
     ]);
@@ -329,7 +331,7 @@ describe("notes on a draft", () => {
     // The notes on the next draft replace these, and the scene stays out.
     const next = "fedcba9876543210";
     drafted({ stamp: next, beats: [{ id: "ending", from: 0, to: 60 }], frames: 60 });
-    expect(send(next, { frame: 3, point: null, text: "Slower" })).toEqual({ ok: true });
+    expect(send(next, { frame: 3, point: null, text: "Slower" })).toMatchObject({ ok: true });
     expect([...removedBeats(workDir, "promo")]).toEqual(["hook"]);
     // Written by hand, it isn't the person's.
     const file = join(workDir, "promo", "removed.json");
@@ -350,9 +352,9 @@ describe("notes on a draft", () => {
     expect(send({ frame: 0, point: null, text: "Out", remove: true })).toMatchObject({ ok: false });
     expect(send(out(0, 60), out(60, 120))).toMatchObject({ ok: false });
     expect(send(out(0, 120))).toMatchObject({ ok: false });
-    expect(send(out(60, 120))).toEqual({ ok: true });
+    expect(send(out(60, 120))).toMatchObject({ ok: true });
     expect([...removedBeats(workDir, "promo")]).toEqual(["ending"]);
-    expect(send()).toEqual({ ok: true });
+    expect(send()).toMatchObject({ ok: true });
     expect(removedBeats(workDir, "promo").size).toBe(0);
   });
 
@@ -373,7 +375,7 @@ describe("notes on a draft", () => {
     expect(send(9)).toMatchObject({ ok: false });
     expect(send(0, { resize: { x: 0, y: 1 } })).toMatchObject({ ok: false });
     expect(send(0, { rotate: 400 })).toMatchObject({ ok: false });
-    expect(send(0)).toEqual({ ok: true });
+    expect(send(0)).toMatchObject({ ok: true });
     const thing = { name: "a.jpg", turn: 5, size: { w: 160, h: 160 } };
     expect(notesOn(workDir, "promo")?.notes[0]).toMatchObject({
       picked: [{ ...thing, ...change }],
@@ -449,7 +451,7 @@ describe("where a film is published", () => {
 
   it("sent from the page alone, reaches the agent, and isn't an answer to the draft", async () => {
     const waiting = waitForNotes(ctx, "promo", { within: 5000, every: 10 });
-    expect(send(["tiktok", "instagram"])).toEqual({ ok: true });
+    expect(send(["tiktok", "instagram"])).toMatchObject({ ok: true });
     const got = await waiting;
     expect(got).toMatchObject({
       sent: true,
@@ -464,7 +466,7 @@ describe("where a film is published", () => {
     expect(renderBlockers(ctx, "promo", false)).toEqual([]);
     expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({ waiting: true });
     // And back to the whole frame.
-    expect(send([])).toEqual({ ok: true });
+    expect(send([])).toMatchObject({ ok: true });
     expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({
       sent: true,
       publish: { apps: [] },
@@ -472,7 +474,7 @@ describe("where a film is published", () => {
   });
 
   it("comes with the notes sent at the same time", async () => {
-    expect(send(["youtube"], [slower])).toEqual({ ok: true });
+    expect(send(["youtube"], [slower])).toMatchObject({ ok: true });
     expect(await waitForNotes(ctx, "promo", { within: 0 })).toMatchObject({
       notes: [{ text: "Slower" }],
       publish: { apps: ["YouTube Shorts"] },

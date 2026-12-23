@@ -391,7 +391,6 @@ const script = (ending: boolean) => `
     const groups = [...form.querySelectorAll(".group")], wayOf = (g) => g.querySelector('input[type="radio"]:checked');
     const picked = () => { const ways = groups.map(wayOf).filter(Boolean); return { ways, changes: form.elements.changes.value.trim() }; };
     const page = {
-      sent: "Sent. Your agent goes on from what you picked.",
       picks: () => groups.map((g) => { const w = wayOf(g), beat = g.querySelector("header h2").textContent; return w ? { title: w.dataset.title, about: beat, image: w.dataset.image } : { title: "Pick one", about: beat, open: true }; }),
       state: () => { const n = picked().ways.length; return { ready: n === groups.length, sum: n + " of " + groups.length + " picked" }; },
       body: () => { const p = picked(); return { ways: p.ways.map((k) => k.value), ...(p.changes ? { changes: p.changes } : {}) }; },

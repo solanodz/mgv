@@ -471,7 +471,7 @@ describe("a film written as code", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ src, style: "plain", lines: ["LLC"] }),
       });
-      expect(await sent.json()).toEqual({ ok: true });
+      expect(await sent.json()).toMatchObject({ ok: true });
       expect(await waiting).toMatchObject({
         sent: true,
         notes: [],
@@ -707,7 +707,7 @@ describe("a film written as code", () => {
       remove: true,
       span: { from: 0, to: 10 },
     };
-    expect(saveNotes(workDir, "acme-film", { stamp, notes: [remove] })).toEqual({ ok: true });
+    expect(saveNotes(workDir, "acme-film", { stamp, notes: [remove] })).toMatchObject({ ok: true });
     await writeCodeFilm(ctx, "acme-film", "acme", `${FILM}\nexport const cut = 1;`);
     // Said to be out and still there.
     expect(await findings([{ note: 1, done: true, did: "It is out." }])).toEqual(

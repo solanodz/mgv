@@ -13,7 +13,7 @@ import { writeWhole } from "./files.ts";
 const WAYS = { min: 2, max: 3 };
 
 const sketch = (what: string) => z.record(z.string(), z.unknown()).describe(what);
-const title = z.string().trim().min(3).max(48);
+const title = z.string().trim().min(3).max(80);
 
 export const Proposal = z.strictObject({
   beats: z

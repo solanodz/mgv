@@ -73,7 +73,6 @@ const script = `
     const own = form.elements.message, picked = () => $('input[name="angle"]:checked');
     let last = null;
     const page = {
-      sent: "Sent. Your agent writes the brief from it and lays out what the page has.",
       picked: (p) => {
         // The sentence to rewrite is the one picked; what was typed for another goes.
         if (p === last) return;

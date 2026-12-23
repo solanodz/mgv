@@ -2,6 +2,7 @@
 // it and sends it to the agent. Without a server behind the page, the notes are copied instead.
 import { stepsHtml } from "./choice.js";
 import { inPlace, wayOf, type Change, type Layers, type Moved } from "./layers.js";
+import { liveScript } from "./live.js";
 import { esc } from "./page.js";
 import { stripScript, type StripScene } from "./scenes-strip.js";
 
@@ -228,7 +229,7 @@ export const notesScript = (i: {
   /** What runs where it will be published, when that can be said. */
   publish: string;
 }) => `
-  (() => {
+  (() => {${liveScript}
     const STAMP = ${JSON.stringify(i.stamp)}, FPS = ${String(i.fps)}, LAST = ${String(Math.max(0, i.frames - 1))}, W = ${String(i.width)}, H = ${String(i.height)};
     // Names come from the film: no "<" of theirs may end this script.
     const LAYERS = ${JSON.stringify(i.layers).replaceAll("<", "\\u003c")};
@@ -256,7 +257,7 @@ export const notesScript = (i: {
       addEventListener("message", (e) => {
         if (e.source !== frame.contentWindow || e.origin !== location.origin) return;
         if (e.data === "cutside:close") shut();
-        if (e.data === "cutside:sent") { shut(); say("Captions sent. Your agent puts them in the next draft."); }
+        if (e.data === "cutside:sent") { shut(); if (unsent().length) say("Captions sent. Send your notes too when you are done."); else { sentAs = asIs(); agent.sent(true); draw(); } }
       });
     }
     const key = "cutside-notes-" + STAMP;
@@ -305,7 +306,10 @@ export const notesScript = (i: {
       if (film.ended && open && open.span) { film.currentTime = (open.span.from + 0.5) / FPS; film.play().catch(() => {}); return; }
       hover(null); tick();
     };
+    // The frame it rests on when it opens. Played from there, untouched, it starts at its beginning.
+    let rested = -1;
     const play = () => { away(); if (!film.paused) return film.pause();
+      if (rested >= 0) { if (!open && frameNow() === rested) film.currentTime = 0; rested = -1; }
       // At the end of what is left, from its start: the film's own end may have been taken out.
       const s = stays(); if (goesOn(Math.min(LAST, frameNow() + 1)) === null) film.currentTime = (s[0].from + 0.5) / FPS;
       film.play().catch(() => {}); };
@@ -903,8 +907,8 @@ export const notesScript = (i: {
         return li;
       }));
       add.disabled = open !== null || notes.length >= 30;
-      send.disabled = busy || (notes.length === 0 && !newApps());
-      none.hidden = notes.length > 0 || Boolean(newApps()); none.disabled = busy || open !== null;
+      send.disabled = busy || isSent() || (notes.length === 0 && !newApps() && !writing());
+      none.hidden = notes.length > 0 || Boolean(newApps()); none.disabled = busy || isSent() || open !== null;
       compose.hidden = open === null;
       place(); idle(); count(); markCuts();
       pins();
@@ -1022,12 +1026,12 @@ export const notesScript = (i: {
     };
     const post = async (body) => {
       if (!location.protocol.startsWith("http")) return offer(body);
-      busy = true; draw(); say("Sending…");
+      busy = true; draw(); agent.sending(); say("");
       try {
         const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const answer = await r.json().catch(() => null);
         alone = false;
-        if (r.ok && answer && answer.ok) { copy.hidden = true; sent = new Set(notes.map((n) => JSON.stringify(n))); try { sessionStorage.setItem(key + "-sent", JSON.stringify([...sent])); } catch {} if (body.apps) appsTaken(body.apps); sentAs = asIs(); say(body.notes.length || body.apps ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
+        if (r.ok && answer && answer.ok) { copy.hidden = true; sent = new Set(notes.map((n) => JSON.stringify(n))); try { sessionStorage.setItem(key + "-sent", JSON.stringify([...sent])); } catch {} if (body.apps) appsTaken(body.apps); sentAs = asIs(); agent.sent(answer.heard); }
         else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
         if (!r.ok) look();
       } catch { offer(body); }
@@ -1080,20 +1084,20 @@ export const notesScript = (i: {
     if (window.visualViewport) { visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
     new ResizeObserver(() => { fit(); pins(); }).observe(stage); new ResizeObserver(() => { fit(); place(); }).observe(pop); addEventListener("resize", () => { fit(); pins(); });
 
-    function idle() { tool.classList.toggle("writing", Boolean(open)); markSpan(); if (open) return; hint.textContent = film.paused ? "Click what you would change, or drag it. Scenes are below." : "Click the film to stop on a moment."; }
+    function idle() { tool.classList.toggle("writing", Boolean(open)); markSpan(); if (open) return; hint.textContent = film.paused ? "Click what you would change." : "Click the film to stop on a moment."; }
     const dots = tool.querySelector(".dots");
     function count() {
-      const n = notes.length, had = sentAs === asIs();
-      send.textContent = n ? "Send " + n + (n > 1 ? " notes" : " note") : "Send";
-      tool.querySelector(".doing").textContent = had ? (n ? "has your notes" : "has your answer") : !n && tool.querySelector(".last") ? "made this draft" : alone ? "can't be reached" : "is waiting for your notes";
-      tool.classList.toggle("sent", had);
+      const n = notes.length, had = isSent();
+      if (!had && agent.isSent) agent.again();
+      if (!had && !busy) send.textContent = n ? "Send " + n + (n > 1 ? " notes" : " note") : "Send";
+      if (!had) tool.querySelector(".doing").textContent = !n && tool.querySelector(".last") ? "made this draft" : alone ? "can't be reached" : agent.now("is waiting for your notes");
       tool.querySelector(".foot").classList.toggle("answered", !n && Boolean(tool.querySelector(".last")));
       tool.classList.toggle("none-yet", !notes.length);
       dots.replaceChildren(...notes.map((n, k) => { const b = el("button", open && open.at === k ? "dot now" : "dot"); b.type = "button"; b.title = (k + 1) + ". " + n.text; b.setAttribute("aria-label", "Note " + (k + 1) + ", at " + secs(n.frame)); if (n.span) { b.classList.add("long"); b.style.left = n.span.from / (LAST + 1) * 100 + "%"; b.style.width = (n.span.to - n.span.from) / (LAST + 1) * 100 + "%"; } else b.style.left = (n.frame + 0.5) / (LAST + 1) * 100 + "%"; b.onclick = () => { leave(); const at = notes.indexOf(n); if (at >= 0) start(at); }; return b; }));
     }
     const seeRest = document.querySelector(".see-rest"), restEl = document.querySelector(".rest"); seeRest.onclick = () => { leave(); film.pause(); const on = restEl.hidden; restEl.hidden = !on; tool.classList.toggle("aside", on); seeRest.textContent = on ? "Back to the film" : "Scene by scene"; scrollTo(0, 0); home(); };
 
-    // ── The next draft: said here when it is ready, and shown only when they ask for it.
+    // ── The next draft: the page goes to it, or says it is ready when they are in the middle of a note.
     const CARRY = "cutside-notes-carried";
     let fresh = null, looking = false;
     /** In front of what they are doing: over the captions, or on top of the notes. */
@@ -1140,24 +1144,44 @@ export const notesScript = (i: {
       }
       if (came) say(came === 1 ? "Your note came along. Check it on this draft, then send it." : "Your " + came + " notes came along. Check them on this draft, then send them.");
     };
+    const ready = (go) => {
+      if (fresh) return;
+      fresh = el("div", "fresh card"); fresh.setAttribute("role", "status");
+      const b = el("button", "key main", "Show it"); b.type = "button"; b.onclick = go;
+      fresh.append(el("b", "", "The next draft is ready"), b, el("p")); home();
+    };
+    function writing() { return Boolean(open && (text.value.trim() || touched(open))); }
+    const agent = follow({
+      tool, send, said, doing: tool.querySelector(".doing"),
+      label: () => (notes.length ? "Send " + notes.length + (notes.length > 1 ? " notes" : " note") : "Send"),
+      dirty: () => Boolean(unsent().length || newApps() || writing()),
+      offer: ready, leave: carry, quiet: () => look(),
+    });
+    /** Sent, and nothing changed since: before a reload counts too. */
+    function isSent() {
+      if (agent.isSent && sentAs === null) sentAs = asIs();
+      return sentAs !== null && sentAs === asIs();
+    }
+    /** Asked for when a draft didn't come by itself: what they sent was for one before the last. */
     async function look() {
       if (looking || fresh) return;
       looking = true;
       try {
         const r = await fetch("draft", { cache: "no-store" }), now = r.ok ? await r.json() : null;
         if (now && now.stamp && now.stamp !== STAMP) {
-          fresh = el("div", "fresh card"); fresh.setAttribute("role", "status");
-          const b = el("button", "key main", "Show it"); b.type = "button"; b.onclick = () => { carry(); location.reload(); };
-          fresh.append(el("b", "", "The next draft is ready"), b, el("p")); document.title = "Next draft ready: " + document.title; home();
+          ready(() => { carry(); location.reload(); });
         }
       } catch {} finally { looking = false; }
     }
-    if (location.protocol.startsWith("http")) {
-      let turn = 0;
-      setInterval(() => { if (!document.hidden || ++turn % 5 === 0) look(); }, 3000);
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
-    }
+    // What is being written goes with the rest: Send saves it first.
+    text.addEventListener("input", () => { if (!busy && !isSent()) send.disabled = notes.length === 0 && !newApps() && !writing(); });
     text.addEventListener("input", () => { if (fresh) tellFresh(); });
     ${i.publish}
+    // It opens inside its first scene, past what comes in and before what goes, not on the empty
+    // frame a film begins with.
+    if (SCENES[0]) {
+      const rest = () => { if (!film.paused || frameNow() !== 0) return; rested = Math.floor(SCENES[0].from + (SCENES[0].to - SCENES[0].from) * 0.6); go(rested); };
+      if (film.readyState) rest(); else film.addEventListener("loadedmetadata", rest, { once: true });
+    }
     bring(); fit(); draw(); tick();
   })();`;

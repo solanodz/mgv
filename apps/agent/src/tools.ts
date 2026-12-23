@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -174,7 +182,8 @@ import {
   type SketchBeat,
 } from "./sketches.ts";
 import { appNames, Apps, appsOf, saveApps } from "./publish.ts";
-import { DNA_AGAIN, readJson, writeWhole } from "./files.ts";
+import type { Doing } from "./choice-server.ts";
+import { DNA_AGAIN, readJson, writeIfNew, writeWhole } from "./files.ts";
 import { inWords, knownWords, unsaidIn, type Unsaid } from "./unsaid.ts";
 import { seal, sealed } from "./seal.ts";
 import { checkSources, type SourceCheck } from "./sources.ts";
@@ -357,6 +366,13 @@ export type ToolContext = {
   /** Opens a file or an address for the person to look at, before they're asked about it. */
   open?: (file: string) => void;
   /**
+   * It is the person's turn on this page: the tab they already have goes to it, and one is opened
+   * only when they have none. Without it, the page is opened.
+   */
+  show?: (page: string) => Promise<void>;
+  /** Says on the page they have open what the agent is doing, or that it waits for them. */
+  tell?: (doing: Doing) => void;
+  /**
    * Serves a proposal page's folder on this computer, where the person picks and sends their
    * choice back (recorded as theirs, sealed). Its address. Without it the page is a file and the
    * person answers in the chat.
@@ -379,7 +395,7 @@ const NOT_A_FILM = (name: string) =>
 export const VIDEO_NAME = /^[a-z][a-z0-9-]{1,40}$/;
 
 type Stored = { hash: string; at: string };
-type StillsRecord = Stored & StillsReport & { opened?: boolean };
+type StillsRecord = Stored & StillsReport;
 type Approval = Stored & { by: string; seal: string };
 
 /** What an approval's seal vouches for: this person approved this version of this video. */
@@ -857,8 +873,7 @@ export async function proposeAngles(ctx: ToolContext, reference: string, angles:
     }),
   );
   const served = await servePage(ctx, reference, page, "angle");
-  const opened = ctx.open !== undefined;
-  if (opened) ctx.open?.(served ?? page);
+  if (!served) openNow(ctx, page);
   const address = served ?? pathToFileURL(page).href;
   return {
     proposed: true,
@@ -871,7 +886,7 @@ export async function proposeAngles(ctx: ToolContext, reference: string, angles:
         : "Tell me which one is right, or how you would say it.",
     ],
     next: served
-      ? `Give the person the lines of toThePerson, in their language, with the link as it is. Their page ${opened ? "is open in front of them" : "is ready"}. Call wait_for_choice with step "angle" right away: it returns the angle they picked. If they answer in the chat instead, record it with choose_angle. Never pick for them.`
+      ? `Give the person the lines of toThePerson, in their language, with the link as it is. ${COMES_UP} Call wait_for_choice with step "angle" right away: it returns the angle they picked. If they answer in the chat instead, record it with choose_angle. Never pick for them.`
       : "Give the person the lines of toThePerson, in their language, and stop there. When they answer, record it with choose_angle. Never pick for them.",
   };
 }
@@ -981,8 +996,7 @@ export async function showMaterial(ctx: ToolContext, reference: string) {
     }),
   );
   const served = await servePage(ctx, reference, page, "material");
-  const opened = ctx.open !== undefined;
-  if (opened) ctx.open?.(served ?? page);
+  if (!served) openNow(ctx, page);
   const address = served ?? pathToFileURL(page).href;
   const count = (k: string) => items.filter((m) => m.kind === k).length;
   return {
@@ -997,7 +1011,7 @@ export async function showMaterial(ctx: ToolContext, reference: string) {
         : "Tell me what goes in the film: the story is told only with what you pick.",
     ],
     next: served
-      ? `Give the person the lines of toThePerson, in their language, with the link as it is. Their page ${opened ? "is open in front of them" : "is ready"}. Call wait_for_choice with step "material" right away. If they answer in the chat instead, record it with choose_material. Never pick for them.`
+      ? `Give the person the lines of toThePerson, in their language, with the link as it is. ${COMES_UP} Call wait_for_choice with step "material" right away. If they answer in the chat instead, record it with choose_material. Never pick for them.`
       : "Give the person the lines of toThePerson, in their language, and stop there. When they answer, record it with choose_material. Never pick for them.",
   };
 }
@@ -1104,7 +1118,7 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
       role: b.role,
       shows: b.shows,
       carries: CARRIES_IN_WORDS[b.carries],
-      ...(b.handsOn ? { handsOn: b.handsOn } : {}),
+      ...(b.handsOn ? { handsOn: true } : {}),
       material: b.material.map((m) => {
         const label = m.kind === "component" ? m.name : m.kind === "words" ? m.quote : m.src;
         const picture =
@@ -1124,8 +1138,7 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
     storyPage({ name: reference, angle: picked.angle.message, stories: shown, faces }),
   );
   const served = await servePage(ctx, reference, page, "story");
-  const opened = ctx.open !== undefined;
-  if (opened) ctx.open?.(served ?? page);
+  if (!served) openNow(ctx, page);
   const address = served ?? pathToFileURL(page).href;
   return {
     proposed: true,
@@ -1138,7 +1151,7 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
         : "Tell me which one, and what you would move, remove or say differently.",
     ],
     next: served
-      ? `Give the person the lines of toThePerson, in their language, with the link as it is. Their page ${opened ? "is open in front of them" : "is ready"}. Call wait_for_choice with step "story" right away: it returns the story as they kept it. If they answer in the chat instead, record it with choose_story. Never pick for them.`
+      ? `Give the person the lines of toThePerson, in their language, with the link as it is. ${COMES_UP} Call wait_for_choice with step "story" right away: it returns the story as they kept it. If they answer in the chat instead, record it with choose_story. Never pick for them.`
       : "Give the person the lines of toThePerson, in their language, and stop there. When they answer, record it with choose_story. Never pick for them.",
   };
 }
@@ -1162,7 +1175,7 @@ export function recordStory(
         {
           path: "story",
           message:
-            "These storyboards were told before you changed what the film says or what it is made of. Ask your agent for new ones.",
+            "You changed what the film says or what it is made of after these were made. Your agent makes new ones from that, and they come up here by themselves.",
         },
       ],
     };
@@ -1208,8 +1221,8 @@ export function chooseStory(ctx: ToolContext, reference: string, choice: unknown
 // ── Proposing ──────────────────────────────────────────────────────────────────
 
 /**
- * Checks a proposal, renders each of its sketches and the page that shows them playing, and
- * opens it in front of the person: they choose how the film is told before it is written.
+ * Checks a proposal, renders each of its sketches and the page that shows them playing: the person
+ * chooses there how the film is told before it is written.
  */
 export async function propose(ctx: ToolContext, reference: string, proposal: unknown) {
   if (!VIDEO_NAME.test(reference))
@@ -1327,8 +1340,7 @@ export async function propose(ctx: ToolContext, reference: string, proposal: unk
   // Served, the page takes the person's choice and sends it back; as a file, they answer in chat.
   const served = await servePage(ctx, reference, report.page);
   const address = served ?? pathToFileURL(report.page).href;
-  const opened = ctx.open !== undefined;
-  if (opened) ctx.open?.(served ?? report.page);
+  if (!served) openNow(ctx, report.page);
   const link = (id: string) => `${address}#${id}`;
   const told = r.proposal.beats.map((b) => ({
     beat: b.beat,
@@ -1352,7 +1364,7 @@ export async function propose(ctx: ToolContext, reference: string, proposal: unk
         : "Tell me how you want each beat to move, and what you would change.",
     ],
     next: served
-      ? `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is. Their page ${opened ? "is open in front of them" : "is ready"}, each sketch playing, and it sends their choice back. Call wait_for_choice right away: it returns their choice as soon as they send it. If they answer in the chat instead, record it with choose, naming by id the way they picked for each beat. Never choose for them; if they want something else, propose again.`
+      ? `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is. ${COMES_UP} Each sketch plays there, and it sends their choice back. Call wait_for_choice right away: it returns their choice as soon as they send it. If they answer in the chat instead, record it with choose, naming by id the way they picked for each beat. Never choose for them; if they want something else, propose again.`
       : `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is, and stop there: the choice is theirs. When they answer, call choose with it, naming by id the way they picked for each beat; if they want something else, propose again.`,
   };
 }
@@ -1413,8 +1425,7 @@ export async function redoBeat(ctx: ToolContext, reference: string, redo: unknow
   saveRedo(ctx.workDir, reference, r.redo, saved.at);
   const served = await servePage(ctx, reference, report.page, "redo");
   const address = served ?? pathToFileURL(report.page).href;
-  const opened = ctx.open !== undefined;
-  if (opened) ctx.open?.(served ?? report.page);
+  if (!served) openNow(ctx, report.page);
   return {
     proposed: true,
     page: report.page,
@@ -1430,7 +1441,7 @@ export async function redoBeat(ctx: ToolContext, reference: string, redo: unknow
         : "Tell me which one you want: every other beat stays as it is.",
     ],
     next: served
-      ? `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is. Their page ${opened ? "is open in front of them" : "is ready"}. Call wait_for_choice with step "redo" right away. If they answer in the chat instead, record it with choose_redo. Never choose for them.`
+      ? `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is. ${COMES_UP} Call wait_for_choice with step "redo" right away. If they answer in the chat instead, record it with choose_redo. Never choose for them.`
       : `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is, and stop there. When they answer, call choose_redo with it.`,
   };
 }
@@ -1545,8 +1556,7 @@ export async function proposeEnding(ctx: ToolContext, reference: string, endings
   saveEndings(ctx.workDir, reference, r.endings, motion.at);
   const served = await servePage(ctx, reference, report.page, "ending");
   const address = served ?? pathToFileURL(report.page).href;
-  const opened = ctx.open !== undefined;
-  if (opened) ctx.open?.(served ?? report.page);
+  if (!served) openNow(ctx, report.page);
   return {
     proposed: true,
     page: report.page,
@@ -1569,7 +1579,7 @@ export async function proposeEnding(ctx: ToolContext, reference: string, endings
         : "Tell me which way you want from each beat, which ending, and what you would change.",
     ],
     next: served
-      ? `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is. Their page ${opened ? "is open in front of them" : "is ready"}. Call wait_for_choice with step "ending" right away. If they answer in the chat instead, record it with choose_ending. Never choose for them.`
+      ? `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is. ${COMES_UP} Call wait_for_choice with step "ending" right away. If they answer in the chat instead, record it with choose_ending. Never choose for them.`
       : `Look at each sketch's stills. Then give the person the lines of toThePerson, in their language and with the link as it is, and stop there. When they answer, call choose_ending with it.`,
   };
 }
@@ -1595,31 +1605,43 @@ async function servePage(
 ) {
   if (!ctx.servePage) return null;
   try {
-    const address = await ctx.servePage(reference, dirname(page), kind);
-    handed.add(address);
-    return address;
+    return await ctx.servePage(reference, dirname(page), kind);
   } catch {
     return null;
   }
 }
-/** The addresses this process gave: a page opened from one before it can't be sent any more. */
-const handed = new Set<string>();
+/** The version of each page this process has shown them: waiting again doesn't bring it up again. */
+const shown = new Map<string, number>();
+
+/** A page that can't be served is a file, and nobody waits on it: it is opened as it is made. */
+function openNow(ctx: ToolContext, page: string) {
+  if (existsSync(page)) shown.set(page, statSync(page).mtimeMs);
+  ctx.open?.(page);
+}
 
 /**
- * The page a wait is for, served now. The agent may have started again since the person got it,
- * and the address they had went with it: they are given the new one, opened in front of them.
+ * The page a wait is for, in front of the person: only now, when the agent has nothing left to do
+ * to it. The agent may have started again since they last saw it, so it is served here.
  */
-async function pageAgain(
+async function theirTurn(
   ctx: ToolContext,
   page: string,
   serve: (page: string) => Promise<string | null>,
 ): Promise<string> {
   if (!existsSync(page)) return page;
-  const known = new Set(handed);
-  const address = await serve(page);
-  if (address && !known.has(address)) ctx.open?.(address);
-  return address ?? page;
+  const address = (await serve(page)) ?? page;
+  const version = statSync(page).mtimeMs;
+  if (shown.get(address) !== version) {
+    shown.set(address, version);
+    if (ctx.show) await ctx.show(address);
+    else ctx.open?.(address);
+  }
+  return address;
 }
+
+/** Said to the agent with a page it made: nothing of it is seen until it waits. */
+const COMES_UP =
+  "They don't see the page yet: it comes up by itself, in the one tab they work in, when you wait for them.";
 
 type Waiting = {
   within?: number;
@@ -1631,6 +1653,7 @@ type Waiting = {
 
 /** Looks for an answer until there is one, or it has waited enough: then, where it is given. */
 async function waitUntil<T extends object>(
+  ctx: ToolContext,
   answer: () => T | null,
   page: () => Promise<string>,
   { within = WAIT_FOR_CHOICE, every = 500, signal, onWait }: Waiting,
@@ -1638,6 +1661,7 @@ async function waitUntil<T extends object>(
   const first = answer();
   if (first) return { answer: first };
   const address = await page();
+  if (address.startsWith("http:")) ctx.tell?.({ waitsOn: address });
   const started = performance.now();
   let told = -Infinity;
   for (;;) {
@@ -1682,13 +1706,61 @@ export async function waitForChoice(
   const at = waitedOn(ctx, reference, step);
   if ("error" in at) return { chosen: false, error: at.error };
   const serve = at.serve ?? ((page: string) => servePage(ctx, reference, page, step));
-  const r = await waitUntil(at.answer, () => pageAgain(ctx, at.page, serve), waiting);
+  const changed = changedBefore(ctx, reference, step);
+  // What it waits for may stop standing meanwhile: they went back, and what this came from changed.
+  const now = () => {
+    const gone = waitedOn(ctx, reference, step);
+    return "error" in gone ? { chosen: false, error: gone.error } : null;
+  };
+  const r = await waitUntil(
+    ctx,
+    () => changed() ?? at.answer() ?? now(),
+    () => theirTurn(ctx, at.page, serve),
+    waiting,
+  );
   if ("answer" in r) return r.answer;
   return {
     chosen: false,
     waiting: true,
     page: r.page,
     next: `The person hasn't sent ${at.what} yet (their page: ${r.page}). Call wait_for_choice with step "${step}" again to keep waiting${at.meanwhile ?? ""}, or, if they answered in the chat, record it with ${at.record}. Never choose for them.`,
+  };
+}
+
+const DECISIONS = ["angle", "material", "story", "sketches"] as const;
+
+/**
+ * Tells when the person goes back and sends something else for a decision that comes before the
+ * one waited for: what they wait for comes from it, so the agent hears it at once.
+ */
+function changedBefore(ctx: ToolContext, reference: string, step: Step | "notes") {
+  const at = (DECISIONS as readonly string[]).indexOf(step);
+  const before = DECISIONS.slice(0, at < 0 ? DECISIONS.length : at);
+  const read = (d: (typeof DECISIONS)[number]): string | undefined => {
+    const { workDir } = ctx;
+    if (d === "angle") return JSON.stringify(chosenAngle(workDir, reference)?.angle);
+    if (d === "material") {
+      const m = chosenMaterial(workDir, reference);
+      return JSON.stringify(m && [m.picked.map((x) => x.id), m.note]);
+    }
+    if (d === "story") return JSON.stringify(chosenStory(workDir, reference)?.story);
+    const s = chosenSketches(workDir, reference);
+    return JSON.stringify(s && [s.picked.map((w) => w.id), s.changes]);
+  };
+  const was = before.map(read);
+  return () => {
+    const k = before.findIndex((d, i) => {
+      const now = read(d);
+      return now !== was[i] && now !== undefined && now !== "null";
+    });
+    const d = before[k];
+    return d
+      ? {
+          chosen: false,
+          changed: d,
+          next: `The person went back and sent something else for the ${d}: what you were waiting for came from what they had sent before. Call wait_for_choice with step "${d}": it returns at once with what they want now. Then do again, from it, what comes after.`,
+        }
+      : null;
   };
 }
 
@@ -2123,7 +2195,7 @@ export async function proposeSketches(ctx: ToolContext, reference: string, input
   saveSketches(ctx.workDir, reference, story, beats, r.ways);
   const served = await servePage(ctx, reference, report.page, "sketches");
   const address = served ?? pathToFileURL(report.page).href;
-  if (ctx.open) ctx.open(served ?? report.page);
+  if (!served) openNow(ctx, report.page);
   const rows = [
     ...beats.map((b) => ({ id: b.id, shows: b.shows })),
     { id: ENDING, shows: "The ending" },
@@ -2386,7 +2458,8 @@ async function layCaptions(
   copyFileSync(join(dir, src), join(out, clip));
   const page = join(out, "index.html");
   const kept = t.chosen?.lines.map((l) => l.map((w) => w.text).join(" "));
-  writeWhole(
+  // Laid again as it was, it is the same page: the one they are working on isn't brought up again.
+  writeIfNew(
     page,
     transcriptPage({
       name: reference,
@@ -2646,7 +2719,7 @@ export async function addTranscript(
   const saved = saveTranscript(dir, src, given.subtitles ? "line" : "word", lines);
   const page = await layCaptions(ctx, reference, src);
   const served = await serveCaptions(ctx, reference, src, page);
-  ctx.open?.(served ?? page);
+  if (!served) openNow(ctx, page);
   const address = served ?? pathToFileURL(page).href;
   const could = proposeCuts(lines.flat(), video.seconds ?? 0, saved.timed);
   const unsure = checked.words.filter((w) => (w.sure ?? 1) < 0.6).map((w) => w.text);
@@ -3167,10 +3240,10 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     };
   }
   const clean = report.findings.length === 0 && report.unmeasured === 0;
-  // A clean film is looked at moving: its page opens in front of the person, once per version.
+  // A clean film is looked at moving: its page comes up in front of the person when it is waited
+  // for, once the agent has looked at it too.
   // Notes sent while this one rendered are on the draft before it, and come first.
   const late = unanswered(ctx.workDir, name).length > 0;
-  const opened = clean && !late && ctx.open !== undefined;
   // Served, so the person can send what they would change from the page itself.
   const served =
     clean && report.draft && report.stamp
@@ -3184,12 +3257,11 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     hash: story.hash,
     at: new Date().toISOString(),
     ...shown,
-    ...(opened ? { opened: true } : {}),
   };
   writeWhole(p.stills, JSON.stringify(record, null, 2) + "\n");
   rmSync(p.approval, { force: true });
   // Opened once the record is written: notes are taken only on the draft it names.
-  if (opened) ctx.open?.(served ?? report.sheet);
+  if (clean && !late && !served) openNow(ctx, report.sheet);
   const lengths = noteBeats(ctx.workDir, name, report.beats ?? []);
   const code = ref !== null && isCode(story.text);
   const picked = code ? chosenSketches(ctx.workDir, ref) : null;
@@ -3206,7 +3278,7 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     next: late
       ? "The person sent notes on the draft before this one while it rendered, so this one hasn't been shown to them. Call wait_for_notes: it returns them at once."
       : clean
-        ? `${code ? "Look at film and handoffs first, the film as pictures of its frames: if a moment is empty, crowded or jumps, fix it and render again. " : ""}${report.draft ? "The film is rendered as a draft, in low quality" : "The film's frames are clean"}, and its Look page ${opened ? "is open in front of the person" : served ? `is ready (give the person this address to open: ${served})` : "is ready (give the person its path to open)"}: ${report.draft ? "the film plays there, each scene and handoff looping next to what it does" : "it shows each scene with what it does"}. ${lengths.length ? `Your answers to their notes are on the page, next to the film. Check each against lengths (how long its beat was and is now, at the film's fps) and the pictures: if one says more than the film does, fix the film or answer it again. ${report.moves ? "moves says where what they dragged is now, measured, and the page shows it to them: when one isn't where they put it, move it there and render again, or say why it can't be. " : ""}Tell them in a few lines what changed` : "Tell them in a few lines what the film does"}, and ask what they would change${served ? ": they can point at it on the page and send it, so call wait_for_notes next" : ""}. Change it and render the stills again as often as they ask. Call render_video only when they ask for the final video: it asks them to approve, then renders in full quality.`
+        ? `${code ? "Look at film and handoffs first, the film as pictures of its frames: if a moment is empty, crowded or jumps, fix it and render again. " : ""}${report.draft ? "The film is rendered as a draft, in low quality" : "The film's frames are clean"}, and its Look page ${served ? `is ready (${served}). ${COMES_UP} There` : "is open in front of the person"}: ${report.draft ? "the film plays there, each scene and handoff looping next to what it does" : "it shows each scene with what it does"}. ${lengths.length ? `Your answers to their notes are on the page, next to the film. Check each against lengths (how long its beat was and is now, at the film's fps) and the pictures: if one says more than the film does, fix the film or answer it again. ${report.moves ? "moves says where what they dragged is now, measured, and the page shows it to them: when one isn't where they put it, move it there and render again, or say why it can't be. " : ""}Tell them in a few lines what changed` : "Tell them in a few lines what the film does"}, and ask what they would change${served ? ": they can point at it on the page and send it, so call wait_for_notes next" : ""}. Change it and render the stills again as often as they ask. Call render_video only when they ask for the final video: it asks them to approve, then renders in full quality.`
         : code
           ? "Fix the findings in film.tsx, write it again with write_film_code and render the stills again. Each says the frames it holds for. The draft is rendered all the same: look at film and handoffs (the film as pictures of its frames) to judge each finding, and fix what looks weak too. The person hasn't been shown this version."
           : `Fix what the stills report, ${ref ? "write the film again with write_film" : "write the storyboard again"} and render the stills again.`,
@@ -3282,13 +3354,19 @@ export async function waitForNotes(ctx: ToolContext, name: string, waiting: Wait
       sent: false,
       error: `The draft of "${name}" has findings: the person hasn't been shown it. Fix them and render_stills again.`,
     };
+  const film = current(ctx, name);
+  const from = film && filmReference(film.text);
+  const changed = from ? changedBefore(ctx, from, "notes") : () => null;
   const r = await waitUntil(
+    ctx,
     () => {
+      const back = changed();
+      if (back) return { notes: false, more: null, back };
       const more = besidesNotes(ctx, name);
       const notes = notesOn(ctx.workDir, name) !== null;
-      return notes || more ? { notes, more } : null;
+      return notes || more ? { notes, more, back: null } : null;
     },
-    () => pageAgain(ctx, stills.sheet, (page) => servePage(ctx, name, page, "notes")),
+    () => theirTurn(ctx, stills.sheet, (page) => servePage(ctx, name, page, "notes")),
     waiting,
   );
   if ("page" in r)
@@ -3298,7 +3376,8 @@ export async function waitForNotes(ctx: ToolContext, name: string, waiting: Wait
       page: r.page,
       next: `The person hasn't sent their notes yet (their page: ${r.page}). Call wait_for_notes again to keep waiting, or go on from what they say in the chat. Never write notes for them.`,
     };
-  const { notes, more } = r.answer;
+  const { notes, more, back } = r.answer;
+  if (back) return { sent: false, changed: back.changed, next: back.next };
   if (notes) return { ...(await notesFor(ctx, name)), ...more?.more };
   return { sent: true, notes: [], ...more?.more, next: more?.next };
 }
@@ -3438,8 +3517,9 @@ async function askToApprove(ctx: ToolContext, name: string, person: Person): Pro
   const stills = readStills(paths(ctx, name).stills);
   const sheet = stills?.sheet ?? paths(ctx, name).dir;
   const vouched = vouchedClaims(ctx, name);
-  // The page opened when its stills came out clean; it isn't opened over itself.
-  if (!stills?.opened) ctx.open?.(sheet);
+  // They approve what they see: the draft, in the tab they have.
+  if (existsSync(sheet)) await theirTurn(ctx, sheet, (page) => servePage(ctx, name, page, "notes"));
+  ctx.tell?.({ text: "asks for your approval in the chat", running: true });
   const answer = await person.ask(
     `Approve "${name}" and render the final video in full quality? Its Look page plays the draft: ${sheet}${
       vouched
@@ -3448,10 +3528,12 @@ async function askToApprove(ctx: ToolContext, name: string, person: Person): Pro
     }`,
     sheet,
   );
+  ctx.tell?.({ text: "is rendering the final video", running: true });
   if (answer === "unreachable") return blockers;
   if (answer === "no") {
     return [
       "The person didn't approve the film. Ask them what to change, write it again and render the stills again; call render_video when they ask for the final video.",
+      `If they were never asked (your interface may not show the question), they approve it in a terminal: ${ctx.command(`approve ${name}`)}`,
     ];
   }
   const r = approve(ctx, name, person.who);

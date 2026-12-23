@@ -39,7 +39,7 @@ export const toolCss = `
   .toggle .go { fill: currentColor; } .toggle[data-on="true"] .go, .toggle:not([data-on="true"]) .halt { display: none; } .toggle .halt { stroke-width: 2.5; }
   .sound .off, .sound[data-off="true"] .wave { display: none; } .sound[data-off="true"] .off { display: block; }
   .player output { padding: 0 8px; color: var(--muted); font: 400 13px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .hint { flex: 1; min-width: 0; padding: 0 8px; color: var(--muted); font-size: 13px; line-height: 20px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hint { flex: 1; min-width: 0; padding: 0 8px; color: var(--muted); font-size: 13px; line-height: 17px; text-align: center; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .line { padding: 0 8px 8px; }
   /* The thumb's middle is over the same frame of the strip under it. */
   .track { position: relative; margin: 0 -8px; display: flex; } .track::before { content: ""; position: absolute; left: 8px; right: 8px; top: 10px; height: 4px; border-radius: 2px; background: var(--key); } .track input { position: relative; flex: 1; width: 100%; height: 24px; margin: 0; appearance: none; background: none; cursor: pointer; }

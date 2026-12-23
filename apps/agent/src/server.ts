@@ -49,6 +49,8 @@ import {
   type Person,
   type ToolContext,
 } from "./tools.ts";
+import type { Doing } from "./choice-server.ts";
+import { after, during, resultOf } from "./doing.ts";
 import { inTurn, job, runJob } from "./jobs.ts";
 import { Apps } from "./publish.ts";
 import { SaidWord, TranscriptChoice } from "./transcript.ts";
@@ -61,20 +63,22 @@ const INSTRUCTIONS = `Cutside makes a promo film of a web page from that page's 
 The flow, always in this order:
 1. extract_reference with the page's URL. Read its guide: it says how a film is written.
 2. Look at the board and the components' pictures it returns.
-3. Read the brand and propose_angles: two or three readings of what the film says, each one sentence (its message, to whom, what the viewer remembers) with the page's own words it stands on, different enough to be different films. It opens a page in front of the person: they pick one, rewrite its sentence if they want, and press Send. Call wait_for_choice with step "angle" right away; if they answer in the chat, record it with choose_angle. Nothing is drawn before they pick.
+3. Read the brand and propose_angles: two or three readings of what the film says, each one sentence (its message, to whom, what the viewer remembers) with the page's own words it stands on, different enough to be different films. It makes a page for the person: they pick one, rewrite its sentence if they want, and press Send. Call wait_for_choice with step "angle" right away; if they answer in the chat, record it with choose_angle. Nothing is drawn before they pick.
 4. write_brief, carrying the angle they picked: its message and audience as they are, what the viewer remembers first in attention, then the promise, the tone and the evidence from the page.
-5. show_material: everything the page has that a film can show (its components, the graphics and videos it moves, its pictures) on a page in front of the person, who picks what the film is made of and presses Send. Call wait_for_choice with step "material"; an answer in the chat goes to choose_material. Nothing they didn't pick goes in.
+5. show_material: everything the page has that a film can show (its components, the graphics and videos it moves, its pictures) on a page for the person, who picks what the film is made of and presses Send. Call wait_for_choice with step "material"; an answer in the chat goes to choose_material. Nothing they didn't pick goes in.
 6. propose_story: two storyboards of four to six beats that differ in what the viewer watches. Each beat is one thing the viewer watches, made of the material the person picked or the page's words, with its role (hook, product, proof, payoff) and the part of the angle it carries. The person picks one on its page and makes it theirs (moves beats, removes them, rewrites them) and presses Send: call wait_for_choice with step "story"; an answer in the chat goes to choose_story. Only the components the story puts on screen are animated after.
-7. get_film_craft: how a film is written here, as motion graphics in code. read_component for each component the story puts on screen, look_at_video for each video. Then propose_sketches: every beat of the person's story, in its order, in two or three ways that differ in what happens, each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. It compiles them, plays them, checks their frames, and opens one page in front of the person, each sketch playing.
+7. get_film_craft: how a film is written here, as motion graphics in code. read_component for each component the story puts on screen, look_at_video for each video. Then propose_sketches: every beat of the person's story, in its order, in two or three ways that differ in what happens, each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. It compiles them, plays them, checks their frames, and makes one page for the person, each sketch playing.
 8. The person picks one sketch in every row, says what they would change, and presses Send: call wait_for_choice with step "sketches" right away. If they answer in the chat, record it with choose_sketches. Never choose for them.
 9. write_film_code: one film.tsx, the sketches they picked in their order, then the ending, each beat handing on to the next without a cut, and the changes they asked for. Fix what it refuses (compile errors come with their line) and write again.
-10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean it opens its Look page in front of the person.
+10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean, its Look page is ready for the person.
 11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, so call wait_for_notes right away. What they say in the chat counts the same. Answer each note in the next render_stills: they read what you did next to the new draft. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
 12. Only when they ask for the final video: render_video. It asks them to approve, with Accept and Decline (you can't approve it), and renders in full quality.
 
 A video of the person's (someone explaining the service, the product in use) goes in with add_video, before show_material. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole. When someone talks in it, transcribe it yourself and give the words with add_transcript, any time before the sketches: the person corrects them, picks how the captions look, and strikes what they want cut out of the video itself.
 
 A vertical film can keep its words out of what Instagram, TikTok or YouTube Shorts puts over it. The person chooses it on the draft's page, or not at all; when they say in the chat where they will publish it, record it with choose_publish. Never choose it for them.
+
+The person works in one tab of their browser. What you propose and each draft stay unseen until you call wait_for_choice or wait_for_notes: then that same tab goes to it. So look at what you made and fix it first, as many times as it takes, and wait only when it is ready to be seen. After they send, the page tells them what you are doing until the next one comes up: don't ask them to open or reload anything.
 
 Before you start, ask the person what they have not said yet: how long the film should be (around 30 seconds unless they say), which format they want (16:9 unless they say), and whether they have a music track of their own.`;
 
@@ -98,6 +102,8 @@ type Extra = {
     method: "notifications/progress";
     params: { progressToken: string | number; progress: number; message: string };
   }) => Promise<void>;
+  /** Says how it goes on the page the person has open. */
+  told?: (line: string) => void;
 };
 
 /** Each word of progress keeps the client's call alive, and says to the person how it goes. */
@@ -139,6 +145,7 @@ async function working<T>(
   const say = (line: string) => {
     now = line.trim() || now;
     tell(now);
+    if (now !== doing) extra.told?.(now);
   };
   say(doing);
   const beat = setInterval(() => {
@@ -172,7 +179,8 @@ function personAt(server: McpServer): Person {
           { message, requestedSchema: { type: "object", properties: {} } },
           { timeout: ANSWER_WITHIN, ...(signal ? { signal } : {}) },
         );
-        return r.action === "accept" ? "yes" : "no";
+        // Closed without an answer, or by a client that shows nothing: nobody said no.
+        return r.action === "accept" ? "yes" : r.action === "decline" ? "no" : "unreachable";
       } catch (e) {
         if (signal?.aborted) throw e;
         return "unreachable";
@@ -191,6 +199,36 @@ export function createServer(ctx: ToolContext): McpServer {
     { instructions: INSTRUCTIONS },
   );
   const person = personAt(server);
+
+  // The page the person has open says what the agent is doing: every tool tells of itself there.
+  let running = 0;
+  const register = server.registerTool.bind(server) as (
+    tool: string,
+    config: unknown,
+    run: (args: unknown, extra: Extra) => unknown,
+  ) => unknown;
+  const tellsOfItself = (
+    tool: string,
+    config: unknown,
+    run: (args: unknown, extra: Extra) => unknown,
+  ): unknown =>
+    register(tool, config, async (args, extra) => {
+      const doing = during(tool);
+      if (doing) ctx.tell?.(doing);
+      running++;
+      let next: Doing | null = null;
+      try {
+        const told = (detail: string) => ctx.tell?.({ ...doing, detail });
+        const r = await run(args, doing ? { ...extra, told } : extra);
+        next = after(tool, args, resultOf(r));
+        return r;
+      } finally {
+        running--;
+        // One that ends while another runs says nothing: the page tells of the one that goes on.
+        if (running === 0) ctx.tell?.(next ?? { text: doing?.text ?? "" });
+      }
+    });
+  server.registerTool = tellsOfItself as unknown as typeof server.registerTool;
 
   server.registerTool(
     "extract_reference",
@@ -234,7 +272,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "propose_angles",
     {
       description:
-        "Right after reading the page, before anything is drawn: two or three readings of what the film says, each one sentence of yours (its message, to whom, the one thing the viewer remembers) with two or three of the page's own words it stands on. They must be different films, not one reading in other words. Quotes the page doesn't have are refused. Opens a page in front of the person to pick one, and rewrite its sentence if they want; then call wait_for_choice with step \"angle\". Proposing again replaces them and drops what was picked.",
+        "Right after reading the page, before anything is drawn: two or three readings of what the film says, each one sentence of yours (its message, to whom, the one thing the viewer remembers) with two or three of the page's own words it stands on. They must be different films, not one reading in other words. Quotes the page doesn't have are refused. Makes a page for the person to pick one, and rewrite its sentence if they want; then call wait_for_choice with step \"angle\". Proposing again replaces them and drops what was picked.",
       inputSchema: {
         reference: z
           .string()
@@ -263,7 +301,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "show_material",
     {
       description:
-        'After the brief, before the story: lays out everything the page has that a film can show (its components with HTML copies, the graphics and videos it moves, recorded as clips, its pictures) on a page in front of the person, who picks what the film is made of. You show it all; you never pick. Then call wait_for_choice with step "material". The story is told only with what they pick, and the page\'s own words.',
+        'After the brief, before the story: lays out everything the page has that a film can show (its components with HTML copies, the graphics and videos it moves, recorded as clips, its pictures) on a page for the person, who picks what the film is made of. You show it all; you never pick. Then call wait_for_choice with step "material". The story is told only with what they pick, and the page\'s own words.',
       inputSchema: {
         reference: extraction,
       },
@@ -288,7 +326,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "propose_story",
     {
       description:
-        "After the brief, before any motion: two storyboards of four to six beats that differ in what the viewer watches. Each beat says what the viewer watches in one line, its role (hook, product, proof, payoff), the part of the angle it carries, and the page's own material on screen: what the person picked with show_material (components, images, videos), all of it, and the page's words. A beat may hand on one of its components or moving graphics that the next beat shows too (handsOn): it stays on screen from one beat into the next, and the film carries it across. Material they didn't pick is refused; each storyboard lands what the viewer remembers and shows the product. Opens a page in front of the person to pick one and edit it; then call wait_for_choice with step \"story\". Proposing again replaces them and drops the proposal.",
+        "After the brief, before any motion: two storyboards of four to six beats that differ in what the viewer watches. Each beat says what the viewer watches in one line, its role (hook, product, proof, payoff), the part of the angle it carries, and the page's own material on screen: what the person picked with show_material (components, images, videos), all of it, and the page's words. A beat may hand on one of its components or moving graphics that the next beat shows too (handsOn): it stays on screen from one beat into the next, and the film carries it across. Material they didn't pick is refused; each storyboard lands what the viewer remembers and shows the product. Makes a page for the person to pick one and edit it; then call wait_for_choice with step \"story\". Proposing again replaces them and drops the proposal.",
       inputSchema: {
         reference: z
           .string()
@@ -333,7 +371,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "propose_motion",
     {
       description:
-        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the person kept a story, shows how each of its beats could move: every beat, in its order, in two or three ways that differ in what happens, each a sketch of one scene, six seconds at most, made of that beat's own material, every component it puts on screen acting. Every sketch is checked like a film, its scenes are measured at rest, and once none has a finding each is rendered as a clip on one page, opened in front of the person to pick one way per beat. Returns the lines to tell the person and each sketch's stills to look at; then call wait_for_choice. Proposing again replaces the proposal and drops what was chosen from it.",
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the person kept a story, shows how each of its beats could move: every beat, in its order, in two or three ways that differ in what happens, each a sketch of one scene, six seconds at most, made of that beat's own material, every component it puts on screen acting. Every sketch is checked like a film, its scenes are measured at rest, and once none has a finding each is rendered as a clip on one page, for the person to pick one way per beat. Returns the lines to tell the person and each sketch's stills to look at; then call wait_for_choice. Proposing again replaces the proposal and drops what was chosen from it.",
       inputSchema: {
         reference: z
           .string()
@@ -356,7 +394,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "propose_ending",
     {
       description:
-        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the person picked how each beat moves, shows how the film goes from beat to beat and how it closes. For each beat but the last, two or three ways it hands off to the next: a two-scene sketch of the beat's end, its transition and the next beat's start, each another transition; when something of the page is on screen in both beats (or the story hands it on), at least one way carries it across with a morph from its box to its box. And two or three endings out of their story, each a one-scene sketch of six seconds at most, never on a button, and none the way the brand's last film ended. Each is checked like a film, measured at rest, rendered as a clip and shown on one page opened in front of the person, who picks one of each. Returns the lines to tell them and each sketch's stills; then call wait_for_choice with step \"ending\". Proposing again drops the ending picked.",
+        "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the person picked how each beat moves, shows how the film goes from beat to beat and how it closes. For each beat but the last, two or three ways it hands off to the next: a two-scene sketch of the beat's end, its transition and the next beat's start, each another transition; when something of the page is on screen in both beats (or the story hands it on), at least one way carries it across with a morph from its box to its box. And two or three endings out of their story, each a one-scene sketch of six seconds at most, never on a button, and none the way the brand's last film ended. Each is checked like a film, measured at rest, rendered as a clip and shown on one page for the person, who picks one of each. Returns the lines to tell them and each sketch's stills; then call wait_for_choice with step \"ending\". Proposing again drops the ending picked.",
       inputSchema: {
         reference: extraction,
         endings: Endings,
@@ -389,7 +427,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "redo_beat",
     {
       description:
-        'Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the draft, when the person wants one beat of their story to move another way: two or three new ways for that beat alone, each a one-scene sketch of its material, none moving the way it moves now. Checked like a proposal\'s, rendered and shown on one page opened in front of the person, who picks one. Every other beat, and the ending, stay as they picked them. Then call wait_for_choice with step "redo".',
+        'Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the draft, when the person wants one beat of their story to move another way: two or three new ways for that beat alone, each a one-scene sketch of its material, none moving the way it moves now. Checked like a proposal\'s, rendered and shown on one page for the person, who picks one. Every other beat, and the ending, stay as they picked them. Then call wait_for_choice with step "redo".',
       inputSchema: {
         reference: extraction,
         redo: Redo,
@@ -435,7 +473,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "wait_for_choice",
     {
       description:
-        'Right after propose_angles (step "angle"), show_material (step "material"), add_transcript (step "transcript"), propose_story (step "story"), propose_sketches (step "sketches"), propose_motion (step "film", the default), propose_ending (step "ending") or redo_beat (step "redo"): waits for the person to pick on the page and press Send. For a story it returns the storyboard as they kept it, to propose from. For sketches it returns the one they picked in every row and the ending, each with its source, to write the film from. For an angle it returns the one they picked, in their words if they rewrote it, to write the brief from. For the material it returns what they picked for the film, to tell the story with. For a film it returns the way they picked for each beat, in full, and what they asked to change, to propose the endings from. For an ending it returns the one they picked, the last scene of the film. For a beat redone it returns the way of every beat, with the new one. It comes from the page, sealed, so it is theirs. Returns at once if a choice is already recorded. After about ten minutes without one it returns waiting: call it again, or, if they answered in the chat, record that with choose.',
+        'Right after propose_angles (step "angle"), show_material (step "material"), add_transcript (step "transcript"), propose_story (step "story"), propose_sketches (step "sketches"), propose_motion (step "film", the default), propose_ending (step "ending") or redo_beat (step "redo"): brings its page up in the tab the person works in, and waits for them to pick on the page and press Send. For a story it returns the storyboard as they kept it, to propose from. For sketches it returns the one they picked in every row and the ending, each with its source, to write the film from. For an angle it returns the one they picked, in their words if they rewrote it, to write the brief from. For the material it returns what they picked for the film, to tell the story with. For a film it returns the way they picked for each beat, in full, and what they asked to change, to propose the endings from. For an ending it returns the one they picked, the last scene of the film. For a beat redone it returns the way of every beat, with the new one. It comes from the page, sealed, so it is theirs. Returns at once if a choice is already recorded. After about ten minutes without one it returns waiting: call it again, or, if they answered in the chat, record that with choose.',
       inputSchema: {
         reference: extraction,
         step: z
@@ -460,7 +498,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "wait_for_notes",
     {
       description:
-        "Right after render_stills opens a clean draft: waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the stretch of the film it is about when it is about a whole scene or some frames (with pictures along it), the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment), what is there, a picture of that frame with the note marked, and their words; remove: true is a scene they took out of the film; no notes means they wouldn't change anything, which isn't an approval. They are for this draft only: change the film and render_stills again for the next ones. The draft's page also leads to the captions of its videos: when the person corrects them, picks another look or cuts parts of the video by striking its words, it returns captions, with what changed and what was cut, and no notes. On a vertical film they can say there where they will publish it: then it returns publish, with the apps. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
+        "Right after render_stills makes a clean draft, and you have looked at it: brings the draft up in the tab the person works in, and waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the stretch of the film it is about when it is about a whole scene or some frames (with pictures along it), the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment), what is there, a picture of that frame with the note marked, and their words; remove: true is a scene they took out of the film; no notes means they wouldn't change anything, which isn't an approval. They are for this draft only: change the film and render_stills again for the next ones. The draft's page also leads to the captions of its videos: when the person corrects them, picks another look or cuts parts of the video by striking its words, it returns captions, with what changed and what was cut, and no notes. On a vertical film they can say there where they will publish it: then it returns publish, with the apps. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
       inputSchema: { name },
     },
     async ({ name }, extra) =>
@@ -580,7 +618,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "add_transcript",
     {
       description:
-        'Takes in what is said in a video of the material, for a film to write as captions and to move with. You transcribe it, with what this computer has, and give each word with its times; or the person gives a subtitle file (.srt, .vtt). Cutside does not listen to the video. Opens a page in front of the person: the video plays with its captions, they correct the words, pick one of three looks, strike what they want cut out of the video (Cutside offers its long pauses, fillers and repeats, and they take each or not), and press Send. Then call wait_for_choice with step "transcript". Given again, it replaces the one before and its corrections.',
+        'Takes in what is said in a video of the material, for a film to write as captions and to move with. You transcribe it, with what this computer has, and give each word with its times; or the person gives a subtitle file (.srt, .vtt). Cutside does not listen to the video. Makes a page for the person: the video plays with its captions, they correct the words, pick one of three looks, strike what they want cut out of the video (Cutside offers its long pauses, fillers and repeats, and they take each or not), and press Send. Then call wait_for_choice with step "transcript". Given again, it replaces the one before and its corrections.',
       inputSchema: {
         reference: extraction,
         src: z
@@ -677,7 +715,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "After the person kept a story: every beat of it, in its order, in two or three ways, and two or three endings, each a small film.tsx of three to eight seconds (" +
         CODE_FILM_SHAPE +
-        ') made of the beat\'s own material and ending the way it hands on. Each is compiled, played and measured: compile errors come back with their line, findings with their frame, and a sketch must show what the person put in its beat. Once all are clean, one page opens in front of the person, each sketch playing, to pick one per row. Then wait_for_choice with step "sketches".',
+        ') made of the beat\'s own material and ending the way it hands on. Each is compiled, played and measured: compile errors come back with their line, findings with their frame, and a sketch must show what the person put in its beat. Once all are clean, one page is ready for the person, each sketch playing, to pick one per row. Then wait_for_choice with step "sketches".',
       inputSchema: {
         reference: extraction,
         sketches: z
@@ -739,7 +777,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "render_stills",
     {
       description:
-        "Renders the Look page of the saved film: the film is played and measured every few frames for words cut, lines on top of each other, ink that doesn't read, buttons and material that isn't the page's, and only what holds is a finding. Renders the whole film as a draft, in low quality, and once there are no findings opens the page in front of the person: the film playing, each beat and handoff looping next to what it does. Returns the page's path, the draft's, the film and its handoffs as pictures of small frames (film, handoffs: look at both), each still's image and the findings.",
+        "Renders the Look page of the saved film: the film is played and measured every few frames for words cut, lines on top of each other, ink that doesn't read, buttons and material that isn't the page's, and only what holds is a finding. Renders the whole film as a draft, in low quality, and once there are no findings its page is ready for the person (wait_for_notes brings it up): the film playing, each beat and handoff looping next to what it does. Returns the page's path, the draft's, the film and its handoffs as pictures of small frames (film, handoffs: look at both), each still's image and the findings.",
       inputSchema: {
         name,
         answers: z

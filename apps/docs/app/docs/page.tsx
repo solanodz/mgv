@@ -35,9 +35,10 @@ export default function Overview() {
           body: (
             <>
               <P>
-                Each decision opens as a page in your browser. Pick, press Send, and your answer
-                goes straight back to the agent, which is waiting for it. You can also answer in the
-                chat, in your own words.
+                You decide everything in one tab of your browser. Pick, press Send, and your answer
+                goes straight back to the agent. The page then says what the agent is doing, and
+                goes to what comes next by itself, once it is ready for you. You can also answer in
+                the chat, in your own words.
               </P>
               <List
                 items={[

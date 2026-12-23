@@ -10,6 +10,7 @@ import { stripCss, stripHtml, stripScenes } from "./scenes-strip.js";
 import type { Still } from "./sheet.js";
 import { publishCss, publishHtml, publishScript } from "./publish.js";
 import { toolCss } from "./tool-css.js";
+import { liveCss } from "./live.js";
 
 export type LookInput = {
   name: string;
@@ -202,7 +203,7 @@ export function lookPage(i: LookInput): string {
     .scene { grid-template-columns: minmax(0, 1fr); gap: 20px; }${tall ? " .scene .clip { max-width: 240px; }" : ""}
     .handoff { grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 16px; padding-left: 0; }
   }
-  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${stepsCss}${stripCss}${publish ? publishCss : ""}` : ""}
+  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${liveCss}${stepsCss}${stripCss}${publish ? publishCss : ""}` : ""}
 </style></head><body>${tool}<main${stamp ? ' class="rest" hidden' : ""}>
   <header>
     <h1>${esc(i.name)}</h1>

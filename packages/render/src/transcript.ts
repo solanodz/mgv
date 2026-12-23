@@ -7,6 +7,7 @@ import { choiceCss, CROSS, stepsCss, stepsHtml } from "./choice.js";
 import { stretches, type Stretch } from "./cuts.js";
 import { baseCss, esc } from "./page.js";
 import { toolCss } from "./tool-css.js";
+import { liveCss, liveScript } from "./live.js";
 
 type Word = { text: string; from: number; to: number; sure?: number | undefined };
 export type TranscriptPageInput = {
@@ -145,7 +146,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
 <title>${esc(i.name)}: captions</title>
 <style>
   ${baseCss(i.faces)}
-  .tool main { max-width: none; } ${toolCss}${stepsCss}${choiceCss}
+  .tool main { max-width: none; } ${toolCss}${stepsCss}${choiceCss}${liveCss}
   .bar .steps + .back { margin-left: 4px; } .others { padding: 0 4px 16px; font-size: 13px; color: var(--muted); } .others a { color: var(--text); }
   .question { padding-bottom: 16px; }
   .both { display: grid; grid-template-columns: minmax(0, ${i.height > i.width ? "300px" : "1fr"}) minmax(0, 1fr); gap: 12px; align-items: start; }
@@ -216,7 +217,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
       <div class="feet"><p class="sum" aria-live="polite"></p><button class="key main send">Send</button></div></div></aside>
   </div></form>
 <script>
-(() => {
+(() => {${liveScript}
   const SRC = ${JSON.stringify(i.src).replaceAll("<", "\\u003c")}, TIMED = ${JSON.stringify(i.timed)};
   const LINES = ${JSON.stringify(i.lines.map((l) => l.map(({ text, from, to }) => ({ text, from, to })))).replaceAll("<", "\\u003c")};
   const LONG = ${String(i.seconds)}, CUTS = ${JSON.stringify(i.cuts ?? [])}, IDEAS = ${JSON.stringify(i.proposals ?? [])}, VERSION = ${JSON.stringify(i.version)};
@@ -271,7 +272,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
   const tell = () => {
     const fixed = fields.filter((f, k) => words(f.value).join(" ") !== was[k]).length;
     form.querySelector(".sum").textContent = outs.length ? amount(LONG) + " to " + amount(LONG - total()) : fixed ? fixed + (fixed > 1 ? " lines" : " line") + " corrected" : "As they were heard";
-    form.querySelector(".doing").textContent = "is waiting for you"; tool.classList.remove("sent");
+    agent.again();
     if (gone.size === WORDS.length) say("That cuts everything that is said. Keep something.", true); else say("");
     send.disabled = gone.size === WORDS.length;
   };
@@ -421,6 +422,16 @@ export function transcriptPage(i: TranscriptPageInput): string {
 
   form.addEventListener("change", (e) => { if (e.target.name === "style") tell(); paint(); save(); });
   if (parent !== window) addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) parent.postMessage("cutside:close", location.origin); });
+  const agent = follow({
+    tool, send, said, doing: form.querySelector(".doing"), label: () => "Send",
+    dirty: () => !agent.isSent && (cutNow() !== base.cut || style() !== base.style || fields.some((f, k) => f.value !== base.lines[k])),
+    offer: (go) => {
+      if (form.querySelector(".fresh")) return;
+      const card = document.createElement("div"), b = document.createElement("button"), t = document.createElement("b"), p = document.createElement("p");
+      card.className = "fresh card"; card.setAttribute("role", "status"); t.textContent = "What comes next is ready"; p.textContent = "What you changed here is kept.";
+      b.type = "button"; b.className = "key main"; b.textContent = "Show it"; b.onclick = go; card.append(t, b, p); form.querySelector(".foot").before(card);
+    },
+  });
   const offer = (body) => {
     form.querySelector(".doing").textContent = "can't be reached";
     copy.hidden = false; const box = copy.querySelector("textarea");
@@ -433,12 +444,12 @@ export function transcriptPage(i: TranscriptPageInput): string {
     const body = { src: SRC, style: style(), lines: fields.map((f) => words(f.value).join(" ")), cuts: outs.map(([a, b]) => [Math.max(0, a), b]) };
     const sent = { lines: fields.map((f) => f.value), cut: cutNow(), style: style(), out: outs };
     if (!location.protocol.startsWith("http")) return offer(body);
-    send.disabled = true; say("Sending…");
+    agent.sending(); say("");
     try {
       const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), answer = await r.json().catch(() => null);
-      if (r.ok && answer && answer.ok) { base = sent; save(); copy.hidden = true; tool.classList.add("sent"); form.querySelector(".doing").textContent = "has your captions"; say(outs.length ? "Sent. Your agent makes the film with these captions, and without what you cut." : "Sent. Your agent writes them on the film like this."); if (parent !== window) parent.postMessage("cutside:sent", location.origin); }
+      if (r.ok && answer && answer.ok) { base = sent; save(); copy.hidden = true; agent.sent(answer.heard); if (parent !== window) parent.postMessage("cutside:sent", location.origin); }
       else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
-    } catch { offer(body); } finally { send.disabled = false; }
+    } catch { offer(body); } finally { if (!agent.isSent) { send.textContent = "Send"; send.disabled = false; } }
   });
   cutChanged();
 })();

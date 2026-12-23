@@ -143,9 +143,9 @@ describe("the Look page", () => {
     const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(picking)?.[1] ?? "";
     expect(script).toContain("STAMP");
     expect(() => new Script(script)).not.toThrow();
-    // It asks for a newer draft, and shows it only when the person says so.
-    expect(script).toContain('fetch("draft"');
-    expect(script.match(/location\.reload\(\)/g)).toHaveLength(1);
+    // The tab stays with the agent, and what they hadn't sent goes with it to the next draft.
+    expect(script).toContain('new EventSource("live');
+    expect(script).toContain("leave: carry");
     expect(script).toContain("carry(); location.reload()");
     // Each scene can be taken out, unless it is the only one.
     expect(picking.match(/class="cut"/g)).toHaveLength(input.scenes.length);
@@ -406,7 +406,9 @@ describe("the angle page", () => {
     expect(html).toContain("“Region: &lt;Earth&gt;”");
     expect(html).toContain('fetch("choice"');
     // The table every decision shares with the draft's notes: its step, its side and its Send.
-    expect(html).toContain('<li aria-current="step">Message</li><li>Material</li>');
+    expect(html).toContain(
+      '<li aria-current="step" data-of="1 of 5">Message</li><li>Material</li>',
+    );
     expect(html).toContain('<aside class="notes"');
     expect(html).toContain('<button class="key main send" disabled>Send</button>');
   });

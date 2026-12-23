@@ -9,6 +9,8 @@ const FPS = 30;
 const WATCH_MS = 6000;
 /** How many frames a scroll through the element is recorded in: four seconds of film. */
 const SCROLL_FRAMES = 120;
+/** The longest that recording may take, in ms. */
+const SCROLL_AT_MOST = 60_000;
 
 /** A clip of something the page moves: a canvas drawing, a stream playing, a scroll scene. */
 export type MovingClip = {
@@ -231,8 +233,14 @@ async function recordScrolled(
   const file = posix.join("videos", `${name}.mp4`);
   const shots: Buffer[] = [];
   let size = { w: 0, h: 0 };
+  const started = performance.now();
   try {
     for (let i = 0; i < SCROLL_FRAMES; i++) {
+      // Each step waits for the page to draw: one that draws this slowly keeps its picture.
+      if (i === 4 && ((performance.now() - started) / i) * SCROLL_FRAMES > SCROLL_AT_MOST) {
+        log(`${name}: the page draws too slowly here to record it as it scrolls`);
+        return null;
+      }
       const y = range.from + ((range.to - range.from) * i) / (SCROLL_FRAMES - 1);
       await page.evaluate((to) => {
         window.scrollTo(0, to);
