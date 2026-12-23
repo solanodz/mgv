@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
+import { DNA_AGAIN, readJson } from "./files.ts";
 import { layersIn } from "./footage.ts";
 import { captionsFor, cutsFor } from "./transcript.ts";
 
@@ -28,11 +29,11 @@ type Dna = {
     backgrounds?: { color: string }[];
     text?: { color: string }[];
   };
-  fonts?: { family: string; weight: string; style: string; file: string }[];
+  fonts?: { family: string; weight: string; style: string; file: string; unicodeRange?: string }[];
   components?: { id: string; kind: string; text?: string; html?: string | null; png?: string }[];
 };
 
-const readDna = (dir: string) => JSON.parse(readFileSync(join(dir, "dna.json"), "utf8")) as Dna;
+const readDna = (dir: string) => readJson(join(dir, "dna.json"), DNA_AGAIN) as Dna;
 
 /** The page's families, from its faces. */
 export function pageFonts(dir: string): string[] {
@@ -89,7 +90,13 @@ export function brandModule(dir: string, reference: string): string {
       text: (m.text ?? "").split(",")[0]?.trim().replace(/"/g, "") ?? "",
     },
     radius: m.radius ?? {},
-    fonts: fonts.map((f) => ({ family: f.family, weight: f.weight, style: f.style, file: f.file })),
+    fonts: fonts.map(({ family, weight, style, file, unicodeRange }) => ({
+      family,
+      weight,
+      style,
+      file,
+      ...(unicodeRange ? { unicodeRange } : {}),
+    })),
     components: (dna.components ?? []).map((c) => ({
       id: `${c.kind}-${c.id}`,
       kind: c.kind,
@@ -124,7 +131,7 @@ if (typeof document !== "undefined" && !globalThis.__gtvFaces) {
   const handle = delayRender("Loading the page's faces");
   globalThis.__gtvFaces = Promise.all(
     fonts.map((f) =>
-      new FontFace(f.family, "url(" + asset(f.file) + ")", { weight: f.weight, style: f.style })
+      new FontFace(f.family, "url(" + asset(f.file) + ")", { weight: f.weight, style: f.style, ...(f.unicodeRange && { unicodeRange: f.unicodeRange }) })
         .load()
         .then((face) => document.fonts.add(face))
         .catch(() => undefined),
@@ -174,12 +181,39 @@ export type CompileResult =
 const where = (m: Message) =>
   m.location ? `film.tsx:${String(m.location.line)}:${String(m.location.column + 1)}` : "film.tsx";
 
+/** What gives another answer every time it is asked, and what a film uses instead. */
+const DRIFTS: [RegExp, string][] = [
+  [/\bMath\s*\.\s*random\b/g, 'random("a name") from remotion'],
+  [/\b(?:Date|performance)\s*\.\s*now\b/g, "useCurrentFrame()"],
+  [/\bnew\s+Date\b\s*(?:\(\s*\)|(?![\s(]))/g, "useCurrentFrame(), or a date written out"],
+];
+
+/** Where a film would draw the same frame in two ways: each frame is drawn on its own. */
+export function driftIn(source: string): { at: string; message: string }[] {
+  // Comments and plain strings say things, they don't do them: blanked, keeping every place.
+  const code = source.replace(
+    /\/\*[\s\S]*?\*\/|(?<![:\\])\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g,
+    (s) => s.replace(/[^\n]/g, s.startsWith("/") ? " " : "_"),
+  );
+  return DRIFTS.flatMap(([find, instead]) =>
+    [...code.matchAll(find)].map((m) => {
+      const before = code.slice(0, m.index).split("\n");
+      return {
+        at: `film.tsx:${String(before.length)}:${String((before.at(-1) ?? "").length + 1)}`,
+        message: `${m[0]} is different every time a frame is drawn, and the film flickers: use ${instead}.`,
+      };
+    }),
+  );
+}
+
 /** Compiles film.tsx (as written to `entry`) into one ES module, with the brand of `dir`. */
 export async function compileFilm(
   entry: string,
   dir: string,
   reference: string,
 ): Promise<CompileResult> {
+  const drifts = driftIn(readFileSync(entry, "utf8"));
+  if (drifts.length) return { ok: false, errors: drifts };
   try {
     const r = await build({
       // The brand comes first, whether the film imports it or not: it loads the page's faces.

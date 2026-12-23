@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { normText } from "@repo/schema";
 import { z } from "zod";
+import { writeWhole } from "./files.ts";
 
 /**
  * The brief: what the agent read in the page before writing its film. What the page tells its
@@ -162,7 +163,7 @@ export function checkBrief(input: unknown, pageText: string): BriefCheck {
 }
 
 export function saveBrief(dir: string, brief: Brief) {
-  writeFileSync(briefFile(dir), JSON.stringify(brief, null, 2) + "\n");
+  writeWhole(briefFile(dir), JSON.stringify(brief, null, 2) + "\n");
 }
 
 /**

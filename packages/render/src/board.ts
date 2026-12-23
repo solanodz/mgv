@@ -16,7 +16,7 @@ export function boardHtml(dna: Dna): string {
   const fontCss = dna.fonts
     .map(
       (f) =>
-        `@font-face{font-family:"${f.family}";font-weight:${f.weight};font-style:${f.style};src:url("${f.file}");font-display:block}`,
+        `@font-face{font-family:"${f.family}";font-weight:${f.weight};font-style:${f.style};${f.unicodeRange ? `unicode-range:${f.unicodeRange};` : ""}src:url("${f.file}");font-display:block}`,
     )
     .join("\n");
   const swatch = (c: string, label: string, sub: string) =>
@@ -55,7 +55,7 @@ export function boardHtml(dna: Dna): string {
         <small>${esc(t.family)} · ${String(t.size)}px · ${String(t.weight)} · lh ${esc(t.lineHeight)} · ls ${esc(t.letterSpacing)}${t.transform !== "none" ? ` · ${esc(t.transform)}` : ""} · &lt;${esc(t.tag)}&gt;</small></div>`,
       )
       .join("")}</div>
-     <div class="list">${dna.fonts.map((f) => `<code>${esc(f.family)} ${esc(f.weight)} ${esc(f.style)}</code>`).join("")}</div>`,
+     <div class="list">${[...new Set(dna.fonts.map((f) => `<code>${esc(f.family)} ${esc(f.weight)} ${esc(f.style)}</code>`))].join("")}</div>`,
   );
 
   const shape = section(

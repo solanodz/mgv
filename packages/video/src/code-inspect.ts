@@ -18,7 +18,12 @@ export type CodeFinding = {
 };
 
 /** What a frame shows: the words on it, and the files its pictures and videos come from. */
-export type Seen = { words: string; media: string[] };
+export type Seen = {
+  words: string;
+  media: string[];
+  /** The words by the line they are set in. */
+  lines?: string[];
+};
 
 /** A place a person pointed at, as parts of the frame's width and height from its top left. */
 export type Mark = {
@@ -912,11 +917,23 @@ export function measureCodeFrame(
   });
 
   hits.remove();
+  const set = new Map<Element, string[]>();
+  for (const r of runs) {
+    const block = blockOf(r.el, root);
+    set.set(block, [...(set.get(block) ?? []), r.text.trim()]);
+  }
   return {
     frame,
     findings,
     underCamera: [],
-    seen: { words: said.join(" ").replace(/\s+/g, " "), media: [...media].sort() },
+    seen: {
+      words: said.join(" ").replace(/\s+/g, " "),
+      media: [...media].sort(),
+      // Letters moved one by one are a word; words moved one by one are a line.
+      lines: [...set.values()].map((w) =>
+        w.join(w.every((x) => x.length === 1) ? "" : " ").replace(/\s+/g, " "),
+      ),
+    },
     ...(here.length ? { pointed } : {}),
   };
 }

@@ -375,15 +375,31 @@ input[type="range"]:focus-visible {
   --color-on-pick: #ffffff;
 }
 
-/* The mark's pieces run forward one after another, the play button last, and come back to rest. */
-@keyframes mark-run {
-  40% {
-    transform: translateX(7px);
+/* The name's C is whole, and is cut while the pointer is over: its parts slide along the cut to the
+   mark's own places, and the letters after it make room for the tip. */
+.name :is(polygon, path) {
+  transition: transform 320ms var(--slow-out);
+}
+.name polygon {
+  transform: translate(var(--x), var(--y));
+}
+@media (hover: hover) {
+  .cuts:hover .name polygon {
+    transform: none;
+  }
+  .cuts:hover .name path {
+    transform: translateX(4px);
   }
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .mark-run:hover polygon {
-    animation: mark-run 460ms var(--slow-out);
+.cuts:focus-visible .name polygon {
+  transform: none;
+}
+.cuts:focus-visible .name path {
+  transform: translateX(4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .name :is(polygon, path) {
+    transition: none;
   }
 }
 

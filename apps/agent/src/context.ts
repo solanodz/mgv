@@ -2,14 +2,16 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  statSync,
+  writeFileSync,
 } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import {
   auditScripts,
   board,
@@ -22,11 +24,13 @@ import {
   cutVideo,
   type Cutter,
   ensureFonts,
+  ensurePageFaces,
   extract,
   installBrowser,
   LONGEST_VIDEO,
   partMaker,
   partOf,
+  PlainError,
   type PartMaker,
   posterOf,
   proposalSheet,
@@ -46,6 +50,8 @@ import { pageText, referenceDir } from "./film.ts";
 import { saveAngleChoice } from "./angles.ts";
 import { saveMaterialChoice } from "./material.ts";
 import { answeredNotes, saveNotes, shownDraft } from "./notes.ts";
+import { orAsBefore, readJson } from "./files.ts";
+import { job } from "./jobs.ts";
 import { appsOf } from "./publish.ts";
 import { transcriptsIn } from "./transcript.ts";
 import { choicePages } from "./choice-server.ts";
@@ -107,12 +113,72 @@ function brandProps(input: Record<string, unknown>): Record<string, unknown> {
   return name && brand ? { brands: { [name]: brand } } : {};
 }
 
+/** The person's track, put where the bundle serves it. */
+function serveMusic(from: string, to: string): void {
+  if (!existsSync(from))
+    throw new PlainError(
+      `The film's music isn't there any more: "${from}". Ask the person for the track, or write the film again without it.`,
+    );
+  copyFileSync(from, to);
+}
+
+const FILM_AGAIN = "Write the film again with write_film_code.";
+
+/** Why a page couldn't be read, said for what happened and not guessed. */
+export function whyNotRead(url: string, e: unknown): Error {
+  if (e instanceof PlainError) return e;
+  const message = e instanceof Error ? e.message : String(e);
+  const said: [RegExp, string][] = [
+    [
+      /ERR_NAME_NOT_RESOLVED/,
+      "there is no site at that address. Check it with the person: a letter may be wrong.",
+    ],
+    [
+      /ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_PROXY/,
+      "this computer has no connection right now. Try again when it is back.",
+    ],
+    [
+      /ERR_ABORTED/,
+      "the address downloads a file instead of opening a page. Ask the person for the page itself.",
+    ],
+    [/ERR_CERT|ERR_SSL/, "its security certificate isn't valid, so the browser refused it."],
+    [/ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_TIMED_OUT/, "the site didn't answer. It may be down."],
+    [/ERR_TOO_MANY_REDIRECTS/, "it sends the browser in circles, often because it wants a login."],
+    [/ERR_BLOCKED/, "it sends the browser to an address that isn't public."],
+    [/Navigation timeout|TimeoutError/, "it took too long to load. Try once more."],
+    [/ENOSPC/, "there is no room left on this computer's disk."],
+    [/EACCES|EPERM/, "its folder can't be written on this computer."],
+  ];
+  const why = said.find(([find]) => find.test(message))?.[1];
+  return new Error(
+    `Could not read ${url}: ${why ?? "the page didn't load, or blocked the browser."} (${message})`,
+    { cause: e },
+  );
+}
+
 /** Renders with @repo/render from a bundle built beforehand. */
 export function createContext(setup: Setup): ToolContext {
-  const log = setup.log ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const write = setup.log ?? ((line: string) => process.stderr.write(`${line}\n`));
+  // What is written here is also how the client hears that a long step is getting on.
+  const log = (line: string) => {
+    write(line);
+    job().say?.(line);
+  };
   let serveUrl: Promise<string> | null = null;
-  const bundle = () => (serveUrl ??= setup.bundle());
+  // One that failed isn't kept: a full disk or a lost network may be better on the next try.
+  const bundle = () =>
+    (serveUrl ??= setup.bundle().catch((e: unknown) => {
+      serveUrl = null;
+      throw e;
+    }));
   const publicDir = async () => join(await bundle(), "public");
+
+  /** A film is set in its page's own faces: only a storyboard needs the brands' downloaded. */
+  const facesFor = async (input: Record<string, unknown>) => {
+    if (input.kind === "film" || input.kind === "code")
+      await ensurePageFaces(await publicDir(), log);
+    else await ensureFonts(await publicDir(), brands, log);
+  };
 
   /** What the bundle needs beside the film: its brand, and the person's music where it is served. */
   const extraProps = async (input: Record<string, unknown>, name: string) => {
@@ -122,7 +188,7 @@ export function createContext(setup: Setup): ToolContext {
     if (music) {
       const served = `music/${name}${extname(music)}`;
       mkdirSync(join(await publicDir(), "music"), { recursive: true });
-      copyFileSync(music, join(await publicDir(), served));
+      serveMusic(music, join(await publicDir(), served));
       extra.music = served;
     }
     return extra;
@@ -151,7 +217,7 @@ export function createContext(setup: Setup): ToolContext {
     const music = track ? `music/${name}${extname(track)}` : null;
     if (track && music) {
       mkdirSync(join(await publicDir(), "music"), { recursive: true });
-      copyFileSync(track, join(await publicDir(), music));
+      serveMusic(resolve(dirname(file), track), join(await publicDir(), music));
     }
     return {
       code: served,
@@ -233,9 +299,9 @@ export function createContext(setup: Setup): ToolContext {
     },
     async renderStills(file) {
       await installBrowser();
-      const input = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      const input = readJson(file, FILM_AGAIN) as Record<string, unknown>;
       syncBrands(ctx);
-      await ensureFonts(await publicDir(), brands, log);
+      await facesFor(input);
       let shown = -1;
       // A film's page shows what was read in its page: what the person looks at it against.
       // A reference is a name, never a path: anything else reads no brief.
@@ -266,26 +332,29 @@ export function createContext(setup: Setup): ToolContext {
         const film = basename(dirname(file));
         await drafts.get(film)?.parts.close();
         drafts.delete(film);
-        const made = await codeSheet({
-          serveUrl: await bundle(),
-          props,
-          name: basename(dirname(file)),
-          outDir: join(dirname(file), "sheet"),
-          ...(read.length ? { read } : {}),
-          ...(picked
-            ? { told: Object.fromEntries(picked.picked.map((w) => [w.beat, w.moves])) }
-            : {}),
-          earlier: answeredNotes(setup.workDir, basename(dirname(file))),
-          captions: from !== null && transcriptsIn(from).length > 0,
-          draft: true,
-          onDraftProgress: (p) => {
-            const step = Math.floor(p * 10);
-            if (step > shown) {
-              shown = step;
-              log(`Draft ${String(step * 10)}%`);
-            }
-          },
-        });
+        const made = await orAsBefore(join(dirname(file), "sheet"), async () =>
+          codeSheet({
+            serveUrl: await bundle(),
+            props,
+            name: basename(dirname(file)),
+            outDir: join(dirname(file), "sheet"),
+            ...(read.length ? { read } : {}),
+            ...(picked
+              ? { told: Object.fromEntries(picked.picked.map((w) => [w.beat, w.moves])) }
+              : {}),
+            earlier: answeredNotes(setup.workDir, basename(dirname(file))),
+            captions: from !== null && transcriptsIn(from).length > 0,
+            draft: true,
+            signal: job().signal,
+            onDraftProgress: (p) => {
+              const step = Math.floor(p * 10);
+              if (step > shown) {
+                shown = step;
+                log(`Draft ${String(step * 10)}%`);
+              }
+            },
+          }),
+        );
         if (made.draft && made.stamp)
           drafts.set(film, {
             stamp: made.stamp,
@@ -320,22 +389,25 @@ export function createContext(setup: Setup): ToolContext {
           ...(made.handoffs ? { handoffs: made.handoffs } : {}),
         };
       }
-      const sheet = await contactSheet({
-        serveUrl: await bundle(),
-        input,
-        name: basename(dirname(file)),
-        outDir: join(dirname(file), "sheet"),
-        extra: await extraProps(input, basename(dirname(file))),
-        ...(read.length ? { read } : {}),
-        draft: true,
-        onDraftProgress: (p) => {
-          const step = Math.floor(p * 10);
-          if (step > shown) {
-            shown = step;
-            log(`Draft ${String(step * 10)}%`);
-          }
-        },
-      });
+      const sheet = await orAsBefore(join(dirname(file), "sheet"), async () =>
+        contactSheet({
+          serveUrl: await bundle(),
+          input,
+          name: basename(dirname(file)),
+          outDir: join(dirname(file), "sheet"),
+          extra: await extraProps(input, basename(dirname(file))),
+          ...(read.length ? { read } : {}),
+          draft: true,
+          signal: job().signal,
+          onDraftProgress: (p) => {
+            const step = Math.floor(p * 10);
+            if (step > shown) {
+              shown = step;
+              log(`Draft ${String(step * 10)}%`);
+            }
+          },
+        }),
+      );
       const findings: StillFinding[] = sheet.stills.flatMap((s) =>
         (s.report?.findings ?? []).map((f) => ({
           frame: s.frame,
@@ -360,15 +432,18 @@ export function createContext(setup: Setup): ToolContext {
     },
     async renderVideo(file, out) {
       await installBrowser();
-      const input = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      const input = readJson(file, FILM_AGAIN) as Record<string, unknown>;
       syncBrands(ctx);
-      await ensureFonts(await publicDir(), brands, log);
+      await facesFor(input);
       let shown = -1;
       const code = input.kind === "code";
+      // Rendered beside it: one that stops halfway doesn't leave half a film in its place.
+      const part = out.replace(/\.mp4$/, ".part.mp4");
       await renderVideo({
+        signal: job().signal,
         serveUrl: await bundle(),
         input: code ? await codeProps(file, input) : input,
-        out,
+        out: part,
         ...(code ? { composition: "Code" } : {}),
         extra: code ? {} : await extraProps(input, basename(out).replace(/\.mp4$/, "")),
         onProgress: (p) => {
@@ -378,12 +453,16 @@ export function createContext(setup: Setup): ToolContext {
             log(`Rendering ${String(step * 10)}%`);
           }
         },
+      }).catch((e: unknown) => {
+        rmSync(part, { force: true });
+        throw e;
       });
+      renameSync(part, out);
     },
     async renderCodeSketches(p) {
       await installBrowser();
       syncBrands(ctx);
-      await ensureFonts(await publicDir(), brands, log);
+      await ensurePageFaces(await publicDir(), log);
       const dir = referenceDir(setup.workDir, p.reference);
       const allowed = allowedFor(dir, p.reference);
       const served = join(await publicDir(), "code", `sketches-${p.reference}`);
@@ -403,17 +482,20 @@ export function createContext(setup: Setup): ToolContext {
           };
         }),
       }));
-      const made = await codeSketches({
-        serveUrl: await bundle(),
-        name: p.reference,
-        outDir: p.outDir,
-        beats,
-        message: p.message,
-        read: p.read,
-        onProgress: (done, of) => {
-          log(`Sketch ${String(done)} of ${String(of)}`);
-        },
-      });
+      const made = await orAsBefore(p.outDir, async () =>
+        codeSketches({
+          serveUrl: await bundle(),
+          name: p.reference,
+          outDir: p.outDir,
+          beats,
+          message: p.message,
+          read: p.read,
+          signal: job().signal,
+          onProgress: (done, of) => {
+            log(`Sketch ${String(done)} of ${String(of)}`);
+          },
+        }),
+      );
       const findings = made.sketches.flatMap((s) =>
         s.findings.map((f) => ({
           sketch: s.id,
@@ -445,8 +527,8 @@ export function createContext(setup: Setup): ToolContext {
     async showNotes(file, notes, apps) {
       await installBrowser();
       syncBrands(ctx);
-      await ensureFonts(await publicDir(), brands, log);
-      const input = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      await ensurePageFaces(await publicDir(), log);
+      const input = readJson(file, FILM_AGAIN) as Record<string, unknown>;
       return codeNotes({
         serveUrl: await bundle(),
         props: await codeProps(file, input, apps),
@@ -457,7 +539,7 @@ export function createContext(setup: Setup): ToolContext {
     async renderCodeStrip(p) {
       await installBrowser();
       syncBrands(ctx);
-      await ensureFonts(await publicDir(), brands, log);
+      await ensurePageFaces(await publicDir(), log);
       const file = `${basename(p.module, ".js")}.js`;
       const served = join(await publicDir(), "code", `videos-${p.reference}`);
       mkdirSync(served, { recursive: true });
@@ -471,16 +553,17 @@ export function createContext(setup: Setup): ToolContext {
         title: p.title,
         out: p.out,
         dir: p.out.replace(/\.png$/, "-looks"),
+        signal: job().signal,
       });
     },
     async takeVideo(from, to, poster) {
       const was = await videoFacts(from);
       if (was.seconds > LONGEST_VIDEO)
-        throw new Error(
+        throw new PlainError(
           `The video lasts ${String(Math.round(was.seconds))} seconds, and a film takes at most ${String(LONGEST_VIDEO)}: ask the person for the part that matters.`,
         );
       log("Taking the video in");
-      const facts = await takeVideo(from, to);
+      const facts = await takeVideo(from, to, job().signal);
       await posterOf(to, facts.seconds / 3, poster);
       return facts;
     },
@@ -492,6 +575,7 @@ export function createContext(setup: Setup): ToolContext {
         file,
         outDir,
         pointed,
+        signal: job().signal,
         onProgress: (p) => {
           onProgress?.(p);
           const step = Math.floor(p * 10);
@@ -505,19 +589,22 @@ export function createContext(setup: Setup): ToolContext {
     async renderProposal(p) {
       await installBrowser();
       syncBrands(ctx);
-      await ensureFonts(await publicDir(), brands, log);
-      const made = await proposalSheet({
-        serveUrl: await bundle(),
-        name: p.reference,
-        outDir: p.outDir,
-        beats: p.beats,
-        ...(p.step ? { step: p.step } : {}),
-        message: p.message,
-        read: p.read,
-        onProgress: (done, of) => {
-          log(`Sketch ${String(done)} of ${String(of)}`);
-        },
-      });
+      await ensurePageFaces(await publicDir(), log);
+      const made = await orAsBefore(p.outDir, async () =>
+        proposalSheet({
+          serveUrl: await bundle(),
+          name: p.reference,
+          outDir: p.outDir,
+          beats: p.beats,
+          ...(p.step ? { step: p.step } : {}),
+          message: p.message,
+          read: p.read,
+          signal: job().signal,
+          onProgress: (done, of) => {
+            log(`Sketch ${String(done)} of ${String(of)}`);
+          },
+        }),
+      );
       const report: ProposalReport = {
         page: made.html,
         sketches: made.sketches.map((s) => ({
@@ -553,28 +640,16 @@ export function createContext(setup: Setup): ToolContext {
       try {
         await readPage(url, dir);
       } catch (e) {
-        if (e instanceof Error && e.message.includes("isn't installed")) throw e;
-        throw new Error(
-          `Could not read ${url}: the page didn't load or blocked the browser. (${e instanceof Error ? e.message : String(e)})`,
-          { cause: e },
-        );
+        throw whyNotRead(url, e);
       }
     },
     screenshot,
     async extract(url, dir) {
       try {
-        const dna = await extract(url, dir, log);
-        await board(dna, dir);
+        // The board is drawn before the reading takes the last one's place: both are whole.
+        await extract(url, dir, log, { signal: job().signal, finish: board });
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        // A page that answered with an error says so itself; anything else didn't load.
-        // So do a missing browser and a page past its deadline: they say what to do.
-        if (/ answered \d{3}:|isn't installed|longer than \d+ minutes/.test(message))
-          throw new Error(message, { cause: e });
-        throw new Error(
-          `Could not extract ${url}: the page didn't load or blocked the browser. (${message})`,
-          { cause: e },
-        );
+        throw whyNotRead(url, e);
       }
     },
     async installBrand() {
@@ -585,17 +660,55 @@ export function createContext(setup: Setup): ToolContext {
   return ctx;
 }
 
+/** Every file under a folder, by its path in it. */
+const filesIn = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name).slice(dir.length + 1));
+
+/** A version's copy no one has used for this long is of a version that is gone. */
+const UNUSED = 14 * 24 * 60 * 60_000;
+
 /**
  * Copies a shipped bundle to a folder of its own, once per version, so faces and screens can be
- * added to its public/ without touching the installed package.
+ * added to its public/ without touching the installed package. A copy that was cut short is
+ * finished file by file, and the ones of versions no longer used go.
  */
 export function bundleCopy(shipped: string, into: string): () => Promise<string> {
-  return () => {
-    // Fills in whatever is missing, and never overwrites: faces and screens added stay.
-    if (readdirSync(shipped).some((f) => !existsSync(join(into, f)))) {
-      mkdirSync(into, { recursive: true });
-      cpSync(shipped, into, { recursive: true, force: false });
+  // Async, so what goes wrong is a failed bundle and not a throw.
+  // eslint-disable-next-line @typescript-eslint/require-await
+  return async () => {
+    for (const f of filesIn(shipped)) {
+      const [from, to] = [join(shipped, f), join(into, f)];
+      // Whole is by its size: a copy cut short leaves the file, and not all of it.
+      if (existsSync(to) && statSync(to).size === statSync(from).size) continue;
+      mkdirSync(dirname(to), { recursive: true });
+      const part = `${to}.${String(process.pid)}.part`;
+      copyFileSync(from, part);
+      renameSync(part, to);
     }
-    return Promise.resolve(into);
+    writeFileSync(join(into, USED), "");
+    dropUnused(into);
+    return into;
   };
+}
+
+const USED = ".used";
+
+function dropUnused(into: string): void {
+  const all = dirname(into);
+  for (const v of readdirSync(all, { withFileTypes: true })) {
+    const at = join(all, v.name);
+    // Only what is a version's: the folder is the person's, and may hold something else.
+    if (!v.isDirectory() || at === into || !/^\d+\.\d+\.\d+/.test(v.name)) continue;
+    const mark = join(at, USED);
+    const last = statSync(existsSync(mark) ? mark : at).mtimeMs;
+    // Another agent may still be running that version.
+    if (new Date().getTime() - last < UNUSED) continue;
+    try {
+      rmSync(at, { recursive: true, force: true });
+    } catch {
+      // In use, or not ours to remove: it only takes room.
+    }
+  }
 }

@@ -422,6 +422,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
   form.addEventListener("change", (e) => { if (e.target.name === "style") tell(); paint(); save(); });
   if (parent !== window) addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) parent.postMessage("cutside:close", location.origin); });
   const offer = (body) => {
+    form.querySelector(".doing").textContent = "can't be reached";
     copy.hidden = false; const box = copy.querySelector("textarea");
     box.value = "Captions of " + body.src + ", style " + body.style + ":\\n" + body.lines.map((l, k) => (k + 1) + ". " + (l || "(no caption, keep the video)")).join("\\n") + "\\n\\nCut from the video, in seconds: " + (body.cuts.map(([a, b]) => a.toFixed(2) + " to " + b.toFixed(2)).join(", ") || "nothing");
     copy.querySelector("button").onclick = async () => { box.select(); try { await navigator.clipboard.writeText(box.value); say("Copied. Paste it to your agent in the chat."); } catch { say("Select the text and copy it."); } };

@@ -27,7 +27,7 @@
     "build": "node scripts/generate.ts && tsc -p tsconfig.build.json",
     "typecheck": "node scripts/generate.ts && tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "vitest run",
+    "test": "node scripts/generate.ts && vitest run",
     "brand": "node scripts/brand.ts"
   },
   "devDependencies": {

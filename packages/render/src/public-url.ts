@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { HTTPRequest, Page } from "puppeteer-core";
+import { PlainError } from "./plain-error.js";
 
 /**
  * Extraction only visits the public web. A page an agent names could otherwise be a local file
@@ -18,10 +19,39 @@ export const allowLocal = () =>
 
 const v4 = (ip: string) => ip.split(".").map(Number) as [number, number, number, number];
 
+/** An IPv6 address as its eight groups, however it is written: "::ffff:127.0.0.1" too. */
+function v6(ip: string): number[] {
+  const plain = ip
+    .replace(/%.*$/, "")
+    .replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_, a: string, b: string, c: string, d: string) =>
+      [Number(a) * 256 + Number(b), Number(c) * 256 + Number(d)]
+        .map((n) => n.toString(16))
+        .join(":"),
+    );
+  const [head = "", tail] = plain.split("::");
+  const groups = (s: string) => (s ? s.split(":").map((g) => parseInt(g, 16)) : []);
+  const [start, end] = [groups(head), groups(tail ?? "")];
+  if (tail === undefined) return start;
+  return [...start, ...Array<number>(8 - start.length - end.length).fill(0), ...end];
+}
+
+/** The IPv4 address an IPv6 one stands for, or null: a translated 127.0.0.1 is still this machine. */
+function v4Inside(g: number[]): string | null {
+  const dotted = (hi = 0, lo = 0) => [hi >> 8, hi & 255, lo >> 8, lo & 255].join(".");
+  const zeros = (n: number) => g.slice(0, n).every((x) => x === 0);
+  // ::ffff:0:0/96 (mapped), ::/96 (compatible, "::" and "::1" too), ::ffff:0:0:0/96 (translated).
+  if (zeros(5) && (g[5] === 0xffff || g[5] === 0)) return dotted(g[6], g[7]);
+  if (zeros(4) && g[4] === 0xffff && g[5] === 0) return dotted(g[6], g[7]);
+  // 64:ff9b::/96, what a NAT64 network reaches IPv4 through.
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0))
+    return dotted(g[6], g[7]);
+  // 2002::/16, 6to4: the address follows the prefix.
+  if (g[0] === 0x2002) return dotted(g[1], g[2]);
+  return null;
+}
+
 /** Whether an IP is anything but a public unicast address. */
 export function isPrivateIp(ip: string): boolean {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-  if (mapped?.[1]) return isPrivateIp(mapped[1]);
   if (isIP(ip) === 4) {
     const [a, b] = v4(ip);
     return (
@@ -38,14 +68,16 @@ export function isPrivateIp(ip: string): boolean {
     );
   }
   if (isIP(ip) === 6) {
-    const s = ip.toLowerCase();
+    const g = v6(ip);
+    const inside = v4Inside(g);
+    if (inside) return isPrivateIp(inside);
+    const first = g[0] ?? 0;
     return (
-      s === "::" ||
-      s === "::1" ||
-      s.startsWith("fc") ||
-      s.startsWith("fd") || // unique local
-      /^fe[89ab]/.test(s) || // link-local
-      s.startsWith("ff") // multicast
+      (first & 0xfe00) === 0xfc00 || // unique local
+      (first & 0xffc0) === 0xfe80 || // link-local
+      (first & 0xffc0) === 0xfec0 || // site-local
+      (first & 0xff00) === 0xff00 || // multicast
+      (first === 0x64 && g[1] === 0xff9b) // NAT64 inside a network
     );
   }
   return true;
@@ -65,6 +97,10 @@ function resolve(host: string): Promise<string[] | null> {
   return r;
 }
 
+/** What a person working on their own site needs to hear when it is refused. */
+const LOCAL_HELP =
+  "Only public pages are read. If it is the person's own site running on this computer, they allow it by setting CUTSIDE_ALLOW_LOCAL=1 in the environment of this server, in their MCP configuration, and starting it again. Ask them: it isn't yours to set.";
+
 /** Why a URL may not be visited, or null when it may. Resolves the host to check where it points. */
 export async function refusePublicUrl(raw: string): Promise<string | null> {
   let url: URL;
@@ -78,18 +114,18 @@ export async function refusePublicUrl(raw: string): Promise<string | null> {
   if (allowLocal()) return null;
   const host = url.hostname.replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local"))
-    return `${url.host} is a local address. Only public pages can be read.`;
+    return `${url.host} is a local address. ${LOCAL_HELP}`;
   const ips = isIP(host) ? [host] : await resolve(host);
   if (!ips || ips.length === 0) return `${url.host} could not be found.`;
   if (ips.some(isPrivateIp))
-    return `${url.host} points to a private or local address. Only public pages can be read.`;
+    return `${url.host} points to a private or local address. ${LOCAL_HELP}`;
   return null;
 }
 
 /** Throws when a URL may not be visited. */
 export async function assertPublicUrl(raw: string): Promise<void> {
   const why = await refusePublicUrl(raw);
-  if (why) throw new Error(why);
+  if (why) throw new PlainError(why);
 }
 
 /**

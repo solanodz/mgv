@@ -1,12 +1,13 @@
 // The angle: before anything is drawn, what the film says. The agent reads the page two or three
 // ways, each one sentence with the page's own words as evidence, and the person picks the one
 // that is right, in their words if they want. The brief, and everything after it, carries it.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { normText } from "@repo/schema";
 import { z } from "zod";
 import type { Brief } from "./brief.ts";
 import { seal, sealed } from "./seal.ts";
+import { writeWhole } from "./files.ts";
 
 const sentence = (min: number, max: number) => z.string().trim().min(min).max(max);
 
@@ -103,7 +104,7 @@ export function checkAngles(
 export function saveAngles(workDir: string, reference: string, angles: Angle[]): SavedAngles {
   mkdirSync(anglesDir(workDir, reference), { recursive: true });
   const saved: SavedAngles = { reference, at: new Date().toISOString(), angles };
-  writeFileSync(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return saved;
 }
 
@@ -163,7 +164,7 @@ export function saveAngleChoice(
     by,
     ...(by === "page" ? { seal: seal(statement(reference, saved.at, c)) } : {}),
   };
-  writeFileSync(record(workDir, reference), JSON.stringify({ ...saved, chosen }, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify({ ...saved, chosen }, null, 2) + "\n");
   const angle = chosenAngle(workDir, reference);
   if (!angle) throw new Error("The angle just picked can't be read back.");
   return { ok: true, angle: angle.angle, by: angle.by };

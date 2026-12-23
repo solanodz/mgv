@@ -4,6 +4,7 @@ export {
   codeNotes,
   codeSheet,
   codeSketches,
+  SketchError,
   codeStrip,
   type CodeBeat,
   type CodeBeatAsked,
@@ -25,7 +26,12 @@ export {
   type ProposalPageInput,
 } from "./proposal.js";
 export { anglesPage, type AngleShown, type AnglesPageInput } from "./angles.js";
-export { materialPage, type MaterialShown, type MaterialPageInput } from "./material.js";
+export {
+  materialPage,
+  MOST_MATERIAL,
+  type MaterialShown,
+  type MaterialPageInput,
+} from "./material.js";
 export {
   storyPage,
   type StoryBeatShown,
@@ -34,9 +40,10 @@ export {
   type StoryShown,
 } from "./story.js";
 export { copyFaces } from "./page.js";
-export { ensureFonts } from "./fonts.js";
+export { ensureFonts, ensurePageFaces } from "./fonts.js";
+export { PlainError } from "./plain-error.js";
 export { allowBrowserDownload, installBrowser, readPage, screenshot } from "./reader.js";
-export { extract, type Dna } from "./extract.js";
+export { extract, type Dna, type ExtractOptions } from "./extract.js";
 export { board, boardHtml } from "./board.js";
 export { likeness, LIKE, type Likeness } from "./fidelity.js";
 export { assertPublicUrl, isPrivateIp, refusePublicUrl } from "./public-url.js";

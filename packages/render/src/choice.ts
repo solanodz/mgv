@@ -171,6 +171,7 @@ const shared = `
     const start = (page) => {
       const offer = (body) => {
         copy.hidden = false;
+        $(".doing").textContent = "can't be reached";
         const text = copy.querySelector("textarea");
         text.value = page.words(body);
         copy.querySelector("button").onclick = async () => {

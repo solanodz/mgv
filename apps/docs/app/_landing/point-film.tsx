@@ -1,4 +1,4 @@
-import { MARK, MARK_BOX, MARK_ROUND } from "@repo/tokens";
+import { MARK, MARK_BOX } from "@repo/tokens";
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from "remotion";
 import { asIs, FPS, H, W, type Looks, type PieceId, type SceneId, type Timed } from "./point-plan";
@@ -352,7 +352,7 @@ function Ending() {
     <Scene color={WHITE}>
       <Piece
         id="mark"
-        style={{ left: (W - 187) / 2, top: 150, width: 187, height: 120, color: BLACK }}
+        style={{ left: (W - 98) / 2, top: 150, width: 98, height: 120, color: BLACK }}
       >
         <svg
           viewBox={[markX, markY, markW, markH].map(String).join(" ")}
@@ -363,18 +363,19 @@ function Ending() {
             height: "100%",
             overflow: "visible",
             fill: "currentColor",
-            stroke: "currentColor",
-            strokeWidth: MARK_ROUND * 2,
-            strokeLinejoin: "round",
+            stroke: "none",
           }}
         >
-          {MARK.map((piece, i) => {
-            const k = go(t, 0.35 + i * 0.07, 1.15 + i * 0.07);
+          {MARK.map((piece) => {
+            const k = go(t, 0.35, 0.95);
+            // It comes in whole, and then it is cut.
+            const shut = 1 - go(t, 1.05, 1.6);
+            const [dx, dy] = piece.whole;
             return (
               <polygon
-                key={i}
+                key={piece.part}
                 points={piece.points.map((p) => p.join(",")).join(" ")}
-                transform={`translate(${String((1 - k) * -60)} 0)`}
+                transform={`translate(${String(dx * shut - (1 - k) * 60)} ${String(dy * shut)})`}
                 opacity={Math.min(1, k * 1.6)}
               />
             );

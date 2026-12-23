@@ -57,6 +57,11 @@ export default function Extraction() {
                 copy is compared with its picture, and one that came out different is marked, so the
                 agent knows to trust the picture.
               </P>
+              <P>
+                A page that looks like a login, or that has hardly any words, is read but comes with
+                a warning, and your agent asks you if it is the one you meant. A page with nothing
+                but words can still be a film, of type in motion, or you can give a video of yours.
+              </P>
             </>
           ),
         },
@@ -115,7 +120,9 @@ export default function Extraction() {
               />
               <Note>
                 A page is read once. <C>get_reference</C> brings the same reading back later,
-                without opening the page again.
+                without opening the page again. Reading it again replaces the last reading only once
+                the new one is whole, and one name is always one page: another page needs another
+                name.
               </Note>
             </>
           ),

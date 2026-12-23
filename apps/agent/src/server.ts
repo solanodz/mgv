@@ -44,10 +44,12 @@ import {
   separateVideo,
   chooseSketches,
   CODE_FILM_SHAPE,
+  VIDEO_NAME,
   readComponent,
   type Person,
   type ToolContext,
 } from "./tools.ts";
+import { inTurn, job, runJob } from "./jobs.ts";
 import { Apps } from "./publish.ts";
 import { SaidWord, TranscriptChoice } from "./transcript.ts";
 
@@ -80,33 +82,74 @@ const reply = (value: unknown) => ({
   // Compact: an agent's client caps what it shows from one call, and indentation counts.
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
 });
+const NOT_A_NAME =
+  "Two to 41 lowercase letters, digits and dashes, starting with a letter: like my-site.";
+/** An extraction, by the name given to extract_reference. */
+const extraction = z.string().regex(VIDEO_NAME, NOT_A_NAME).describe("The extraction's name.");
 const name = z
   .string()
-  .regex(/^[a-z][a-z0-9-]{1,40}$/)
+  .regex(VIDEO_NAME, NOT_A_NAME)
   .describe("The video's name: lowercase letters, digits and dashes. The same name across tools.");
 
-/** Each word of progress keeps the client's call alive while the person looks. */
-const keepAlive =
-  (
-    extra: {
-      _meta?: { progressToken?: string | number | undefined } | undefined;
-      sendNotification: (n: {
-        method: "notifications/progress";
-        params: { progressToken: string | number; progress: number; message: string };
-      }) => Promise<void>;
-    },
-    message: string,
-  ) =>
-  (waited: number) => {
-    const progressToken = extra._meta?.progressToken;
+type Extra = {
+  signal: AbortSignal;
+  _meta?: { progressToken?: string | number | undefined } | undefined;
+  sendNotification: (n: {
+    method: "notifications/progress";
+    params: { progressToken: string | number; progress: number; message: string };
+  }) => Promise<void>;
+};
+
+/** Each word of progress keeps the client's call alive, and says to the person how it goes. */
+const telling = (extra: Extra) => {
+  const progressToken = extra._meta?.progressToken;
+  const started = performance.now();
+  let last = 0;
+  return (message: string) => {
     if (progressToken === undefined) return;
+    // It only ever goes up, as the protocol asks.
+    last = Math.max(last + 0.001, (performance.now() - started) / 1000);
     void extra
       .sendNotification({
         method: "notifications/progress",
-        params: { progressToken, progress: Math.round(waited / 1000), message },
+        params: { progressToken, progress: last, message },
       })
       .catch(() => undefined);
   };
+};
+
+const waiting = (extra: Extra, message: string) => {
+  const tell = telling(extra);
+  return (_: number, page?: string) => {
+    tell(page ? `${message}: ${page}` : message);
+  };
+};
+
+/**
+ * A long step: the client hears how it goes every few seconds, it stops when the client gives up
+ * on it, and only one runs at a time in the same place.
+ */
+async function working<T>(
+  extra: Extra,
+  { place, kind, doing }: { place: string; kind: string; doing: string },
+  run: () => Promise<T>,
+): Promise<T> {
+  const tell = telling(extra);
+  let now = doing;
+  const say = (line: string) => {
+    now = line.trim() || now;
+    tell(now);
+  };
+  say(doing);
+  const beat = setInterval(() => {
+    tell(now);
+  }, 5000);
+  try {
+    return await runJob({ signal: extra.signal, say }, () => inTurn(place, kind, run));
+  } finally {
+    clearInterval(beat);
+  }
+}
 
 /** How long a person has to look and answer before the gate falls back to its command. */
 const ANSWER_WITHIN = 30 * 60_000;
@@ -123,13 +166,15 @@ function personAt(server: McpServer): Person {
     },
     async ask(message) {
       if (!server.server.getClientCapabilities()?.elicitation) return "unreachable";
+      const { signal } = job();
       try {
         const r = await server.server.elicitInput(
           { message, requestedSchema: { type: "object", properties: {} } },
-          { timeout: ANSWER_WITHIN },
+          { timeout: ANSWER_WITHIN, ...(signal ? { signal } : {}) },
         );
         return r.action === "accept" ? "yes" : "no";
-      } catch {
+      } catch (e) {
+        if (signal?.aborted) throw e;
         return "unreachable";
       }
     },
@@ -155,12 +200,21 @@ export function createServer(ctx: ToolContext): McpServer {
       inputSchema: {
         name: z
           .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .regex(VIDEO_NAME, NOT_A_NAME)
           .describe("A name for the extraction, like the site's: the film's `reference`."),
-        url: z.url().describe("The landing page."),
+        url: z
+          .string()
+          .describe("The landing page, by its whole address: https://example.com/product."),
       },
     },
-    async ({ name, url }) => reply(await extractReference(ctx, name, url)),
+    async ({ name, url }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${name}`, kind: "extract", doing: "Reading the page" },
+          () => extractReference(ctx, name, url),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -184,7 +238,7 @@ export function createServer(ctx: ToolContext): McpServer {
       inputSchema: {
         reference: z
           .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .regex(VIDEO_NAME, NOT_A_NAME)
           .describe("The extraction's name, as given to extract_reference."),
         angles: Angles,
       },
@@ -198,10 +252,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Records the angle the person picked in the chat, by its id, and their own sentence if they rewrote it. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Then write_brief, carrying it.",
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         choice: AngleChoice,
       },
     },
@@ -214,10 +265,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         'After the brief, before the story: lays out everything the page has that a film can show (its components with HTML copies, the graphics and videos it moves, recorded as clips, its pictures) on a page in front of the person, who picks what the film is made of. You show it all; you never pick. Then call wait_for_choice with step "material". The story is told only with what they pick, and the page\'s own words.',
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
       },
     },
     async ({ reference }) => reply(await showMaterial(ctx, reference)),
@@ -229,10 +277,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Records what the person picked for the film in the chat, by the ids show_material listed. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Then propose_story, with what they picked.",
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         choice: MaterialChoice,
       },
     },
@@ -247,7 +292,7 @@ export function createServer(ctx: ToolContext): McpServer {
       inputSchema: {
         reference: z
           .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .regex(VIDEO_NAME, NOT_A_NAME)
           .describe("The extraction's name, as given to extract_reference."),
         stories: Storyboards,
       },
@@ -261,10 +306,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Records the storyboard the person picked in the chat and how they edited it: the beats they keep, in their order, with any line they rewrote. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Then propose, telling that story.",
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         choice: StoryChoice,
       },
     },
@@ -279,7 +321,7 @@ export function createServer(ctx: ToolContext): McpServer {
       inputSchema: {
         reference: z
           .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .regex(VIDEO_NAME, NOT_A_NAME)
           .describe("The extraction's name, as given to extract_reference."),
         brief: Brief,
       },
@@ -295,12 +337,19 @@ export function createServer(ctx: ToolContext): McpServer {
       inputSchema: {
         reference: z
           .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
+          .regex(VIDEO_NAME, NOT_A_NAME)
           .describe("The extraction's name, as given to extract_reference."),
         proposal: Proposal,
       },
     },
-    async ({ reference, proposal }) => reply(await propose(ctx, reference, proposal)),
+    async ({ reference, proposal }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${reference}`, kind: "motion", doing: "Making the sketches" },
+          () => propose(ctx, reference, proposal),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -309,14 +358,18 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the person picked how each beat moves, shows how the film goes from beat to beat and how it closes. For each beat but the last, two or three ways it hands off to the next: a two-scene sketch of the beat's end, its transition and the next beat's start, each another transition; when something of the page is on screen in both beats (or the story hands it on), at least one way carries it across with a morph from its box to its box. And two or three endings out of their story, each a one-scene sketch of six seconds at most, never on a button, and none the way the brand's last film ended. Each is checked like a film, measured at rest, rendered as a clip and shown on one page opened in front of the person, who picks one of each. Returns the lines to tell them and each sketch's stills; then call wait_for_choice with step \"ending\". Proposing again drops the ending picked.",
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         endings: Endings,
       },
     },
-    async ({ reference, endings }) => reply(await proposeEnding(ctx, reference, endings)),
+    async ({ reference, endings }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${reference}`, kind: "ending", doing: "Making the endings" },
+          () => proposeEnding(ctx, reference, endings),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -325,10 +378,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Records the ending the person picked in the chat, by its id, and what they asked to change. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Returns the ending in full, sketch included: the film's last scene.",
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         choice: EndingChoice,
       },
     },
@@ -341,14 +391,18 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         'Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. After the draft, when the person wants one beat of their story to move another way: two or three new ways for that beat alone, each a one-scene sketch of its material, none moving the way it moves now. Checked like a proposal\'s, rendered and shown on one page opened in front of the person, who picks one. Every other beat, and the ending, stay as they picked them. Then call wait_for_choice with step "redo".',
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         redo: Redo,
       },
     },
-    async ({ reference, redo }) => reply(await redoBeat(ctx, reference, redo)),
+    async ({ reference, redo }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${reference}`, kind: "redo", doing: "Making the beat again" },
+          () => redoBeat(ctx, reference, redo),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -357,10 +411,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Records the new way the person picked in the chat for the beat being redone, by its id, and what they asked to change. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Returns every beat's way, the new one in full, to change that beat's scene from.",
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         choice: Choice,
       },
     },
@@ -373,10 +424,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Older way, films as JSON scenes: only for a film already made with write_film. A new film goes through get_film_craft, propose_sketches and write_film_code. Records what the person chose in the chat from propose_motion: the way they picked for each beat (by its id) and what they asked to change. Call it only with their answer, never with your own pick. Returns their story in full, each beat with its way and sketch, to write the film from. write_film refuses a film whose page has no choice recorded, that doesn't give each beat a scene, or where a component doesn't do the acts of the way picked for it.",
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         choice: Choice,
       },
     },
@@ -389,10 +437,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         'Right after propose_angles (step "angle"), show_material (step "material"), add_transcript (step "transcript"), propose_story (step "story"), propose_sketches (step "sketches"), propose_motion (step "film", the default), propose_ending (step "ending") or redo_beat (step "redo"): waits for the person to pick on the page and press Send. For a story it returns the storyboard as they kept it, to propose from. For sketches it returns the one they picked in every row and the ending, each with its source, to write the film from. For an angle it returns the one they picked, in their words if they rewrote it, to write the brief from. For the material it returns what they picked for the film, to tell the story with. For a film it returns the way they picked for each beat, in full, and what they asked to change, to propose the endings from. For an ending it returns the one they picked, the last scene of the film. For a beat redone it returns the way of every beat, with the new one. It comes from the page, sealed, so it is theirs. Returns at once if a choice is already recorded. After about ten minutes without one it returns waiting: call it again, or, if they answered in the chat, record that with choose.',
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         step: z
           .enum(["angle", "material", "transcript", "story", "sketches", "film", "ending", "redo"])
           .default("film")
@@ -406,7 +451,7 @@ export function createServer(ctx: ToolContext): McpServer {
         await waitForChoice(ctx, reference, {
           step,
           signal: extra.signal,
-          onWait: keepAlive(extra, "Waiting for the person to send their choice from the page"),
+          onWait: waiting(extra, "Waiting for the person to send their choice from the page"),
         }),
       ),
   );
@@ -422,7 +467,7 @@ export function createServer(ctx: ToolContext): McpServer {
       reply(
         await waitForNotes(ctx, name, {
           signal: extra.signal,
-          onWait: keepAlive(extra, "Waiting for the person to send their notes on the draft"),
+          onWait: waiting(extra, "Waiting for the person to send their notes on the draft"),
         }),
       ),
   );
@@ -433,10 +478,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Reads one of the page's components from its HTML copy, to write its motion: every part with its box, its own words and what the copy says of it (states stacked in one place, parts the page keeps hidden or places absolutely, its carousel's transforms, paths drawable with stroke-dashoffset, parts the page animates). Read it before writing a \"script\" act: the motion that fits this component is in what it is already built to do.",
       inputSchema: {
-        reference: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,40}$/)
-          .describe("The extraction's name."),
+        reference: extraction,
         component: z.string().describe("The component's name in the extraction: card-ax9."),
       },
     },
@@ -494,11 +536,18 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Plays one of the page's videos as a single picture of its frames with their times. Before a sketch uses a video: what it shows, when, and where a button appears in it (a film shows none, and no check reads inside a video), to choose the stretch that plays.",
       inputSchema: {
-        reference: z.string().describe("The extraction's name."),
+        reference: extraction,
         src: z.string().describe('The video as the extraction names it: "videos/abc.webm".'),
       },
     },
-    async ({ reference, src }) => reply(await lookAtVideo(ctx, reference, src)),
+    async ({ reference, src }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${reference}`, kind: `look:${src}`, doing: "Playing the video" },
+          () => lookAtVideo(ctx, reference, src),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -507,7 +556,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Takes in a video the person gave you for their film, such as someone explaining the service or the product in use: turned upright, in a film's colors and rate, with its sound. It joins the page's material, and show_material offers it with the rest. Only a video the person gave you, by its full path: never look for one yourself.",
       inputSchema: {
-        reference: z.string().describe("The extraction's name."),
+        reference: extraction,
         path: z.string().describe("The video's full path on this computer, as the person gave it."),
         label: z
           .string()
@@ -517,7 +566,14 @@ export function createServer(ctx: ToolContext): McpServer {
           .describe("What it shows, in a few words the person reads: 'Ana explains the service'."),
       },
     },
-    async ({ reference, path, label }) => reply(await addVideo(ctx, reference, path, label)),
+    async ({ reference, path, label }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${reference}`, kind: `add_video:${path}`, doing: "Taking the video in" },
+          () => addVideo(ctx, reference, path, label),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -526,7 +582,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         'Takes in what is said in a video of the material, for a film to write as captions and to move with. You transcribe it, with what this computer has, and give each word with its times; or the person gives a subtitle file (.srt, .vtt). Cutside does not listen to the video. Opens a page in front of the person: the video plays with its captions, they correct the words, pick one of three looks, strike what they want cut out of the video (Cutside offers its long pauses, fillers and repeats, and they take each or not), and press Send. Then call wait_for_choice with step "transcript". Given again, it replaces the one before and its corrections.',
       inputSchema: {
-        reference: z.string().describe("The extraction's name."),
+        reference: extraction,
         src: z
           .string()
           .describe('The video as the material names it: "footage/talk-1a2b3c4d.mp4".'),
@@ -553,7 +609,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Records the captions as the person wants them, when they say it in the chat: the look, every line if they corrected any, and what they want cut out of the video. Only with their answer: when they send it from the page, wait_for_choice returns it instead.",
       inputSchema: {
-        reference: z.string().describe("The extraction's name."),
+        reference: extraction,
         choice: TranscriptChoice,
       },
     },
@@ -580,7 +636,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Takes a video of the material apart: each person, and each thing that stands out, alone with transparency, and what is behind them with the hole filled in. A film can then put words or graphics behind a person (<Layered> in cutside:kit), or part the layers as the camera moves. Returns the subjects, the room each takes up, and a picture of the layers to look at. It works on this machine: on a Mac with macOS 14 or later it takes about five times the video's length; on Windows, Linux and older Macs twenty times or more, and the first time it downloads its models (67 MB), so tell the person before. There only people are found by themselves: give any object in things. The film still plays the video whole, and apart only in the frames that use it; on the draft the person can pick whoever is in it, move them, resize them or say what to change.",
       inputSchema: {
-        reference: z.string().describe("The extraction's name."),
+        reference: extraction,
         src: z
           .string()
           .describe(
@@ -595,18 +651,14 @@ export function createServer(ctx: ToolContext): McpServer {
           ),
       },
     },
-    async ({ reference, src, things }, extra) => {
-      let waited = 0;
-      const say = keepAlive(extra, "Taking the video apart");
-      const beat = setInterval(() => {
-        say((waited += 10_000));
-      }, 10_000);
-      try {
-        return reply(await separateVideo(ctx, reference, src, things));
-      } finally {
-        clearInterval(beat);
-      }
-    },
+    async ({ reference, src, things }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${reference}`, kind: `separate:${src}`, doing: "Taking the video apart" },
+          () => separateVideo(ctx, reference, src, things),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -627,7 +679,7 @@ export function createServer(ctx: ToolContext): McpServer {
         CODE_FILM_SHAPE +
         ') made of the beat\'s own material and ending the way it hands on. Each is compiled, played and measured: compile errors come back with their line, findings with their frame, and a sketch must show what the person put in its beat. Once all are clean, one page opens in front of the person, each sketch playing, to pick one per row. Then wait_for_choice with step "sketches".',
       inputSchema: {
-        reference: z.string().describe("The extraction's name."),
+        reference: extraction,
         sketches: z
           .record(z.string(), z.unknown())
           .describe(
@@ -635,7 +687,14 @@ export function createServer(ctx: ToolContext): McpServer {
           ),
       },
     },
-    async ({ reference, sketches }) => reply(await proposeSketches(ctx, reference, sketches)),
+    async ({ reference, sketches }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${reference}`, kind: "sketches", doing: "Making the sketches" },
+          () => proposeSketches(ctx, reference, sketches),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -644,7 +703,7 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Records what the person picked from the sketches when they answered in the chat: one sketch for every beat and one ending, by id, and what they asked to change. Returns each picked sketch's source, to write the film from.",
       inputSchema: {
-        reference: z.string().describe("The extraction's name."),
+        reference: extraction,
         choice: z
           .record(z.string(), z.unknown())
           .describe('{"ways": ["<sketch id>", …], "changes"?: "their words"}'),
@@ -692,7 +751,14 @@ export function createServer(ctx: ToolContext): McpServer {
           ),
       },
     },
-    async ({ name, answers }) => reply(await renderStills(ctx, name, answers)),
+    async ({ name, answers }, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `film:${name}`, kind: "stills", doing: "Playing the film" },
+          () => renderStills(ctx, name, answers),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -705,7 +771,17 @@ export function createServer(ctx: ToolContext): McpServer {
         check: z.boolean().default(false).describe("Only report whether it would render."),
       },
     },
-    async ({ name, check }) => reply(await renderVideo(ctx, name, check, person)),
+    async ({ name, check }, extra) =>
+      // Only asking what is in the way stops nothing and waits for nothing.
+      reply(
+        check
+          ? await renderVideo(ctx, name, check)
+          : await working(
+              extra,
+              { place: `film:${name}`, kind: "video", doing: "Rendering the film" },
+              () => renderVideo(ctx, name, check, person),
+            ),
+      ),
   );
 
   return server;

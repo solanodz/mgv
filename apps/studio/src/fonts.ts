@@ -1,6 +1,6 @@
 import { loadFont } from "@remotion/fonts";
 import { addBrand, brandFontFiles, brands, type Brand } from "@repo/tokens";
-import { getInputProps, staticFile } from "remotion";
+import { continueRender, delayRender, getInputProps, staticFile } from "remotion";
 
 /**
  * Brands confirmed after this bundle was built arrive in the input props, as `brands`. They
@@ -9,6 +9,22 @@ import { getInputProps, staticFile } from "remotion";
 export const RUNTIME_BRANDS = "brands";
 const runtime = getInputProps()[RUNTIME_BRANDS] as Record<string, Brand> | undefined;
 for (const [name, brand] of Object.entries(runtime ?? {})) addBrand(name, brand);
+
+/**
+ * A face that may not be there: one downloaded for the person, on a network that may block it.
+ * Films are set in their page's faces, so a missing one stops no render. A storyboard that needs
+ * it is refused before, where it is downloaded.
+ */
+const loadIfThere = async (font: Parameters<typeof loadFont>[0]) => {
+  const waiting = delayRender(`Looking for ${font.family}`);
+  const there = await fetch(font.url, { method: "HEAD" }).then(
+    (r) => r.ok,
+    () => false,
+  );
+  const loading = there ? loadFont(font) : null;
+  continueRender(waiting);
+  await loading;
+};
 
 // loadFont blocks the render until the font is ready: no font swaps between frames.
 // scripts/fonts.ts puts the files in public/fonts.
@@ -24,10 +40,10 @@ export const fontsReady = Promise.all([
     weight: "400",
   }),
   ...(["400", "500", "700"] as const).map((weight) =>
-    loadFont({ family: "Satoshi", url: staticFile(`fonts/satoshi-${weight}.woff2`), weight }),
+    loadIfThere({ family: "Satoshi", url: staticFile(`fonts/satoshi-${weight}.woff2`), weight }),
   ),
-  // Every brand's faces, from scripts/fonts.ts.
-  ...brandFontFiles(brands).map((f) =>
-    loadFont({ family: f.family, url: staticFile(`fonts/${f.file}`), weight: String(f.weight) }),
+  // Every brand's faces, from scripts/fonts.ts. A film written as code is set in its page's own.
+  ...("code" in getInputProps() ? [] : brandFontFiles(brands)).map((f) =>
+    loadIfThere({ family: f.family, url: staticFile(`fonts/${f.file}`), weight: String(f.weight) }),
   ),
 ]);

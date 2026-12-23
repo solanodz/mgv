@@ -102,7 +102,13 @@ const file = (base: string, f: string) => staticFile(`${base}/${f}`);
 
 // ── Loading the page's faces and components ───────────────────────────────────
 
-type DnaFace = { family: string; weight: string; style: string; file: string };
+type DnaFace = {
+  family: string;
+  weight: string;
+  style: string;
+  file: string;
+  unicodeRange?: string;
+};
 
 function usePageAssets(film: Film): Record<string, string> | null {
   const [fragments, setFragments] = useState<Record<string, string> | null>(null);
@@ -134,6 +140,7 @@ function usePageAssets(film: Film): Record<string, string> | null {
             const face = new FontFace(f.family, `url("${file(base, f.file)}")`, {
               weight: f.weight,
               style: f.style,
+              ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
             });
             document.fonts.add(await face.load());
           }),

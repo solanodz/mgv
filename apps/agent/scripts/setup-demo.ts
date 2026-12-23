@@ -2,10 +2,11 @@
 // node apps/agent/scripts/setup-demo.ts [seconds] [fail]
 import { setTimeout as wait } from "node:timers/promises";
 import { setupScreen } from "../src/setup-screen.ts";
+import { VERSION } from "./version.ts";
 
 const [seconds = "3", ending] = process.argv.slice(2);
 const steps = Number(seconds) * 20;
-const screen = setupScreen(process.stdout, { version: "0.4.0", package: "cutside" });
+const screen = setupScreen(process.stdout, { version: VERSION, package: "cutside" });
 for (let i = 1; i <= steps; i++) {
   await wait(50);
   screen.progress(i / steps);

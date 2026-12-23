@@ -4,6 +4,7 @@
 import { renderFrames, type openBrowser, type selectComposition } from "@remotion/renderer";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { cancelOf } from "./cancel.js";
 import { screenshot } from "./reader.js";
 import { freePort } from "./port.js";
 import { chromiumOptions, INSPECT_LOG, type InspectFinding, type InspectReport } from "./sheet.js";
@@ -89,6 +90,7 @@ export async function playCode({
   frames,
   dir,
   longest = 480,
+  signal,
 }: {
   composition: Composition;
   serveUrl: string;
@@ -99,6 +101,7 @@ export async function playCode({
   dir: string;
   /** The longest side of each picture, in pixels. */
   longest?: number;
+  signal?: AbortSignal | undefined;
 }): Promise<{ reports: InspectReport[]; missed: number }> {
   mkdirSync(dir, { recursive: true });
   const reports = new Map<number, InspectReport>();
@@ -117,6 +120,7 @@ export async function playCode({
     muted: true,
     chromiumOptions,
     puppeteerInstance: browser,
+    ...cancelOf(signal),
     onStart: () => undefined,
     onFrameUpdate: () => undefined,
     onFrameBuffer: (buffer, frame) => {

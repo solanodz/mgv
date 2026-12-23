@@ -1,8 +1,9 @@
 // What a brand's films already did: how each opened and how each ended. A brand's next film
 // doesn't open or end the same way, and two pages in a row don't get the same set of options.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { referenceDir } from "./film.ts";
+import { writeWhole } from "./files.ts";
 
 /** How a film opened or ended: its title for the person, and what moved in it. */
 export type Mark = { title: string; motion: string[] };
@@ -63,7 +64,7 @@ export function remember(workDir: string, marks: FilmMarks) {
   const m = load(workDir, brand);
   const films = [...m.films.filter((f) => f.film !== marks.film), marks].slice(-20);
   mkdirSync(dir(workDir), { recursive: true });
-  writeFileSync(file(workDir, brand), JSON.stringify({ films }, null, 2) + "\n");
+  writeWhole(file(workDir, brand), JSON.stringify({ films }, null, 2) + "\n");
 }
 
 const sameMotion = (a: string[], b: string[]) =>
@@ -91,7 +92,7 @@ export function lastOptions(workDir: string): { reference: string; titles: strin
 
 export function rememberOptions(workDir: string, reference: string, titles: string[]) {
   mkdirSync(dir(workDir), { recursive: true });
-  writeFileSync(
+  writeWhole(
     join(dir(workDir), "last-options.json"),
     JSON.stringify({ reference, titles }, null, 2) + "\n",
   );

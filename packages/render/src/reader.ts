@@ -4,11 +4,12 @@
 // the ink is the color most of the body text is set in, the accent is the most colorful button,
 // the faces are what the title and the paragraphs are set in. Every piece of content says where
 // on the page it was found, so a claim in the video can point back at it.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ensureBrowser } from "@remotion/renderer";
 import puppeteer, { type Browser } from "puppeteer-core";
+import { PlainError } from "./plain-error.js";
 import { assertPublicUrl, guardPage, publicFetch } from "./public-url.js";
 
 /** The command a person runs once, before an agent uses the tool. */
@@ -29,6 +30,18 @@ const notInstalled = () =>
   `The browser the tool renders with isn't installed. Ask the person to run "${setupCommand}" once in a terminal, then try again.`;
 
 /**
+ * Whether a folder holds the browser whole. Remotion writes VERSION last, once everything is
+ * unpacked: a download that was cut short leaves the folder, and no VERSION in it.
+ */
+export function browserIn(folder: string): boolean {
+  if (!existsSync(folder)) return false;
+  return (
+    existsSync(join(folder, "VERSION")) ||
+    readdirSync(folder).some((v) => existsSync(join(folder, v, "VERSION")))
+  );
+}
+
+/**
  * Whether Remotion's browser is on disk, where Remotion looks for it: node_modules/.remotion
  * by the nearest package.json up from the working folder.
  */
@@ -36,10 +49,10 @@ function browserOnDisk(): boolean {
   let dir = process.cwd();
   while (!existsSync(join(dir, "package.json"))) {
     const up = dirname(dir);
-    if (up === dir) return existsSync(join(process.cwd(), ".remotion", "chrome-headless-shell"));
+    if (up === dir) return browserIn(join(process.cwd(), ".remotion", "chrome-headless-shell"));
     dir = up;
   }
-  return existsSync(join(dir, "node_modules", ".remotion", "chrome-headless-shell"));
+  return browserIn(join(dir, "node_modules", ".remotion", "chrome-headless-shell"));
 }
 
 /** Remotion's headless browser, downloaded if missing and allowed, with its progress. */
@@ -48,7 +61,7 @@ export async function installBrowser(
 ): Promise<{ type: string; path?: string }> {
   // Checked before asking Remotion: an error thrown inside its download isn't caught by the
   // caller and takes the whole server down.
-  if (!mayDownload && !browserOnDisk()) throw new Error(notInstalled());
+  if (!mayDownload && !browserOnDisk()) throw new PlainError(notInstalled());
   return ensureBrowser({
     onBrowserDownload: () => ({
       version: null,

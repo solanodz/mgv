@@ -1,7 +1,7 @@
-// What a person sees while the browser installs: the Cutside mark, filling in from the colon to the
-// play button as the download advances. In a pipe, in CI or in a narrow window it is plain lines.
+// What a person sees while the browser installs: the Cutside mark, filling in from left to right
+// as the download advances. In a pipe, in CI or in a narrow window it is plain lines.
 import type { WriteStream } from "node:tty";
-import { MARK, MARK_BOX, MARK_ROUND } from "@repo/tokens";
+import { MARK, MARK_BOX } from "@repo/tokens";
 
 /** The published package, for the next steps; absent when this runs from the repo. */
 export type Installed = { version: string; package: string };
@@ -18,8 +18,8 @@ const PASS_MS = 1100;
 /** The least the mark takes to fill, so it is seen when there is nothing to download. */
 const FILL_MS = 300;
 /** The mark's size in characters. Each is two pixels tall, so its pixels are square. */
-const COLUMNS = 25;
-const LINES = 8;
+const COLUMNS = 16;
+const LINES = 10;
 /** With the words beside the mark; a narrower window gets them under it. */
 const WIDE_COLUMNS = 72;
 /** A narrower window than this would wrap the words and break the redraw. */
@@ -27,25 +27,19 @@ const MIN_COLUMNS = 46;
 
 type Cell = { x: number; y: number; top: boolean; bottom: boolean; at: number };
 
-/** How far a point is from a segment. */
-function distance(px: number, py: number, a: readonly number[], b: readonly number[]): number {
-  const [ax = 0, ay = 0] = a;
-  const [bx = 0, by = 0] = b;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
-}
+/** How much further apart the parts are than in the mark, so the cut shows in so few pixels. */
+const APART = 0.6;
 
 /** Whether the mark has ink at a point of its own drawing. */
 function inked(px: number, py: number): boolean {
-  return MARK.some(({ points }) => {
-    const edges = points.map((a, i) => [a, points[(i + 1) % points.length] ?? a] as const);
-    const crossed = edges.filter(
-      ([a, b]) =>
-        a[1] > py !== b[1] > py && px < ((b[0] - a[0]) * (py - a[1])) / (b[1] - a[1]) + a[0],
-    );
-    return crossed.length % 2 === 1 || edges.some(([a, b]) => distance(px, py, a, b) <= MARK_ROUND);
+  return MARK.some(({ points, whole }) => {
+    const x = px + whole[0] * APART;
+    const y = py + whole[1] * APART;
+    const crossed = points.filter((a, i) => {
+      const b = points[(i + 1) % points.length] ?? a;
+      return a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0];
+    });
+    return crossed.length % 2 === 1;
   });
 }
 
@@ -62,7 +56,7 @@ function pixel(x: number, y: number): boolean {
   return ink * 2 >= steps * steps;
 }
 
-/** The characters with ink, in the order they fill: along the lean of the slashes. */
+/** The characters with ink, in the order they fill: from left to right, on a slant. */
 const CELLS: Cell[] = [];
 for (let y = 0; y < LINES; y++) {
   for (let x = 0; x < COLUMNS; x++) {

@@ -1,12 +1,13 @@
 // What an agent proposes before it writes a film: every beat of the story the person kept, each
 // moving in two or three ways, every one a sketch a person watches. And the way they picked for
 // each beat: the film is those ways, one after another.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Film } from "@repo/schema";
 import { z } from "zod";
 import { checkFilm, filmFacts, referenceDir } from "./film.ts";
 import { seal, sealed } from "./seal.ts";
+import { writeWhole } from "./files.ts";
 
 /** How many ways each beat is shown. */
 const WAYS = { min: 2, max: 3 };
@@ -323,7 +324,7 @@ export function saveProposal(
 ) {
   mkdirSync(proposalDir(workDir, reference), { recursive: true });
   const saved: SavedProposal = { reference, at: new Date().toISOString(), story, ...proposal };
-  writeFileSync(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return saved;
 }
 
@@ -417,7 +418,7 @@ export function saveChoice(
       : {}),
   };
   const saved = { ...proposal, chosen };
-  writeFileSync(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return { ok: true, saved };
 }
 
@@ -515,7 +516,7 @@ export function checkRedo(workDir: string, reference: string, input: unknown): R
 
 export function saveRedo(workDir: string, reference: string, redo: Redo, proposalAt: string) {
   const saved: SavedRedo = { reference, at: new Date().toISOString(), proposalAt, ...redo };
-  writeFileSync(redoRecord(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(redoRecord(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return saved;
 }
 
@@ -587,7 +588,7 @@ export function saveRedoChoice(
     ...(by === "page" ? { seal: seal(choiceStatement(reference, saved.at, choice)) } : {}),
   };
   const next = { ...saved, beats, chosen };
-  writeFileSync(record(workDir, reference), JSON.stringify(next, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(next, null, 2) + "\n");
   rmSync(redoRecord(workDir, reference), { force: true });
   return { ok: true, saved: next };
 }

@@ -67,7 +67,13 @@ export function choicePages(
       end(res, 404, "Not found.");
       return;
     }
-    const file = decodeURIComponent(rest.join("/")) || "index.html";
+    let file: string;
+    try {
+      file = decodeURIComponent(rest.join("/")) || "index.html";
+    } catch {
+      end(res, 400, "That isn't an address.");
+      return;
+    }
 
     if (file === "choice") {
       if (req.method !== "POST") {
@@ -87,14 +93,21 @@ export function choicePages(
       let body: unknown;
       try {
         body = JSON.parse(await readBody(req));
-      } catch {
-        {
-          json(res, 400, {
-            ok: false,
-            errors: [{ path: "", message: "That wasn't a choice." }],
-          });
-          return;
-        }
+      } catch (e) {
+        const long = e instanceof TooLong;
+        if (long) res.setHeader("Connection", "close");
+        json(res, long ? 413 : 400, {
+          ok: false,
+          errors: [
+            {
+              path: "",
+              message: long
+                ? "That is too long to send at once: shorten your notes, or say the rest in the chat."
+                : "That wasn't a choice.",
+            },
+          ],
+        });
+        return;
       }
       const r = receive(served.key, body);
       {
@@ -183,6 +196,9 @@ export function choicePages(
   };
 }
 
+class TooLong extends Error {}
+
+/** A page of notes at most. What comes after is let go by, so the page still hears the answer. */
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((done, fail) => {
     let size = 0;
@@ -190,8 +206,10 @@ function readBody(req: IncomingMessage): Promise<string> {
     req.on("data", (c: Buffer) => {
       size += c.length;
       if (size > MAX_BODY) {
-        fail(new Error("Too large."));
-        req.destroy();
+        chunks.length = 0;
+        fail(new TooLong());
+        // Someone who never stops sending isn't the page.
+        if (size > MAX_BODY * 64) req.destroy();
         return;
       }
       chunks.push(c);

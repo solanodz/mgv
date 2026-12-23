@@ -1,7 +1,7 @@
 // How the film ends, picked by the person like every other step: two or three endings that come
 // out of their story, each a sketch they watch. Not the button every film used to close on, and
 // not the way the brand's last film ended.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pieceOf, type Film, type FilmNode } from "@repo/schema";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import {
 } from "./proposal.ts";
 import { seal, sealed } from "./seal.ts";
 import { repeats, type FilmMarks } from "./variety.ts";
+import { writeWhole } from "./files.ts";
 
 const sketch = z
   .record(z.string(), z.unknown())
@@ -365,7 +366,7 @@ export function saveEndings(
   proposalAt: string,
 ): SavedEndings {
   const saved: SavedEndings = { reference, at: new Date().toISOString(), proposalAt, ...endings };
-  writeFileSync(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return saved;
 }
 
@@ -471,7 +472,7 @@ export function saveEndingChoice(
     ...(by === "page" ? { seal: seal(statement(reference, endings.at, c)) } : {}),
   };
   const saved = { ...endings, chosen };
-  writeFileSync(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return { ok: true, saved };
 }
 
