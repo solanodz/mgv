@@ -30,6 +30,8 @@ import { readingFolder, takeReading } from "./swap.js";
 
 /** The longest an extraction may take, start to end. */
 const EXTRACT_DEADLINE = 8 * 60_000;
+/** Past this, no more components are captured: what was read is worth more than all of it, late. */
+const COMPONENTS_WITHIN = 4 * 60_000;
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -621,7 +623,17 @@ async function readInto(
     };
     // What the page moves on its own (a canvas it draws, a stream), recorded as it plays.
     const recorded: (MovingClip & { from: string; poster: string | null })[] = [];
-    for (const c of inv.candidates) {
+    const began = performance.now();
+    for (const [n, c] of inv.candidates.entries()) {
+      if (performance.now() - began > COMPONENTS_WITHIN) {
+        const left = inv.candidates.length - n;
+        log(`The page draws slowly: ${String(left)} components are left out`);
+        warnings.push(
+          `The page draws slowly on this computer, so ${String(left)} of its ${String(inv.candidates.length)} components weren't captured, the ones furthest down. The film can be made with the rest.`,
+        );
+        break;
+      }
+      log(`Capturing component ${String(n + 1)} of ${String(inv.candidates.length)}`);
       const handle = await page.$(`[data-ax-id="${c.id}"]`);
       if (!handle) continue;
       const pinned = await handle.evaluate((el) => {
@@ -887,7 +899,7 @@ async function readInto(
     goOn(signal);
     if (deadlineState.late)
       throw new PlainError(
-        `The page took longer than ${String(EXTRACT_DEADLINE / 60_000)} minutes to read, and was stopped. Try again; if it happens again, the page may not suit an extraction.`,
+        `The page took longer than ${String(EXTRACT_DEADLINE / 60_000)} minutes to read, and was stopped. It draws too slowly on this computer to be read whole. Ask the person for a simpler page of the same site, like its product or pricing page.`,
         { cause: e },
       );
     throw e;

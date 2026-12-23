@@ -22,7 +22,7 @@ const Way = z.strictObject({
     .string()
     .trim()
     .min(3)
-    .max(48)
+    .max(80)
     .describe("What the viewer sees happen, a few words: 'The highlight floods the frame'."),
   moves: z
     .array(z.string().trim().min(8).max(160))

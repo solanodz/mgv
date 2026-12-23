@@ -1,6 +1,7 @@
 // What every page a person decides on shares: the table of the notes (its cards, its keys, its
 // panel at the side with the agent at its foot), with what there is to pick on it. What the film
 // says, what it is made of, its story and how it moves are all picked here, and sent the same way.
+import { liveCss, liveScript } from "./live.js";
 import { baseCss, esc } from "./page.js";
 import { toolCss } from "./tool-css.js";
 
@@ -12,13 +13,13 @@ export type Step = (typeof STEPS)[number];
 export const stepsHtml = (now: Step) =>
   `<ol class="steps" aria-label="Steps">${STEPS.map((s, i) => {
     const at = STEPS.indexOf(now);
-    return `<li${i === at ? ' aria-current="step"' : i < at ? ' class="past"' : ""}>${s}</li>`;
+    return `<li${i === at ? ` aria-current="step" data-of="${String(i + 1)} of ${String(STEPS.length)}"` : i < at ? ' class="past"' : ""}>${s}</li>`;
   }).join("")}</ol>`;
 
 export const stepsCss = `
   .steps { display: flex; gap: 2px; margin: 0 0 0 auto; padding: 3px; list-style: none; border-radius: 9px; background: var(--well); font-size: 13px; line-height: 1; color: #94938b; }
   .steps li { padding: 7px 10px; border-radius: 7px; white-space: nowrap; } .steps .past { color: var(--text); } .steps [aria-current] { background: var(--key); color: var(--text); font-weight: 500; }
-  @media (max-width: 1000px) { .steps { display: none; } }`;
+  @media (max-width: 1000px) { .steps li:not([aria-current]) { display: none; } .steps [aria-current]::after { content: attr(data-of); margin-left: 6px; font-weight: 400; color: #94938b; } } @media (max-width: 819px) { .bar p { display: none; } }`;
 
 const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
 export const CHECK = icon('<path d="M3.5 8.500l3 3 6-7"/>');
@@ -61,7 +62,7 @@ export const choiceCss = `
   .own label { display: block; padding: 2px 2px 8px; font-size: 14px; font-weight: 500; } .own label span { display: block; margin-top: 2px; font-weight: 400; font-size: 13px; line-height: 1.45; color: var(--muted); }
   .own textarea { display: block; width: 100%; min-height: 76px; max-height: 200px; padding: 9px 11px; field-sizing: content; resize: none; color: var(--text); border: 1px solid #34342f; font: 400 15px/1.45 var(--sans); } .tool .own textarea:focus-visible { outline: 0; border-color: var(--you); } .own textarea:disabled { opacity: 0.45; }
   .choice .foot .sum { margin-right: auto; padding: 0 2px; min-width: 0; font-size: 13px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .choice .face i { animation: think 1.8s ease-in-out infinite; } .choice .face i:nth-child(3n + 2) { animation-delay: 150ms; } .choice .face i:nth-child(3n) { animation-delay: 300ms; } .choice.sent .face i { animation: none; background: var(--done); } @keyframes think { 50% { opacity: 0.35; } }
+  .choice.sent:not(.working) .face i { background: var(--done); }
   .choice details.card > summary { padding: 2px; font: 500 13px/1.4 var(--sans); } .choice details.card { margin: 0; } .choice details dl { margin: 10px 2px 2px; display: grid; gap: 2px; font-size: 13px; line-height: 1.45; } .choice details dt { color: var(--muted); } .choice details dd { margin: 0 0 8px; }
   @media (hover: hover) { .tool .option.whole:hover { background: #22221f; } .tool .option.whole:has(> .pick input:checked):hover { background: #1b2130; } .tool .option.whole:hover > .pick:not(:has(input:checked)) { background: var(--key-over); } }
   @media (max-width: 1100px) { .tool.choice { grid-template-columns: minmax(0, 1fr) 288px; } }
@@ -72,7 +73,7 @@ export const choiceCss = `
     .choice .notes, .choice .stack { display: contents; } .choice .stack > .blank { display: none; }
     .choice .foot { position: sticky; z-index: 5; bottom: calc(8px + env(safe-area-inset-bottom)); margin-top: auto; box-shadow: var(--hand); } .choice .own textarea { font-size: 16px; }
   }
-  @media (prefers-reduced-motion: reduce) { .tool .option, .choice .face i { transition: none; animation: none; } }`;
+  @media (prefers-reduced-motion: reduce) { .tool .option { transition: none; } }`;
 
 /** A key that picks one thing: it says so, and that it is picked. */
 export const pickHtml = (input: string, say = "Pick") =>
@@ -108,8 +109,7 @@ export type ChoicePage = {
   /**
    * The page's own part of the script: an object with `picks()` (what the side lists), `state()`
    * ({ ready, sum }), `body()` (what is sent), `words(body)` (the same, to paste in the chat),
-   * `sent` (what the agent does next) and, if it needs them, `wrong(body)` and `drop(id)`. Null
-   * when there is nothing to pick yet.
+   * and, if it needs them, `wrong(body)` and `drop(id)`. Null when there is nothing to pick yet.
    */
   script: string | null;
   faces: boolean;
@@ -141,7 +141,7 @@ export function choicePage(i: ChoicePage): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(i.name)}: ${esc(i.title)}</title>
 <style>${baseCss(i.faces)}
-  .tool main { max-width: none; } ${toolCss}${stepsCss}${choiceCss}${i.css}
+  .tool main { max-width: none; } ${toolCss}${stepsCss}${choiceCss}${liveCss}${i.css}
 </style></head><body>${ask ? `<form id="choice" novalidate>${tool}</form>` : tool}
 <script>
   // What moves plays while it is on screen. With reduced motion asked for, nothing plays by itself.
@@ -162,12 +162,13 @@ export function choicePage(i: ChoicePage): string {
  * Sends what was picked to the agent that proposed it: its tool serves this page, on this computer.
  * Opened as a file, or once that tool has stopped, the choice becomes words to paste instead.
  */
-const shared = `
+const shared = `${liveScript}
     const form = document.getElementById("choice"), tool = form.querySelector(".tool"), $ = (s) => form.querySelector(s);
     const send = $(".send"), said = $(".said"), copy = $(".copy"), list = $(".mine"), blank = $(".blank");
     const say = (t, bad) => { said.textContent = t; said.className = bad ? "said bad" : "said"; };
     const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t !== undefined) e.textContent = t; return e; };
-    let show = () => {};
+    let show = () => {}, touched = false;
+    const KEEP = "cutside-picks-" + location.pathname + document.lastModified;
     const start = (page) => {
       const offer = (body) => {
         copy.hidden = false;
@@ -180,9 +181,20 @@ const shared = `
         };
         say("This page can't reach your agent now. Copy your choice and paste it in the chat.");
       };
+      const agent = follow({
+        tool, send, said, doing: $(".doing"), label: () => "Send",
+        dirty: () => touched && !agent.isSent,
+        offer: (go) => {
+          if (form.querySelector(".fresh")) return;
+          const card = el("div", "fresh card"), b = el("button", "key main", "Show it");
+          card.setAttribute("role", "status"); b.type = "button"; b.onclick = go;
+          card.append(el("b", "", "What comes next is ready"), b, el("p", "", touched && !agent.isSent ? "What you picked here and didn't send stays behind." : "To change your mind instead, pick something else here and send it again."));
+          $(".foot").before(card);
+        },
+      });
       show = () => {
         const { ready, sum } = page.state(), picks = page.picks();
-        send.disabled = !ready;
+        if (!agent.isSent) send.disabled = !ready;
         $(".sum").textContent = sum;
         blank.style.display = picks.length ? "none" : "";
         list.replaceChildren(...picks.map((p, n) => {
@@ -204,32 +216,40 @@ const shared = `
         }));
       };
       // Something changed after it was sent: it is to be sent again.
-      const changed = () => { tool.classList.remove("sent"); $(".doing").textContent = "is waiting for you"; say(""); show(); };
+      // A reload keeps what was picked on this page, sent or not.
+      const store = () => { try { sessionStorage.setItem(KEEP, JSON.stringify({ sent: agent.isSent, on: [...form.querySelectorAll("[type=radio]:checked, [type=checkbox]:checked")].map((x) => [x.name, x.value]), own: $("#own") ? $("#own").value : "", more: page.keep ? page.keep() : null })); } catch {} };
+      const changed = () => { touched = true; agent.again(); say(""); show(); store(); };
       form.addEventListener("change", (e) => { if (e.target.matches("[type=radio], [type=checkbox]")) { page.picked?.(e.target); changed(); } });
-      form.addEventListener("input", (e) => { if (e.target.matches("textarea") && tool.classList.contains("sent")) changed(); });
+      form.addEventListener("input", (e) => { if (e.target.matches("textarea")) { touched = true; if (agent.isSent) changed(); store(); } });
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        if (!page.state().ready) return;
+        if (!page.state().ready || send.disabled) return;
         const body = page.body(), wrong = page.wrong?.(body);
         if (wrong) return say(wrong, true);
         if (!location.protocol.startsWith("http")) return offer(body);
-        send.disabled = true;
-        say("Sending…");
+        agent.sending(); say("");
         try {
           const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
           const answer = await r.json().catch(() => null);
           if (r.ok && answer && answer.ok) {
             copy.hidden = true;
-            tool.classList.add("sent");
-            $(".doing").textContent = "has your choice";
-            say(page.sent + " Change anything and send again if you change your mind.");
+            agent.sent(answer.heard); store();
           } else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
         } catch {
           offer(body);
         } finally {
-          send.disabled = !page.state().ready;
+          if (!agent.isSent) { send.textContent = "Send"; send.disabled = !page.state().ready; }
         }
       });
+      try {
+        const was = JSON.parse(sessionStorage.getItem(KEEP));
+        if (was) {
+          for (const [name, value] of was.on) for (const x of form.elements) if (x.name === name && x.value === value) x.checked = true;
+          if (page.restore) page.restore(was.more);
+          if ($("#own") && was.own) { $("#own").value = was.own; $("#own").disabled = false; }
+          touched = !was.sent && was.on.length > 0;
+        }
+      } catch {}
       // A reload can bring back what was picked.
       for (const x of form.querySelectorAll("[type=radio]:checked, [type=checkbox]:checked")) page.picked?.(x);
       show();

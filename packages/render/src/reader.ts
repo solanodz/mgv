@@ -81,7 +81,16 @@ export async function launch(): Promise<Browser> {
   return puppeteer.launch({
     executablePath: status.path,
     headless: "shell",
-    args: ["--no-sandbox"],
+    // A page that draws in 3D needs the computer's graphics: without them each frame of one takes
+    // most of a second. Where there are none, the browser draws by itself, slower.
+    args: [
+      "--no-sandbox",
+      ...(process.platform === "darwin"
+        ? ["--enable-gpu", "--use-gl=angle", "--use-angle=metal"]
+        : process.platform === "win32"
+          ? ["--enable-gpu", "--use-gl=angle", "--use-angle=d3d11"]
+          : []),
+    ],
   });
 }
 

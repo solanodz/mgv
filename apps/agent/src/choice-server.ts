@@ -1,10 +1,15 @@
 // The person chooses on the page, and the agent hears it: a small server on this computer only
 // (127.0.0.1) serves each proposal page and takes the choice the person sends from it. The page
 // lives under a random token, so another site in their browser can't post a choice for them.
+//
+// The person works in one tab. An open page stays connected: it hears what the agent is doing, and
+// when it is their turn on another page (or on a newer one here) the same tab goes there. A new tab
+// is opened only when none is left.
 import { randomBytes } from "node:crypto";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
+import { writeWhole } from "./files.ts";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -35,11 +40,40 @@ export type ChoicePages = {
    * address. Serving the same key again keeps its address.
    */
   serve: (key: string, dir: string) => Promise<string>;
+  /**
+   * It is the person's turn on the page at this address: the tab they have goes to it. False when
+   * they have none open, for it to be opened.
+   */
+  show: (address: string) => Promise<boolean>;
+  /** What the agent does now, said on the page they have open. */
+  tell: (doing: Doing) => void;
   /** Stops serving. */
   close: () => Promise<void>;
 };
 
+export type Doing = {
+  /** The page the agent waits on the person for; null when it works. */
+  waitsOn?: string | null;
+  /** After "Your agent": "is writing the brief". */
+  text?: string;
+  /** How that goes: "Rendering the draft, 40%". */
+  detail?: string;
+  /** A tool is running now; between two, the agent thinks. */
+  running?: boolean;
+  /** Nothing is left to do: the film is made. */
+  done?: boolean;
+};
+
 type Served = { key: string; dir: string };
+/** An open tab: the page it is on, and which version of it. */
+type Tab = { token: string; at: number; res: ServerResponse };
+
+/** After this long with nothing from the agent, what was sent may not be heard by itself. */
+const RECENT = 2 * 60_000;
+/** How long a tab from before the agent was started again has to come back. */
+const COMES_BACK = 2500;
+/** The pages remembered for the next start: the ones a tab may still be on. */
+const KEPT = 40;
 
 /**
  * Starts nothing until the first page is served. `receive` records what the person sent from the
@@ -53,11 +87,73 @@ export function choicePages(
   go?: (key: string, file: string) => Promise<string | null>,
   /** What a page asks for as "draft" while it is open: which draft is the last one. */
   last?: (key: string) => unknown,
+  /**
+   * Where the address is kept, so that a tab left open works again when the agent is started
+   * again. Without it every start has an address of its own.
+   */
+  kept?: string,
 ): ChoicePages {
   let server: Server | null = null;
   let port = 0;
   const byToken = new Map<string, Served>();
   const tokenOf = new Map<string, string>();
+  const tabs = new Set<Tab>();
+  /** The version of each page that was answered: a tab that is reloaded still says so. */
+  const answered = new Map<string, number>();
+  let now: Doing = {};
+  let since = performance.now();
+  let heard = -1e9;
+  let started = 0;
+  /** This server has the address that is kept: another agent working at once has its own. */
+  let owner = false;
+
+  const versionOf = (token: string) => {
+    try {
+      return Math.floor(statSync(join(byToken.get(token)?.dir ?? "", "index.html")).mtimeMs / 1000);
+    } catch {
+      return 0;
+    }
+  };
+  const tokenIn = (address: string) => new URL(address).pathname.split("/")[1] ?? "";
+  const send = (tab: Tab, event: string, data: unknown) => {
+    tab.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  const stateFor = (tab: Tab) => ({
+    waits: Boolean(now.waitsOn),
+    here: now.waitsOn ? tokenIn(now.waitsOn) === tab.token : false,
+    // Where they are waited for, when it isn't here: they went back to a page from before.
+    further: now.waitsOn && tokenIn(now.waitsOn) !== tab.token ? now.waitsOn : null,
+    answered: answered.get(tab.token) === tab.at,
+    text: now.text ?? "",
+    detail: now.detail ?? "",
+    running: now.running === true,
+    done: now.done === true,
+    // How long it has been doing this, and how long since it was last heard of.
+    ago: performance.now() - since,
+    quiet: now.running ? 0 : performance.now() - heard,
+  });
+  const listening = () =>
+    Boolean(now.waitsOn) || now.running === true || performance.now() - heard < RECENT;
+
+  type Kept = { port: number; pages: Record<string, Served> };
+  const remembered = (): Kept | null => {
+    if (!kept) return null;
+    try {
+      const k = JSON.parse(readFileSync(kept, "utf8")) as Kept;
+      return Number.isInteger(k.port) && k.port > 1023 && k.port < 65536 ? k : null;
+    } catch {
+      return null;
+    }
+  };
+  const remember = () => {
+    if (!kept || !owner) return;
+    try {
+      const pages = Object.fromEntries([...byToken].slice(-KEPT));
+      writeWhole(kept, JSON.stringify({ port, pages }));
+    } catch {
+      // Only the next start misses it.
+    }
+  };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${String(port)}`);
@@ -110,14 +206,35 @@ export function choicePages(
         return;
       }
       const r = receive(served.key, body);
-      {
-        json(res, r.ok ? 200 : 422, r);
+      if (!r.ok) {
+        json(res, 422, r);
         return;
       }
+      answered.set(token, versionOf(token));
+      // Whether the agent goes on by itself, or is to be told in the chat.
+      json(res, 200, { ok: true, heard: listening() });
+      return;
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") {
       end(res, 405, "Only GET.");
+      return;
+    }
+    if (file === "live") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-store",
+        Connection: "keep-alive",
+      });
+      const tab: Tab = { token, at: Number(url.searchParams.get("at")) || 0, res };
+      res.write("retry: 1000\n\n");
+      // An open page never keeps the agent's process alive.
+      res.socket?.unref();
+      tabs.add(tab);
+      res.on("close", () => {
+        tabs.delete(tab);
+      });
+      send(tab, "state", stateFor(tab));
       return;
     }
     if (last && file === "draft") {
@@ -156,7 +273,7 @@ export function choicePages(
     sendFile(req, res, path);
   };
 
-  const start = () =>
+  const listen = (on: number) =>
     new Promise<void>((done, fail) => {
       const s = createServer((req, res) => {
         handle(req, res).catch(() => {
@@ -164,26 +281,82 @@ export function choicePages(
         });
       });
       s.once("error", fail);
-      s.listen(0, "127.0.0.1", () => {
+      s.listen(on, "127.0.0.1", () => {
         const a = s.address();
         port = typeof a === "object" && a ? a.port : 0;
         // The agent's process ends when its client goes: the server never keeps it alive.
         s.unref();
         server = s;
+        started = performance.now();
         done();
       });
     });
+
+  let starting: Promise<void> | null = null;
+  const start = () =>
+    (starting ??= (async () => {
+      const before = remembered();
+      if (before) {
+        try {
+          await listen(before.port);
+          owner = true;
+          for (const [token, page] of Object.entries(before.pages)) {
+            if (!/^[0-9a-f]{32}$/.test(token) || byToken.has(token)) continue;
+            byToken.set(token, { key: page.key, dir: page.dir });
+            tokenOf.set(page.key, token);
+          }
+          return;
+        } catch {
+          // Another agent is working at that address, or something else took it.
+        }
+      }
+      await listen(0);
+      owner = !before;
+    })());
+
+  /** The tab they used last. One from before this start has a moment to come back. */
+  const tabNow = async () => {
+    while (tabs.size === 0 && owner && remembered() && performance.now() - started < COMES_BACK)
+      await new Promise((done) => setTimeout(done, 100));
+    return [...tabs].at(-1);
+  };
 
   return {
     async serve(key, dir) {
       if (!server) await start();
       const token = tokenOf.get(key) ?? randomBytes(16).toString("hex");
       tokenOf.set(key, token);
+      // The one served last is the last one forgotten.
+      byToken.delete(token);
       byToken.set(token, { key, dir });
+      remember();
       return `http://127.0.0.1:${String(port)}/${token}/`;
+    },
+    async show(address) {
+      const tab = await tabNow();
+      if (!tab) return false;
+      const token = tokenIn(address);
+      const at = versionOf(token);
+      answered.delete(token);
+      if (tab.token === token && tab.at === at) send(tab, "state", stateFor(tab));
+      else send(tab, "show", { url: address });
+      return true;
+    },
+    tell(told) {
+      // Nothing new to say keeps what was said last.
+      const doing = told.text || told.waitsOn ? told : { ...told, text: now.text ?? "" };
+      // A tab left open from before hears of it, though no page was served since.
+      if (!server && remembered()) void start().catch(() => undefined);
+      if (doing.text !== now.text || Boolean(doing.waitsOn) !== Boolean(now.waitsOn))
+        since = performance.now();
+      heard = performance.now();
+      now = doing;
+      for (const tab of tabs) send(tab, "state", stateFor(tab));
     },
     close: () =>
       new Promise<void>((done) => {
+        for (const tab of tabs) tab.res.end();
+        starting = null;
         if (!server) {
           done();
           return;
@@ -226,7 +399,13 @@ function sendFile(req: IncomingMessage, res: ServerResponse, path: string) {
   const size = statSync(path).size;
   const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
-  const head = { "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": "no-store" };
+  const head = {
+    "Content-Type": type,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-store",
+    // A page tells which version of it is open by this.
+    "Last-Modified": statSync(path).mtime.toUTCString(),
+  };
   if (range && (range[1] || range[2])) {
     const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
     const last = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;

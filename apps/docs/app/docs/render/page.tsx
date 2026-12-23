@@ -19,7 +19,7 @@ export default function Render() {
           title: "The Look page",
           body: (
             <>
-              <P>Once a film has no findings, its Look page opens in your browser. It has:</P>
+              <P>Once a film has no findings, its Look page comes up in your tab. It has:</P>
               <List
                 items={[
                   "The whole film, playing in draft quality, with its sound.",
@@ -54,7 +54,8 @@ export default function Render() {
                 When you send your notes, the agent gets each one with its moment, or its stretch of
                 the film, what you pointed at and pictures of it. The next draft shows your notes
                 again, each with what was done, or why it wasn&apos;t, and Ask again opens a new one
-                at the same moment. Sending notes never approves the film.
+                at the same moment. If you are writing when it is ready, it waits, and your note
+                goes with you. Sending notes never approves the film.
               </P>
               <P>
                 Or tell the agent in the chat, as often as you like. Each change is a new draft,

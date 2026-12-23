@@ -577,6 +577,12 @@ describe("choosing on the page", () => {
         next: string;
       };
       expect(r.proposed).toBe(true);
+      // Nothing is seen until the agent waits for them: it may still fix what it made.
+      expect(opened).toEqual([]);
+      const seen = { ...c, open: (f: string) => opened.push(f) };
+      await waitForChoice(seen, "example", { within: 0 });
+      await waitForChoice(seen, "example", { within: 0 });
+      expect(opened).toHaveLength(1);
       const address = opened[0] ?? "";
       expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/$/);
       expect(r.toThePerson[0]).toContain(address);
@@ -619,7 +625,7 @@ describe("choosing on the page", () => {
         ways: ["build-rises", "headline-still", "product-rises"],
         changes: "Slower at the end",
       });
-      expect(await sent.json()).toEqual({ ok: true });
+      expect(await sent.json()).toMatchObject({ ok: true });
       expect(await waiting).toMatchObject({
         chosen: true,
         by: "page",
@@ -1636,7 +1642,7 @@ describe("the story", () => {
       expect(m.items).toContainEqual({
         id: "images/globe.png",
         kind: "image",
-        label: "A picture on the page",
+        label: "Picture 1",
       });
       // A video can't be clicked: the page's buttons are never offered.
       expect(m.items.some((x) => x.id.startsWith("button-"))).toBe(false);
@@ -2369,6 +2375,7 @@ describe("the ending", () => {
         open: (f: string) => opened.push(f),
       };
       expect(((await proposeEnding(c, "example", endings())) as Tried).proposed).toBe(true);
+      await waitForChoice(c, "example", { step: "ending", within: 0 });
       const address = opened[0] ?? "";
       const waiting = waitForChoice(c, "example", { step: "ending", within: 5000, every: 10 });
       const post = (body: unknown) =>
@@ -2382,7 +2389,7 @@ describe("the ending", () => {
       const sent: unknown = await (
         await post({ ways: [...HANDED, "words-rise"], changes: "Hold it longer" })
       ).json();
-      expect(sent).toEqual({ ok: true });
+      expect(sent).toMatchObject({ ok: true });
       expect(await waiting).toMatchObject({
         chosen: true,
         step: "ending",
@@ -2686,6 +2693,7 @@ describe("a beat redone from the draft", () => {
       expect(((await redoBeat(c, "example", { beat: "product", ways })) as Tried).proposed).toBe(
         true,
       );
+      await waitForChoice(c, "example", { step: "redo", within: 0 });
       const waiting = waitForChoice(c, "example", { step: "redo", within: 5000, every: 10 });
       const sent: unknown = await (
         await fetch(`${opened[0] ?? ""}choice`, {
@@ -2694,7 +2702,7 @@ describe("a beat redone from the draft", () => {
           body: JSON.stringify({ ways: ["lift-up"] }),
         })
       ).json();
-      expect(sent).toEqual({ ok: true });
+      expect(sent).toMatchObject({ ok: true });
       expect(await waiting).toMatchObject({
         chosen: true,
         step: "redo",
@@ -2863,6 +2871,22 @@ describe("a page the person has open", () => {
     expect(told).toEqual(opened);
     await waitForChoice(again, "example", { step: "angle", within: 0 });
     expect(opened).toHaveLength(1);
+  });
+
+  it("tells the agent at once when the person goes back and changes what comes before", async () => {
+    await extractReference(ctx, "example", "https://example.com");
+    await pickAngle(ctx);
+    writeBrief(ctx, "example", brief());
+    await showMaterial(ctx, "example");
+    const waiting = waitForChoice(ctx, "example", { step: "material", within: 5000, every: 10 });
+    await new Promise((r) => setTimeout(r, 50));
+    const other = angles()
+      .map((a) => a.id)
+      .find((id) => id !== "years-built-in");
+    expect(chooseAngle(ctx, "example", { angle: other }).chosen).toBe(true);
+    const r = (await waiting) as { changed?: string; next: string };
+    expect(r.changed).toBe("angle");
+    expect(r.next).toContain('wait_for_choice with step "angle"');
   });
 
   it("can be answered over in the chat, saying what that replaces", async () => {

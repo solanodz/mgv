@@ -53,14 +53,14 @@ export function stripHtml(
   return `<div class="strip" role="group" aria-label="Scenes">${scenes
     .map(
       (s) =>
-        `<button type="button" class="scene" aria-pressed="false" style="left:${part(s.from)};width:${part(s.to - s.from)}" title="${esc(s.id)}" aria-label="Note on ${esc(s.id)}, ${secs(s.from)} to ${secs(s.to)} s">${s.image ? `<img src="${s.image}" alt="" draggable="false">` : ""}<span><b>${esc(s.id)}</b><i>${secs(s.to - s.from)} s</i></span></button>`,
+        `<button type="button" class="scene" aria-pressed="false" style="left:${part(s.from)};width:${part(s.to - s.from)}" title="${esc(named(s.id))}" aria-label="Note on ${esc(named(s.id))}, ${secs(s.from)} to ${secs(s.to)} s">${s.image ? `<img src="${s.image}" alt="" draggable="false">` : ""}<span><b>${esc(named(s.id))}</b><i>${secs(s.to - s.from)} s</i></span></button>`,
     )
     .join("")}${
     scenes.length > 1
       ? `<div class="cuts">${scenes
           .map(
             (s) =>
-              `<button type="button" class="cut" aria-pressed="false" style="left:${part(s.to)}" title="Remove ${esc(s.id)}" aria-label="Remove ${esc(s.id)}">${BIN}</button>`,
+              `<button type="button" class="cut" aria-pressed="false" style="left:${part(s.to)}" title="Remove ${esc(named(s.id))}" aria-label="Remove ${esc(named(s.id))}">${BIN}</button>`,
           )
           .join("")}</div>`
       : ""
@@ -122,11 +122,13 @@ export const stripScript = (scenes: StripScene[], stops: number[]) => `
       return s.length && s[0].from === from && s[s.length - 1].to === to ? s : [];
     };
     const stretch = ({ from, to }) => (from / FPS).toFixed(1) + " to " + secs(to);
+    /** A scene's name as the strip writes it. */
+    const read = (x) => { const w = x.id.replaceAll("-", " ").trim(); return w.charAt(0).toUpperCase() + w.slice(1); };
     const spanName = (span) => {
       const s = wholes(span);
-      if (s.length) return s.length === 1 ? s[0].id : s.length === SCENES.length ? "The whole film" : s.length > 3 ? s.length + " scenes" : s.slice(0, -1).map((x) => x.id).join(", ") + " and " + s[s.length - 1].id;
+      if (s.length) return s.length === 1 ? read(s[0]) : s.length === SCENES.length ? "The whole film" : s.length > 3 ? s.length + " scenes" : s.slice(0, -1).map((x) => read(x)).join(", ") + " and " + read(s[s.length - 1]);
       const under = SCENES.filter((x) => x.from < span.to && x.to > span.from);
-      return "Part of " + (under.length > 2 ? under.length + " scenes" : under.map((x) => x.id).join(" and "));
+      return "Part of " + (under.length > 2 ? under.length + " scenes" : under.map((x) => read(x)).join(" and "));
     };
     const frameAt = (x) => { const r = strip.getBoundingClientRect(); return Math.max(0, Math.min(LAST + 1, Math.round((x - r.left) / r.width * (LAST + 1)))); };
     const markSpan = () => {
@@ -195,3 +197,9 @@ export const stripScript = (scenes: StripScene[], stops: number[]) => `
       const step = by * (e.shiftKey ? 10 : 1), { from, to } = open.span;
       if (i) setSpan(from, Math.max(from + 1, to + step), to + step - 1); else setSpan(Math.min(to - 1, from + step), to, from + step);
     }));`;
+
+/** A scene's id as the person reads it: "the-claim" is "The claim". */
+export function named(id: string): string {
+  const words = id.replaceAll("-", " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

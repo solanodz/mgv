@@ -19,8 +19,8 @@ export type StoryBeatShown = {
   /** The part of the angle it carries, in words: "What the viewer remembers". */
   carries: string;
   material: StoryMaterialShown[];
-  /** What of it stays on screen into the next beat, by its label. */
-  handsOn?: string;
+  /** Something of it stays on screen into the next beat. */
+  handsOn?: boolean;
 };
 
 export type StoryShown = { id: string; title: string; beats: StoryBeatShown[] };
@@ -53,7 +53,7 @@ const beat = (
           </div></div>
         <textarea class="line" maxlength="160" rows="2" aria-label="What the viewer watches in this beat" disabled>${esc(b.shows)}</textarea>
         <div class="stuff">${b.material.map(material).join("")}</div>
-        <p class="tag-line">Carries ${esc(b.carries)}.${b.handsOn ? ` ${esc(b.handsOn)} stays on screen into the next beat.` : ""}</p>
+        <p class="tag-line">Carries ${esc(b.carries)}.${b.handsOn ? " What it shows stays on screen into the next beat." : ""}</p>
       </li>`;
 
 const css = `
@@ -119,7 +119,6 @@ const script = `
       });
     };
     const page = {
-      sent: "Sent. Your agent sketches how each beat moves.",
       picked: (p) => {
         for (const board of form.querySelectorAll(".board")) {
           const on = board.contains(p);
@@ -129,6 +128,12 @@ const script = `
         }
       },
       picks: () => { const p = picked(); return p ? kept(boardOf(p)).map((b) => ({ title: lineOf(b), about: b.querySelector(".who b").textContent })) : []; },
+      keep: () => { const p = picked(); return p ? [...boardOf(p).querySelectorAll(".beat")].map((b) => [b.dataset.id, b.classList.contains("dropped"), b.querySelector(".line").value]) : null; },
+      restore: (beats) => {
+        const p = picked(); if (!p || !beats) return;
+        const list = boardOf(p).querySelector(".beats"), all = [...list.children];
+        for (const [id, dropped, line] of beats) { const b = all.find((x) => x.dataset.id === id); if (!b) continue; b.classList.toggle("dropped", dropped); b.querySelector(".line").value = line; list.append(b); }
+      },
       state: () => { const p = picked(); return { ready: !!p, sum: p ? kept(boardOf(p)).length + " beats" : "Pick one to send it" }; },
       body: () => {
         const p = picked();

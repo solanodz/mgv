@@ -51,7 +51,7 @@ const reading: Tool[] = [
   {
     name: "add_transcript",
     takes: ["reference", "src", "words"],
-    does: "Takes in what is said in a video, and opens it for you to correct the captions, pick their look and cut.",
+    does: "Takes in what is said in a video, and lays it out for you to correct the captions, pick their look and cut.",
     returns: "The page's address, and the lines as they will be read.",
   },
 ];
@@ -60,7 +60,7 @@ const deciding: Tool[] = [
   {
     name: "propose_angles",
     takes: ["reference", "angles"],
-    does: "Checks two or three readings of what the film says and opens them for you.",
+    does: "Checks two or three readings of what the film says and lays them out for you.",
     returns: "The page's address and the lines to tell you, or the errors.",
   },
   {
@@ -78,13 +78,13 @@ const deciding: Tool[] = [
   {
     name: "propose_story",
     takes: ["reference", "stories"],
-    does: "Checks two storyboards and opens them for you to pick one and edit it.",
+    does: "Checks two storyboards and lays them out for you to pick one and edit it.",
     returns: "The page's address, or the errors.",
   },
   {
     name: "propose_sketches",
     takes: ["reference", "sketches"],
-    does: "Compiles, plays and measures every sketch, and opens them all playing once they are clean.",
+    does: "Compiles, plays and measures every sketch, and lays them all out, playing, once they are clean.",
     returns: "The page's address and each sketch as a picture of its frames, or the findings.",
   },
   {
@@ -92,9 +92,9 @@ const deciding: Tool[] = [
     takes: ["reference", "step"],
     does: (
       <>
-        Waits for you to press Send. <C>step</C> says on which page: <C>angle</C>, <C>material</C>,{" "}
-        <C>story</C>, <C>transcript</C> or <C>sketches</C>. If your agent was started again
-        meanwhile, the page opens again: the one you had can&apos;t send any more.
+        Brings a decision up in your tab and waits for you to press Send. <C>step</C> says which:{" "}
+        <C>angle</C>, <C>material</C>, <C>story</C>, <C>transcript</C> or <C>sketches</C>. A tab is
+        opened only when you have none.
       </>
     ),
     returns:
@@ -138,7 +138,7 @@ const filming: Tool[] = [
   {
     name: "wait_for_notes",
     takes: ["name"],
-    does: "Waits for you to send, from the Look page, what you would change in the draft. Sending notes never approves the film.",
+    does: "Brings the draft up in your tab and waits for you to send, from its Look page, what you would change in the draft. Sending notes never approves the film.",
     returns:
       "Each note with its frame, its beat, your words, what you pointed at and a picture of the frame with the note marked. A note about a whole scene, or some frames of the film, comes with that stretch and pictures along it. They are for that draft only.",
   },

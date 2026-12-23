@@ -62,8 +62,8 @@ export default function Sketches() {
             <>
               <P>
                 Every sketch is compiled, played and measured like a film, and it has to show what
-                you put in its beat. If one has a finding, they all go back to the agent: the page
-                opens only when every sketch is clean.
+                you put in its beat. If one has a finding, they all go back to the agent: you see
+                them only when every sketch is clean.
               </P>
               <P>
                 The agent also gets each sketch as one picture of its frames, to see what no rule

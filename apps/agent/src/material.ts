@@ -28,6 +28,19 @@ const NOT_IN_FILMS = new Set(["button", "nav", "input"]);
 /** Pictures smaller than this on both sides are icons, not material. */
 const SMALLEST = 160;
 
+/** What a component with no words of its own is called. */
+const NAMED: Record<string, string> = {
+  media: "A framed picture",
+  card: "A card",
+  canvas: "A graphic the page draws",
+  video: "A video",
+  button: "A button",
+  badge: "A badge",
+  pricing: "A price",
+  nav: "The page's menu",
+  code: "A block of code",
+};
+
 /** What of the page a film can show, as the person picks from it. */
 export function materialOf(dna: DnaLike): MaterialItem[] {
   const components = dna.components
@@ -35,7 +48,7 @@ export function materialOf(dna: DnaLike): MaterialItem[] {
     .map((c) => ({
       id: `${c.kind}-${c.id}`,
       kind: "component" as const,
-      label: c.text.trim().slice(0, 120) || c.kind,
+      label: c.text.trim().slice(0, 120) || (NAMED[c.kind] ?? "A piece of the page"),
       picture: c.png,
       size: `${String(Math.round(c.w))}x${String(Math.round(c.h))}`,
     }));
@@ -56,13 +69,13 @@ export function materialOf(dna: DnaLike): MaterialItem[] {
         ]
       : [],
   );
-  const images = dna.media.images.flatMap((i) =>
+  const images = dna.media.images.flatMap((i, n) =>
     i.file && (i.w >= SMALLEST || i.h >= SMALLEST)
       ? [
           {
             id: i.file,
             kind: "image" as const,
-            label: i.alt.trim() || "A picture on the page",
+            label: i.alt.trim() || `Picture ${String(n + 1)}`,
             picture: i.file,
             size: `${String(Math.round(i.w))}x${String(Math.round(i.h))}`,
           },

@@ -53,8 +53,9 @@ Reading the page takes a few minutes; the sketches and the draft, about a minute
 
 ## Your part
 
-The agent does the work and you make the decisions. Each one opens as a page in your browser: pick,
-press Send, and it goes straight back to your agent. You can also just answer in the chat.
+The agent does the work and you make the decisions, all in one tab of your browser. Pick, press Send,
+and it goes straight back to your agent. The page says what the agent is doing meanwhile, and goes to
+what comes next by itself once it is ready for you. You can also just answer in the chat.
 
 1. **What it says.** Two or three readings of your page, each in one sentence. Pick one, or rewrite it.
 2. **What it's made of.** Everything your page has that a film can show: its components, videos and
@@ -65,7 +66,7 @@ press Send, and it goes straight back to your agent. You can also just answer in
 
 Then the agent writes the film as code from the sketches you picked. The film is played and measured
 every few frames, and what breaks a rule (words cut, ink that doesn't read, material that isn't your
-page's) goes back to the agent to fix. Once it is clean, a draft opens on its Look page. Ask for
+page's) goes back to the agent to fix. Once it is clean, the draft comes up in the same tab. Ask for
 changes as often as you like; each one is a new draft.
 
 The final video, in full quality, renders only when you ask for it, and one step there is yours:

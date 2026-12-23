@@ -276,19 +276,31 @@ export function createContext(setup: Setup): ToolContext {
         ? { stamp: shownDraft(setup.workDir, name), apps: appsOf(setup.workDir, name) }
         : null;
     },
+    join(setup.workDir, ".pages.json"),
   );
+  const opens = (process.env.CUTSIDE_OPEN ?? process.env.MGV_OPEN ?? process.env.GTV_OPEN) !== "0";
   const ctx: ToolContext = {
     workDir: setup.workDir,
     command: setup.command,
     filmsOnly: setup.filmsOnly === true,
     // A run with no one watching (a script, a test) opens nothing: CUTSIDE_OPEN=0.
-    ...((process.env.CUTSIDE_OPEN ?? process.env.MGV_OPEN ?? process.env.GTV_OPEN) === "0"
-      ? {}
-      : { open: openFile }),
+    ...(opens ? { open: openFile } : {}),
+    // The tab they have goes to the page; a new one is opened only when there is none.
+    show: async (page) => {
+      if (page.startsWith("http:") && (await pages.show(page).catch(() => false))) return;
+      if (opens) openFile(page);
+    },
+    tell: (doing) => {
+      pages.tell(doing);
+    },
     // The proposal page sends the person's choice here; the agent waits for it.
     servePage: (reference, dir, kind = "film") => pages.serve(`${kind}:${reference}`, dir),
     brandsDir: setup.brandsDir,
-    publicDir,
+    // The pages are set in our own face, the first one too.
+    publicDir: async () => {
+      await ensurePageFaces(await publicDir(), log);
+      return publicDir();
+    },
     async auditScripts(html, scripts, text) {
       await installBrowser();
       return auditScripts(html, scripts, text);

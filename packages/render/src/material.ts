@@ -37,7 +37,7 @@ const css = `
   .kind + .kind { margin-top: 28px; } .kind > h3 { display: flex; gap: 6px; padding: 0 4px 10px; font: 500 14px/1.4 var(--sans); letter-spacing: 0; text-transform: none; } .kind > h3 span { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
   .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 12px; }
   .tool .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: 10px 8px; align-items: end; padding: 8px; }
-  .item .look { grid-column: 1 / -1; aspect-ratio: 4 / 3; display: grid; place-items: center; padding: 10px; overflow: hidden; min-height: 0; }
+  .item .look { grid-column: 1 / -1; aspect-ratio: 4 / 3; display: grid; place-items: center; padding: 10px; overflow: hidden; min-height: 0; background: #2b2b27; }
   .item .look :is(img, video) { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 6px; } .item .look video { width: 100%; height: 100%; } .item .none { color: var(--muted); font-size: 13px; }
   .item .about { min-width: 0; padding: 0 4px 2px; align-self: center; } .item .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 1.4; }
   @media (max-width: 819px) { .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .tool .item { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; } }`;
@@ -94,7 +94,6 @@ const script = `
     const MOST = ${String(MOST_MATERIAL)};
     const box = (id) => [...form.querySelectorAll('input[name="picked"]')].find((x) => x.value === id);
     const page = {
-      sent: "Sent. Your agent tells the story with what you picked.",
       picked: (x) => {
         if (x.checked && order.length >= MOST) { x.checked = false; full = true; return; }
         full = false; order = order.filter((id) => id !== x.value); if (x.checked) order.push(x.value);
