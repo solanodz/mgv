@@ -432,7 +432,7 @@ function Ending() {
   );
 }
 /** The title as the page breaks it. */
-const titleLines = pageWords.title.replace(" from", "\nfrom").split("\n");
+const titleLines = pageWords.title.replace(" with", "\nwith").split("\n");
 
 const drawn: Record<SceneId, () => ReactNode> = {
   page: Page,
@@ -448,7 +448,7 @@ const opens: Partial<Record<SceneId, (k: number) => CSSProperties>> = {
   pieces: (k) => ({
     clipPath: `inset(${String(mix(bar.top, 0, k))}px ${String(mix(EDGE, 0, k))}px ${String(mix(EDGE, 0, k))}px ${String(mix(bar.left, 0, k))}px round ${String(mix(90, 0, k))}px)`,
   }),
-  // The white frame the page's own camera flies into.
+  // A white frame that opens from the middle.
   ending: (k) => ({
     clipPath: `inset(${String(mix(H / 2, 0, k))}px ${String(mix(W / 2, 0, k))}px)`,
   }),

@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "mgv": {
+    "cutside": {
       "command": "node",
       "args": ["apps/agent/scripts/mcp.ts"]
     }

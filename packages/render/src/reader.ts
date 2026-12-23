@@ -12,7 +12,7 @@ import puppeteer, { type Browser } from "puppeteer-core";
 import { assertPublicUrl, guardPage, publicFetch } from "./public-url.js";
 
 /** The command a person runs once, before an agent uses the tool. */
-let setupCommand = "npx -y @solanodz/mgv setup";
+let setupCommand = "npx -y cutside setup";
 
 let mayDownload = true;
 

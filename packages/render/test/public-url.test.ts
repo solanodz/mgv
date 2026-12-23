@@ -3,6 +3,7 @@ import { isPrivateIp, refusePublicUrl } from "../src/public-url.js";
 
 describe("extraction only visits the public web", () => {
   afterEach(() => {
+    delete process.env.CUTSIDE_ALLOW_LOCAL;
     delete process.env.MGV_ALLOW_LOCAL;
     delete process.env.GOOD_TASTE_ALLOW_LOCAL;
   });
@@ -40,13 +41,16 @@ describe("extraction only visits the public web", () => {
   });
 
   it("lets a person allow local addresses for their own site", async () => {
-    process.env.MGV_ALLOW_LOCAL = "1";
+    process.env.CUTSIDE_ALLOW_LOCAL = "1";
     expect(await refusePublicUrl("http://localhost:3000")).toBeNull();
     expect(await refusePublicUrl("file:///etc/passwd")).not.toBeNull();
   });
 
-  it("still takes the setting's name from before the tool was mgv", async () => {
-    process.env.GOOD_TASTE_ALLOW_LOCAL = "1";
-    expect(await refusePublicUrl("http://localhost:3000")).toBeNull();
-  });
+  it.each(["MGV_ALLOW_LOCAL", "GOOD_TASTE_ALLOW_LOCAL"])(
+    "still takes the setting as %s, its name from before",
+    async (old) => {
+      process.env[old] = "1";
+      expect(await refusePublicUrl("http://localhost:3000")).toBeNull();
+    },
+  );
 });

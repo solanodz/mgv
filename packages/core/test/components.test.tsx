@@ -736,6 +736,6 @@ describe("visual contract", () => {
   });
 
   it("LogoReveal without src shows the accessible placeholder wordmark", () => {
-    expect(renderToStaticMarkup(<LogoReveal progress={1} />)).toContain('aria-label="mgv"');
+    expect(renderToStaticMarkup(<LogoReveal progress={1} />)).toContain('aria-label="cutside"');
   });
 });

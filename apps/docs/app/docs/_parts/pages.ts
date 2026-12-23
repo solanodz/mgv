@@ -1,10 +1,13 @@
+import type { Maker } from "../../_landing/things";
+
 /** The pages of the docs, in the order they are read: the sidebar, and what comes next. */
 export const groups = [
   {
     name: "Start",
     pages: [
-      { href: "/docs", label: "Overview" },
-      { href: "/docs/setup", label: "Set it up" },
+      { href: "/docs", label: "How it works" },
+      { href: "/docs/pieces", label: "Pieces" },
+      { href: "/docs/setup", label: "Set up" },
     ],
   },
   {
@@ -33,3 +36,21 @@ export const groups = [
 export type Href = (typeof groups)[number]["pages"][number]["href"];
 
 export const pages: readonly { href: Href; label: string }[] = groups.flatMap((g) => [...g.pages]);
+
+/** The thing that stands for each page, over its title: one of those that float on the landing. */
+export const things: Record<Href, Maker> = {
+  "/docs": "clapper",
+  "/docs/pieces": "swatches",
+  "/docs/setup": "address",
+  "/docs/extraction": "page",
+  "/docs/message": "megaphone",
+  "/docs/material": "picture",
+  "/docs/story": "story",
+  "/docs/sketches": "sketches",
+  "/docs/film": "terminal",
+  "/docs/checks": "lens",
+  "/docs/render": "player",
+  "/docs/tools": "dial",
+  "/docs/files": "strip",
+  "/docs/repo": "timeline",
+};

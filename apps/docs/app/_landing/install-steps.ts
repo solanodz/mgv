@@ -1,6 +1,6 @@
 import { ask } from "./ask";
 
-const setup = "npx -y @solanodz/mgv setup";
+const setup = "npx -y cutside setup";
 
 /** One thing to copy: where it goes and what it says. */
 export type Step = {
@@ -15,18 +15,18 @@ export type Step = {
 const config = {
   Codex: {
     where: "In ~/.codex/config.toml",
-    text: `[mcp_servers.mgv]
+    text: `[mcp_servers.cutside]
 command = "npx"
-args = ["-y", "@solanodz/mgv"]
+args = ["-y", "cutside"]
 tool_timeout_sec = 900`,
   },
   Cursor: {
     where: "In .cursor/mcp.json",
     text: `{
   "mcpServers": {
-    "mgv": {
+    "cutside": {
       "command": "npx",
-      "args": ["-y", "@solanodz/mgv"]
+      "args": ["-y", "cutside"]
     }
   }
 }`,
@@ -36,7 +36,7 @@ tool_timeout_sec = 900`,
 /** What it takes with each agent, the same as in the docs (app/docs/setup). */
 export function stepsFor(agent: string, site: string): Step[] {
   if (agent === "Claude Code") {
-    const before = `${setup} &&\nclaude mcp add mgv -- npx -y @solanodz/mgv &&\nclaude '${ask.before}`;
+    const before = `${setup} &&\nclaude mcp add cutside -- npx -y cutside &&\nclaude '${ask.before}`;
     const after = `${ask.after}'`;
     return [
       {

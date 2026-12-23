@@ -11,12 +11,15 @@ import { dirname, join } from "node:path";
  * running as the same user with access to the whole home folder: nothing on one machine can.
  */
 export const sealKeyFile = () => {
-  const asked = process.env.MGV_SEAL_KEY ?? process.env.GOOD_TASTE_SEAL_KEY;
+  const asked =
+    process.env.CUTSIDE_SEAL_KEY ?? process.env.MGV_SEAL_KEY ?? process.env.GOOD_TASTE_SEAL_KEY;
   if (asked) return asked;
-  const file = join(homedir(), ".config", "mgv", "seal.key");
-  // mgv was good-taste-videos: a key made then still seals, so what was approved stays approved.
-  const before = join(homedir(), ".config", "good-taste-videos", "seal.key");
-  return !existsSync(file) && existsSync(before) ? before : file;
+  // Cutside was mgv, and good-taste-videos before: a key made then still seals, so what was
+  // approved stays approved.
+  const [file, ...before] = ["cutside", "mgv", "good-taste-videos"].map((name) =>
+    join(homedir(), ".config", name, "seal.key"),
+  ) as [string, ...string[]];
+  return [file, ...before].find((f) => existsSync(f)) ?? file;
 };
 
 function key(): Buffer {

@@ -3,7 +3,7 @@ import { Footer } from "./_landing/footer";
 import { Install } from "./_landing/install";
 import { Nav } from "./_landing/nav";
 import { Point } from "./_landing/point";
-import { Showreel } from "./_landing/showreel";
+import { Wheel } from "./_landing/wheel";
 
 export default function Page() {
   return (
@@ -13,7 +13,7 @@ export default function Page() {
       <main id="main">
         <Flight />
         <Point />
-        <Showreel />
+        <Wheel />
         <Install />
       </main>
       <Footer />

@@ -1952,7 +1952,7 @@ export async function lookAtVideo(ctx: ToolContext, reference: string, src: stri
   writeFileSync(
     entry,
     `import { AbsoluteFill, OffthreadVideo } from "remotion";
-import { asset, colors } from "mgv:brand";
+import { asset, colors } from "cutside:brand";
 export const meta = { durationInFrames: ${String(Math.max(1, Math.round(seconds * 30) - 2))}, fps: 30, width: ${String(width)}, height: ${String(height)} };
 export default function Look() {
   return (
@@ -2089,7 +2089,7 @@ export async function separateVideo(
 
 /** How a film written as code is shaped, said to the agent with every answer that needs it. */
 export const CODE_FILM_SHAPE =
-  'film.tsx default-exports the film\'s component and exports meta = { durationInFrames, fps, width, height } and beats = [{ id, from, to }] (frames). It imports only react, remotion, "mgv:kit" and "mgv:brand" (the page\'s colors, faces, files and asset()).';
+  'film.tsx default-exports the film\'s component and exports meta = { durationInFrames, fps, width, height } and beats = [{ id, from, to }] (frames). It imports only react, remotion, "cutside:kit" and "cutside:brand" (the page\'s colors, faces, files and asset()).';
 
 /**
  * Saves a film written as code: its source as film.tsx, compiled with the page's brand into one

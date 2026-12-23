@@ -1,4 +1,4 @@
-# mgv
+# Cutside
 
 Motion graphics films made from your own web page, through your agent. Every word, color, face and picture
 in the film comes from the page; rules check every film; and nothing renders until you approve it.
@@ -9,17 +9,17 @@ Needs Node 22.6 or later. First, once, install the browser the tool renders with
 an agent's tool call can't wait for it):
 
 ```sh
-npx -y @solanodz/mgv setup
+npx -y cutside setup
 ```
 
 Then add it to your agent as an MCP server.
 
-**Claude Code**: run `claude mcp add mgv -- npx -y @solanodz/mgv`, or put this in
+**Claude Code**: run `claude mcp add cutside -- npx -y cutside`, or put this in
 `.mcp.json`. **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`.cursor/mcp.json`)
 take the same:
 
 ```json
-{ "mcpServers": { "mgv": { "command": "npx", "args": ["-y", "@solanodz/mgv"] } } }
+{ "mcpServers": { "cutside": { "command": "npx", "args": ["-y", "cutside"] } } }
 ```
 
 **VS Code** (`.vscode/mcp.json`):
@@ -27,7 +27,7 @@ take the same:
 ```json
 {
   "servers": {
-    "mgv": { "type": "stdio", "command": "npx", "args": ["-y", "@solanodz/mgv"] }
+    "cutside": { "type": "stdio", "command": "npx", "args": ["-y", "cutside"] }
   }
 }
 ```
@@ -36,15 +36,15 @@ take the same:
 a tool by default:
 
 ```toml
-[mcp_servers.mgv]
+[mcp_servers.cutside]
 command = "npx"
-args = ["-y", "@solanodz/mgv"]
+args = ["-y", "cutside"]
 tool_timeout_sec = 900
 ```
 
 Then tell your agent:
 
-> Use mgv to make a motion graphics film from https://your-site.com. Before you start, ask me how
+> Use Cutside to make a motion graphics film from https://your-site.com. Before you start, ask me how
 > long it should be, in which format, and if I have music. Show me the options at each step and wait
 > for me to pick. Render the final only when I say so.
 
@@ -72,19 +72,19 @@ approving it. Your agent asks you in its own window, where the model can't answe
 your agent can't ask, run it yourself in a terminal, after looking:
 
 ```sh
-npx @solanodz/mgv approve <name>   # after watching the draft on its Look page
+npx cutside approve <name>   # after watching the draft on its Look page
 ```
 
 It asks you to type the name back. If the film changes after your yes, you are asked again.
 
 ## Where things live
 
-- `~/.mgv` (or `MGV_HOME`): videos, page extractions and the render bundle.
-- `~/.config/mgv/seal.key` (or `MGV_SEAL_KEY`): the key your approvals are
+- `~/.cutside` (or `CUTSIDE_HOME`): videos, page extractions and the render bundle.
+- `~/.config/cutside/seal.key` (or `CUTSIDE_SEAL_KEY`): the key your approvals are
   sealed with. An approval written by hand, without it, doesn't count.
 
 Only public http(s) pages are read. To read your own site on localhost while you build it, add
-`"env": { "MGV_ALLOW_LOCAL": "1" }` to the server in your MCP config.
+`"env": { "CUTSIDE_ALLOW_LOCAL": "1" }` to the server in your MCP config.
 
 ## Rendering and Remotion
 
@@ -95,5 +95,5 @@ for whether that applies to you.
 
 ## License
 
-[MIT](LICENSE.md). It covers mgv's own code. Remotion and the other packages keep their licenses, and
+[MIT](LICENSE.md). It covers Cutside's own code. Remotion and the other packages keep their licenses, and
 a page's words, pictures and marks stay their owner's: make films of pages you have the right to use.

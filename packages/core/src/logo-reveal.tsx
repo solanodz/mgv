@@ -31,7 +31,7 @@ export type LogoRevealProps = {
 export const logoRevealTiming: Timing = { mode: "enter", enterFrames: 36, driver: "linear" };
 
 // TODO(brand): replace the placeholder wordmark with the final logo (`src` prop).
-const PLACEHOLDER_NAME = "mgv";
+const PLACEHOLDER_NAME = "cutside";
 
 export function LogoReveal({
   src,

@@ -1,5 +1,5 @@
 /**
- * The mgv mark: the end of an address, `://`, that starts moving and becomes a play button.
+ * The Cutside mark: the end of an address, `://`, that starts moving and becomes a play button.
  * Every piece leans the same way. Each is a polygon drawn with a round stroke of `MARK_ROUND`
  * in its own ink, which is what softens its corners.
  */

@@ -49,7 +49,7 @@ import {
 declare const PACKAGE_VERSION: string | undefined;
 
 /** What a client shows its agent about the server before any tool: the one way a film is made. */
-const INSTRUCTIONS = `mgv makes a promo film of a web page from that page's own material: its words, colors, faces, images, videos and components, and any video the person gives you for it. Nothing else goes in, no templates and no stock parts.
+const INSTRUCTIONS = `Cutside makes a promo film of a web page from that page's own material: its words, colors, faces, images, videos and components, and any video the person gives you for it. Nothing else goes in, no templates and no stock parts.
 
 The flow, always in this order:
 1. extract_reference with the page's URL. Read its guide: it says how a film is written.
@@ -132,7 +132,7 @@ function personAt(server: McpServer): Person {
 export function createServer(ctx: ToolContext): McpServer {
   const server = new McpServer(
     {
-      name: "mgv",
+      name: "cutside",
       // The package's version where it is built into one; the repo's own server has none.
       version: typeof PACKAGE_VERSION === "string" ? PACKAGE_VERSION : "0.0.0",
     },
@@ -518,7 +518,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "separate_video",
     {
       description:
-        "Takes a video of the material apart: each person, and each thing that stands out, alone with transparency, and what is behind them with the hole filled in. A film can then put words or graphics behind a person (<Layered> in mgv:kit), or part the layers as the camera moves. Returns the subjects, the room each takes up, and a picture of the layers to look at. It works on this machine: on a Mac with macOS 14 or later it takes about five times the video's length; on Windows, Linux and older Macs twenty times or more, and the first time it downloads its models (67 MB), so tell the person before. There only people are found by themselves: give any object in things. The film still plays the video whole, and apart only in the frames that use it; on the draft the person can pick whoever is in it, move them, resize them or say what to change.",
+        "Takes a video of the material apart: each person, and each thing that stands out, alone with transparency, and what is behind them with the hole filled in. A film can then put words or graphics behind a person (<Layered> in cutside:kit), or part the layers as the camera moves. Returns the subjects, the room each takes up, and a picture of the layers to look at. It works on this machine: on a Mac with macOS 14 or later it takes about five times the video's length; on Windows, Linux and older Macs twenty times or more, and the first time it downloads its models (67 MB), so tell the person before. There only people are found by themselves: give any object in things. The film still plays the video whole, and apart only in the frames that use it; on the draft the person can pick whoever is in it, move them, resize them or say what to change.",
       inputSchema: {
         reference: z.string().describe("The extraction's name."),
         src: z
@@ -553,7 +553,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "get_film_craft",
     {
       description:
-        "How a film is written here, before any sketch: motion graphics in code, made of the page's own material. The file's shape, what mgv:brand and mgv:kit give, the craft (type as the lead, components redrawn to act, shapes and color, no cuts, rhythm), what the frames are checked for, and a worked example made by hand.",
+        "How a film is written here, before any sketch: motion graphics in code, made of the page's own material. The file's shape, what cutside:brand and cutside:kit give, the craft (type as the lead, components redrawn to act, shapes and color, no cuts, rhythm), what the frames are checked for, and a worked example made by hand.",
       inputSchema: {},
     },
     () => ({ content: [{ type: "text" as const, text: CRAFT }] }),

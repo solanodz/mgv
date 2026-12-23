@@ -8,15 +8,15 @@ const groups = [
   {
     name: "Product",
     links: [
-      ["/#how", "How it works"],
-      ["/examples", "Examples"],
-      ["/#start", "Set up"],
+      ["/docs", "How it works"],
+      ["/docs/pieces", "Pieces"],
+      ["/docs/setup", "Set up"],
     ],
   },
   {
     name: "Docs",
     links: [
-      ["/docs", "Overview"],
+      ["/docs/render", "Asking for changes"],
       ["/docs/sketches", "How it moves"],
       ["/docs/checks", "What is checked"],
     ],
@@ -25,17 +25,17 @@ const groups = [
     name: "Open source",
     links: [
       [REPO, "GitHub"],
-      ["https://www.npmjs.com/package/@solanodz/mgv", "npm"],
+      ["https://www.npmjs.com/package/cutside", "npm"],
       [`${REPO}/blob/main/LICENSE`, "MIT license"],
     ],
   },
 ] as const;
 
-const about = "Motion graphics films made from a web page, through your own agent.";
+const about = "Videos made from your page and your own footage, with the agent you already use.";
 
 /**
  * The end of every page: the idea once more with the way in, everywhere else there is to go, and
- * the name in the hero's pixels, standing on the last line.
+ * the mark and the name in the hero's pixels, standing on the last line.
  */
 export function Footer() {
   return (
@@ -43,12 +43,12 @@ export function Footer() {
       <div className="flex flex-col gap-12 px-4 pt-12 pb-10 sm:px-8 sm:pt-16 lg:flex-row lg:justify-between lg:gap-20 lg:pb-16">
         <div className="flex flex-col items-start gap-6">
           <p className="font-display text-[32px] leading-[1.02] font-bold tracking-[-0.035em] text-text sm:text-[40px]">
-            <span className="block">Your page already</span>
-            has a film in it.
+            <span className="block">Your agent makes it.</span>
+            You’re in between.
           </p>
           <p className="max-w-[34ch] text-body text-pretty text-muted">{about}</p>
           <Action href="/#start">
-            Make a film <Arrow />
+            Make a video <Arrow />
           </Action>
         </div>
 

@@ -71,8 +71,9 @@ export const HOST_MODULES: Record<string, unknown> = {
   react: React,
   "react/jsx-runtime": jsx,
   remotion: lent,
+  "cutside:kit": kit,
+  // Its names in films compiled before the tool was Cutside.
   "mgv:kit": kit,
-  // Its name in films compiled before the tool was mgv.
   "gtv:kit": kit,
 };
 

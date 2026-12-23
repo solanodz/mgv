@@ -81,8 +81,8 @@ const site = createServer((req, res) => {
 const SECONDS = 4;
 const FRAMES = SECONDS * 30;
 const IMPORTS = `import { AbsoluteFill, OffthreadVideo, Sequence } from "remotion";
-import { Rise, useEnter } from "mgv:kit";
-import { asset, colors, type } from "mgv:brand";
+import { Rise, useEnter } from "cutside:kit";
+import { asset, colors, type } from "cutside:brand";
 `;
 /** One line of the page, set big; the second one over the page's video. */
 const scene = (line: number, way: "rise" | "enter", video: string) => {
@@ -257,22 +257,22 @@ try {
   const { version } = JSON.parse(readFileSync(join(agent, "pkg", "package.json"), "utf8")) as {
     version: string;
   };
-  console.log(`Installing mgv ${version} in an empty folder…`);
+  console.log(`Installing cutside ${version} in an empty folder…`);
   writeFileSync(join(user, "package.json"), '{ "private": true }\n');
   const tarball = join(root, "package.tgz");
-  cpSync(join(agent, `solanodz-mgv-${version}.tgz`), tarball);
+  cpSync(join(agent, `cutside-${version}.tgz`), tarball);
   runTool("npm", ["install", "--no-audit", "--no-fund", tarball], {
     cwd: user,
     stdio: "pipe",
   });
 
-  const cli = join(user, "node_modules", "@solanodz", "mgv", "cli.js");
+  const cli = join(user, "node_modules", "cutside", "cli.js");
   const env = {
     ...(process.env as Record<string, string>),
-    MGV_HOME: home,
-    MGV_SEAL_KEY: join(root, "seal.key"),
-    MGV_ALLOW_LOCAL: "1",
-    MGV_OPEN: "0",
+    CUTSIDE_HOME: home,
+    CUTSIDE_SEAL_KEY: join(root, "seal.key"),
+    CUTSIDE_ALLOW_LOCAL: "1",
+    CUTSIDE_OPEN: "0",
   };
   if (values.browser) symlinkSync(resolve(values.browser), join(home, "browser", "node_modules"));
   else execFileSync("node", [cli, "setup"], { cwd: user, env, stdio: "inherit" });

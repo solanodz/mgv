@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
 import { layersIn } from "./footage.ts";
 
-/** What a film may import, besides "mgv:brand". */
-export const HOST_IMPORTS = ["react", "react/jsx-runtime", "remotion", "mgv:kit"] as const;
+/** What a film may import, besides "cutside:brand". */
+export const HOST_IMPORTS = ["react", "react/jsx-runtime", "remotion", "cutside:kit"] as const;
 /** Kept in step with @repo/video's HOST_GLOBAL. */
 const HOST_GLOBAL = "__gtvHost";
 
@@ -66,7 +66,7 @@ export function assetsOf(dir: string): Record<string, string[]> {
   return out;
 }
 
-/** "mgv:brand": the page's colors, faces (loaded before the first frame) and files. */
+/** "cutside:brand": the page's colors, faces (loaded before the first frame) and files. */
 export function brandModule(dir: string, reference: string): string {
   const dna = readDna(dir);
   const m = dna.measured ?? {};
@@ -131,17 +131,17 @@ function hostPlugin(brand: string, entry: string): Plugin {
     setup(b) {
       b.onResolve({ filter: /.*/ }, (args) => {
         if (args.kind === "entry-point") return null;
-        // Films written before the tool was mgv import "gtv:kit" and "gtv:brand".
-        const path = args.path.replace(/^gtv:/, "mgv:");
-        if (path === "mgv:film" && args.importer === "<stdin>") return { path: entry };
-        if (path === "mgv:brand") return { path: "brand", namespace: "gtv-brand" };
+        // Films written before the tool was Cutside import "mgv:kit" or "gtv:kit", and their brand.
+        const path = args.path.replace(/^(mgv|gtv):/, "cutside:");
+        if (path === "cutside:film" && args.importer === "<stdin>") return { path: entry };
+        if (path === "cutside:brand") return { path: "brand", namespace: "gtv-brand" };
         if ((HOST_IMPORTS as readonly string[]).includes(path))
           return { path, namespace: "gtv-host" };
         // The brand module's own import of remotion resolves above; anything else is refused.
         return {
           errors: [
             {
-              text: `A film may import only ${[...HOST_IMPORTS, "mgv:brand"].join(", ")}: not "${args.path}". Write it in the film, or use what those give.`,
+              text: `A film may import only ${[...HOST_IMPORTS, "cutside:brand"].join(", ")}: not "${args.path}". Write it in the film, or use what those give.`,
             },
           ],
         };
@@ -174,9 +174,9 @@ export async function compileFilm(
     const r = await build({
       // The brand comes first, whether the film imports it or not: it loads the page's faces.
       stdin: {
-        contents: `import "mgv:brand";
-import * as film from "mgv:film";
-export * from "mgv:film";
+        contents: `import "cutside:brand";
+import * as film from "cutside:film";
+export * from "cutside:film";
 export default film.default;`,
         resolveDir: dirname(entry),
         loader: "js",

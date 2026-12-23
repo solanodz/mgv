@@ -7,6 +7,8 @@ const TICKS = 15;
 const DETAIL = 1.15;
 /** They are drawn this much larger, and the middle of each square is taken: no soft edges. */
 const OVER = 3;
+/** Whether things are in their colors from the start, or gray until they are pointed at. */
+const COLORED: boolean = true;
 /** How far from the pointer things get their color, in px. */
 const REACH = 95;
 /** Every so many seconds, one of those at hand gets its color by itself. */
@@ -188,7 +190,10 @@ export function flightScene(canvas: HTMLCanvasElement): Drawing {
     one.tick = -1;
   };
 
-  /** Gives color to what is by the pointer or under the sweep, and takes it back pixel by pixel. */
+  /**
+   * Gives color to what is by the pointer or under the sweep, and takes it back pixel by pixel.
+   * With `COLORED` they all have theirs from the start.
+   */
   const tint = (
     { i }: One,
     grid: Grid,
@@ -196,6 +201,18 @@ export function flightScene(canvas: HTMLCanvasElement): Drawing {
     mouse: { x: number; y: number } | null,
   ) => {
     const { w, h, much, sent } = grid;
+    const send = () => {
+      gl.bindTexture(gl.TEXTURE_2D, grid.touch);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, sent);
+    };
+    if (COLORED) {
+      if (!grid.lively) return;
+      grid.lively = false;
+      sent.fill(255);
+      send();
+      return;
+    }
     const { left, top, unit, swept, passed } = how;
     const reach = REACH * dense;
     const close =
@@ -227,9 +244,7 @@ export function flightScene(canvas: HTMLCanvasElement): Drawing {
       some ||= has > 0;
     }
     grid.lively = some;
-    gl.bindTexture(gl.TEXTURE_2D, grid.touch);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, sent);
+    send();
   };
 
   const scene: Drawing = {

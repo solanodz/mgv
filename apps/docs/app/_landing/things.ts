@@ -1,4 +1,4 @@
-/** Everything that floats. Whatever draws the flight has to know how to draw each of these. */
+/** Everything that can be drawn in pixels: what floats in the flight, and what the draft shows. */
 export type Maker =
   | "clapper"
   | "address"
@@ -13,17 +13,14 @@ export type Maker =
   | "toggle"
   | "ampersand"
   | "swatches"
-  | "invoice"
   | "picture"
   | "curve"
   | "story"
   | "bubble"
   | "dial"
   | "sketches"
-  | "keyframe"
   | "megaphone"
   | "terminal"
-  | "braces"
   | "check"
   | "lens"
   | "timeline";
@@ -78,166 +75,133 @@ export type Thing = Place & {
 /**
  * What floats along the flight, each beside what it is about. At the title, all of it: an address
  * goes in, its page comes apart, and a film comes out. Then what a page brings, what the person
- * decides, and what the agent writes and checks.
+ * decides, and what the agent writes and checks. They keep clear of the words, at heights and
+ * distances of their own so that they don't read as rows.
  */
 export const things: Thing[] = [
   {
     make: "clapper",
     name: "Clapperboard",
-    ...{ stop: 0, behind: 0, depth: 0.5, x: -39.5, y: -27, w: 12 },
-    phone: { x: -34, y: -32.5, w: 22 },
+    ...{ stop: 0, behind: 0, depth: 0.5, x: -37, y: -35.5, w: 12 },
+    phone: { x: -33, y: -35.5, w: 21 },
   },
   {
     make: "address",
     name: "Address bar",
-    ...{ stop: 0, behind: 0, depth: 0.85, x: -14, y: -33, w: 19 },
-  },
-  {
-    make: "strip",
-    name: "Film strip",
-    ...{ stop: 0, behind: 0, depth: 0.95, x: 14.5, y: -32, w: 16 },
+    ...{ stop: 0, behind: 0, depth: 0.85, x: -10, y: -29.5, w: 18 },
   },
   {
     make: "letters",
     name: "Type",
-    ...{ stop: 0, behind: 0, depth: 0.62, x: 39, y: -29, w: 14 },
-    phone: { x: 31, y: -32, w: 27 },
-  },
-  {
-    make: "reel",
-    name: "Film reel",
-    ...{ stop: 0, behind: 0, depth: 0.72, x: -41, y: 17, w: 11 },
-    phone: { x: -34, y: 41, w: 23 },
-  },
-  {
-    make: "page",
-    name: "Web page, in pieces",
-    ...{ stop: 0, behind: 0, depth: 0.55, x: -27, y: 35, w: 11 },
+    ...{ stop: 0, behind: 0, depth: 0.62, x: 32, y: -34.5, w: 14 },
+    phone: { x: 26, y: -31.5, w: 26 },
   },
   {
     make: "pin",
     name: "Note",
-    ...{ stop: 0, behind: 0, depth: 0.9, x: 0.5, y: 41, w: 6.5 },
+    ...{ stop: 0, behind: 0, depth: 0.9, x: -40, y: 9, w: 7 },
   },
   {
     make: "player",
     name: "The film",
-    ...{ stop: 0, behind: 0, depth: 0.6, x: 28, y: 35, w: 16 },
-    phone: { x: 1, y: 40.5, w: 26 },
+    ...{ stop: 0, behind: 0, depth: 0.6, x: -21, y: 37.5, w: 17 },
+    phone: { x: -22, y: 40.5, w: 30 },
   },
   {
     make: "cursor",
     name: "Cursor",
-    ...{ stop: 0, behind: 0, depth: 0.45, x: 42, y: 15, w: 9 },
-    phone: { x: 36, y: 41, w: 15 },
+    ...{ stop: 0, behind: 0, depth: 0.45, x: 38, y: 24, w: 9.5 },
+    phone: { x: 27, y: 37, w: 17 },
   },
 
   {
+    make: "page",
+    name: "Web page, in pieces",
+    ...{ stop: 1, behind: 0.5, depth: 0.6, x: 41, y: 9, w: 11 },
+  },
+  {
     make: "words",
     name: "Its words",
-    ...{ stop: 1, behind: 0.45, depth: 0.7, x: -33, y: -31.5, w: 14.5 },
-    phone: { x: -23, y: -29, w: 42 },
+    ...{ stop: 1, behind: 0.45, depth: 0.7, x: -28, y: -34.5, w: 14.5 },
+    phone: { x: -25, y: -32, w: 40 },
   },
   {
     make: "toggle",
     name: "A component",
-    ...{ stop: 1, behind: 0.6, depth: 0.7, x: 6, y: -34, w: 10 },
-    phone: { x: 4, y: 25, w: 25 },
-  },
-  {
-    make: "ampersand",
-    name: "Its type",
-    ...{ stop: 1, behind: 0.4, depth: 0.6, x: 36, y: -27, w: 10 },
-    phone: { x: 30, y: -29, w: 25 },
+    ...{ stop: 1, behind: 0.6, depth: 0.65, x: 36, y: -27, w: 11.5 },
+    phone: { x: 30, y: -26.5, w: 25 },
   },
   {
     make: "swatches",
     name: "Its colors",
-    ...{ stop: 1, behind: 0.5, depth: 0.7, x: -36, y: 27, w: 13 },
-    phone: { x: -31, y: 31, w: 28 },
-  },
-  {
-    make: "invoice",
-    name: "A card of the page",
-    ...{ stop: 1, behind: 0.55, depth: 0.8, x: -12, y: 38, w: 9 },
+    ...{ stop: 1, behind: 0.5, depth: 0.7, x: -38, y: 22, w: 13 },
+    phone: { x: -32, y: 27, w: 26 },
   },
   {
     make: "picture",
     name: "Its pictures",
-    ...{ stop: 1, behind: 0.4, depth: 0.65, x: 34, y: 28, w: 12 },
-    phone: { x: 32, y: 33, w: 26 },
+    ...{ stop: 1, behind: 0.4, depth: 0.65, x: 15, y: 36, w: 12 },
+    phone: { x: 26, y: 35, w: 27 },
   },
 
   {
     make: "curve",
     name: "How it moves",
-    ...{ stop: 2, behind: 0.45, depth: 0.7, x: -35, y: -29, w: 12 },
-    phone: { x: -30, y: -30, w: 30 },
+    ...{ stop: 2, behind: 0.45, depth: 0.7, x: -38, y: -26, w: 12 },
+    phone: { x: -32, y: -27, w: 27 },
   },
   {
     make: "story",
     name: "The story, beat by beat",
-    ...{ stop: 2, behind: 0.6, depth: 0.75, x: -3, y: -30, w: 15 },
+    ...{ stop: 2, behind: 0.6, depth: 0.75, x: -9, y: -33, w: 15 },
   },
   {
     make: "bubble",
     name: "What you ask for",
-    ...{ stop: 2, behind: 0.5, depth: 0.65, x: 30, y: -30, w: 13 },
-    phone: { x: 29, y: -29, w: 27 },
-  },
-  {
-    make: "dial",
-    name: "A dial",
-    ...{ stop: 2, behind: 0.4, depth: 0.7, x: -39, y: 5, w: 10.5 },
-    phone: { x: 3, y: 38, w: 21 },
+    ...{ stop: 2, behind: 0.5, depth: 0.65, x: 29, y: -31, w: 13 },
+    phone: { x: 26, y: -32, w: 28 },
   },
   {
     make: "sketches",
     name: "Two ways to choose from",
-    ...{ stop: 2, behind: 0.45, depth: 0.6, x: -25, y: 34, w: 18 },
-    phone: { x: -25, y: 27, w: 42 },
-  },
-  {
-    make: "keyframe",
-    name: "A keyframe",
-    ...{ stop: 2, behind: 0.65, depth: 0.7, x: 11, y: 38, w: 11 },
+    ...{ stop: 2, behind: 0.45, depth: 0.6, x: -27, y: 36, w: 18 },
+    phone: { x: -23, y: 33, w: 42 },
   },
   {
     make: "megaphone",
     name: "Megaphone",
-    ...{ stop: 2, behind: 0.4, depth: 0.55, x: 36, y: 22, w: 14 },
-    phone: { x: 30, y: 29, w: 30 },
+    ...{ stop: 2, behind: 0.4, depth: 0.55, x: 38, y: 20, w: 14 },
+    phone: { x: 32, y: 25, w: 28 },
   },
 
   {
-    make: "terminal",
-    name: "Your agent, at work",
-    ...{ stop: 3, behind: 0.45, depth: 0.7, x: -33, y: -31.5, w: 16 },
-    phone: { x: -22, y: -29, w: 44 },
+    make: "reel",
+    name: "Film reel",
+    ...{ stop: 3, behind: 0.5, depth: 0.65, x: 42, y: 5, w: 10 },
   },
   {
-    make: "braces",
-    name: "Code",
-    ...{ stop: 3, behind: 0.6, depth: 0.75, x: 8, y: -34, w: 11 },
-    phone: { x: 2, y: 40, w: 21 },
+    make: "terminal",
+    name: "Your agent, at work",
+    ...{ stop: 3, behind: 0.45, depth: 0.7, x: -30, y: -34, w: 16 },
+    phone: { x: -24, y: -32, w: 42 },
   },
   {
     make: "check",
     name: "A check, passed",
-    ...{ stop: 3, behind: 0.45, depth: 0.6, x: 36, y: -29, w: 9.5 },
-    phone: { x: 31, y: -29, w: 23 },
+    ...{ stop: 3, behind: 0.45, depth: 0.6, x: 23, y: -33, w: 9 },
+    phone: { x: 32, y: -27, w: 21 },
   },
   {
     make: "lens",
     name: "A lens, measuring",
-    ...{ stop: 3, behind: 0.45, depth: 0.65, x: -34, y: 28, w: 11 },
-    phone: { x: -30, y: 28, w: 27 },
+    ...{ stop: 3, behind: 0.45, depth: 0.65, x: -39, y: 21, w: 11 },
+    phone: { x: -33, y: 26, w: 25 },
   },
   {
     make: "timeline",
     name: "The timeline",
-    ...{ stop: 3, behind: 0.45, depth: 0.7, x: 28, y: 33, w: 21 },
-    phone: { x: 23, y: 26, w: 40 },
+    ...{ stop: 3, behind: 0.45, depth: 0.7, x: 16, y: 36, w: 21 },
+    phone: { x: 20, y: 33, w: 42 },
   },
 ];
 

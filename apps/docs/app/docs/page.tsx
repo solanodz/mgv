@@ -4,9 +4,9 @@ import { Path } from "./_parts/path";
 import { C, List, P, To } from "./_parts/ui";
 
 export const metadata: Metadata = {
-  title: { absolute: "Docs · mgv" },
+  title: "How it works",
   description:
-    "How mgv works: your agent reads your page, you pick what the film says, is made of, tells and moves like, and nothing renders until you approve it.",
+    "How Cutside works: your agent reads your page, you pick what the film says, is made of, tells and moves like, and nothing renders until you approve it.",
 };
 
 export default function Overview() {
@@ -14,7 +14,7 @@ export default function Overview() {
     <Doc
       href="/docs"
       title="From your page to a film"
-      lead="mgv is a tool for your agent. You give it a URL, and it makes a motion graphics film out of that page: its words, its type, its colors, its components. The agent does the work and you make the decisions."
+      lead="Cutside is a tool for your agent. You give it a URL, and it makes a motion graphics film out of that page: its words, its type, its colors, its components. The agent does the work and you make the decisions."
       parts={[
         {
           id: "path",
@@ -22,8 +22,8 @@ export default function Overview() {
           body: (
             <>
               <P>
-                Always in this order. The steps in red are yours, and the agent waits for each one
-                before it goes on.
+                Always in this order. The steps marked <span className="text-pick">You</span> are
+                yours, and the agent waits for each one before it goes on.
               </P>
               <Path />
             </>

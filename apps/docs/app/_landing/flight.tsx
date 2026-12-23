@@ -32,8 +32,9 @@ import { WatchFilm } from "./watch-film";
 
 /**
  * The top of the page as one camera move: the reader's scroll flies them through the title, past
- * what a page is made of and the three things there are to know, and into a white frame, which is the ground of
- * the next section. Each thing hands on to the next without a cut, as the films do.
+ * what a page is made of and the three things there are to know. Each thing hands on to the next
+ * without a cut, as the films do. Once the camera is past the last one and nothing of it is left,
+ * the next section comes up from below.
  */
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -45,18 +46,24 @@ const soft = (x: number, from: number, to: number) => {
 };
 
 const steps = [
-  { say: ["Your page", "goes in."], text: "Its words, type, colors and components. Nothing else." },
+  {
+    say: ["Your page", "goes in."],
+    text: "Its words, type, colors and components. A video of yours can go in too.",
+  },
   {
     say: ["You", "direct it."],
-    text: "What it says, its story, how each beat moves. You see two or three ways and pick one.",
+    text: "What it says, how it moves, what gets cut. You see the options and you pick.",
   },
   {
     say: ["Your agent", "builds it."],
-    text: "In code, with every frame measured. Nothing renders in full until your yes.",
+    text: "Motion, cuts and captions, all measured. Nothing is final until your yes.",
   },
 ] as const;
-/** The camera's last stop: the white frame, whole. */
-const END = steps.length + 1;
+/**
+ * Where the camera ends. The last pixels of the last step go at 0.75 past it; the rest is a
+ * moment of nothing before the next section.
+ */
+const END = steps.length + 1.2;
 /** How much scroll there is from one stop to the next. */
 const LEG = 95;
 
@@ -583,15 +590,11 @@ export function Flight() {
   const cam = useTransform(() => {
     const raw = scrollYProgress.get() * END;
     const x = smooth.get() * END;
-    if (reduce) return Math.round(raw);
+    // Without the flight, the last step stays and scrolls away with the page.
+    if (reduce) return Math.min(steps.length, Math.round(raw));
     const stop = Math.floor(x);
     // It slows down at each stop, so there is time to read, and never stands still.
     return stop + mix(x - stop, soft(x - stop, 0, 1), 0.7);
-  });
-  const white = useTransform(() => {
-    if (reduce) return cam.get() === END ? "none" : "scale(0)";
-    const k = clamp((cam.get() - (END - 0.72)) / 0.7) ** 3;
-    return k === 1 ? "none" : `scale(${k.toFixed(4)})`;
   });
 
   return (
@@ -609,7 +612,7 @@ export function Flight() {
 
           <div className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-7 px-4 pt-10 text-center sm:gap-9 *:pointer-events-auto">
             <h1
-              className={`${huge} max-w-[9.500em] text-[clamp(46px,14vw,64px)] sm:text-[clamp(64px,8.400vw,148px)]`}
+              className={`${huge} max-w-[9.500em] text-[clamp(46px,14vw,64px)] sm:text-[clamp(56px,min(8.400vw,13svh),148px)]`}
             >
               <span className="sr-only">{pageWords.title}</span>
               <span aria-hidden="true" className="contents">
@@ -651,7 +654,7 @@ export function Flight() {
               key={s.text}
               className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-6 px-4 text-center sm:gap-8"
             >
-              <h2 className={`${huge} text-[clamp(52px,16vw,76px)] sm:text-[min(12vw,25svh)]`}>
+              <h2 className={`${huge} text-[clamp(52px,16vw,76px)] sm:text-[min(12vw,19svh)]`}>
                 {s.say.map((line) => (
                   <span key={line} className="flex w-full justify-center gap-x-[0.22em]">
                     <Words at={i + 1}>{line}</Words>
@@ -690,12 +693,6 @@ export function Flight() {
               })}
             </div>
           )}
-
-          <motion.div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-[1] bg-accent"
-            style={{ transform: white }}
-          />
         </div>
       </SceneContext>
     </section>

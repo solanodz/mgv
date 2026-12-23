@@ -273,7 +273,6 @@ describe("the proposal page", () => {
   const input: ProposalPageInput = {
     name: "example",
     message: "A report stops being a weekly chore.",
-    madeIn: 61.4,
     faces: false,
     beats: [
       {
@@ -306,7 +305,7 @@ describe("the proposal page", () => {
     expect(groups[0]).toContain("<h3>1 · hook</h3><h2>The page is blank</h2>");
     expect(groups[0]).toContain("2 ways: pick one.");
     expect(groups[1]).toContain("3 ways: pick one.");
-    expect(groups[1]).toContain('<article class="component tall" id="form-fills">');
+    expect(groups[1]).toContain('component tall" id="form-fills">');
     expect(html).toContain('style="aspect-ratio: 1080 / 1920"');
     // The sketch loops by itself, muted, from its own file.
     expect(html).toContain(
@@ -381,6 +380,10 @@ describe("the angle page", () => {
     expect(html).toContain("It asks them to");
     expect(html).toContain("“Region: &lt;Earth&gt;”");
     expect(html).toContain('fetch("choice"');
+    // The table every decision shares with the draft's notes: its step, its side and its Send.
+    expect(html).toContain('<li aria-current="step">Message</li><li>Material</li>');
+    expect(html).toContain('<aside class="notes"');
+    expect(html).toContain('<button class="key main send" disabled>Send</button>');
   });
 });
 

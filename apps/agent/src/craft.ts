@@ -16,8 +16,8 @@ One TSX module, film.tsx (a sketch has the same shape, only shorter):
 
 \`\`\`tsx
 import { AbsoluteFill, useCurrentFrame, interpolate, Img, OffthreadVideo, Sequence } from "remotion";
-import { EXPO, MOVE, progress, mix, Rise, pop } from "mgv:kit";
-import { colors, type, asset, files, components } from "mgv:brand";
+import { EXPO, MOVE, progress, mix, Rise, pop } from "cutside:kit";
+import { colors, type, asset, files, components } from "cutside:brand";
 
 export const meta = { durationInFrames: 750, fps: 30, width: 1920, height: 1080 };
 // The person's story, beat by beat, then the ending: the ids of their beats, in order.
@@ -37,14 +37,14 @@ export default function Film() {
 It may import only these modules:
 - \`react\`;
 - \`remotion\`: AbsoluteFill, Sequence, Img, OffthreadVideo, Loop, interpolate, interpolateColors, Easing, spring, useCurrentFrame, useVideoConfig;
-- \`mgv:kit\`;
-- \`mgv:brand\`.
+- \`cutside:kit\`;
+- \`cutside:brand\`.
 
 Anything else is refused. Draw everything else yourself: with divs, CSS and inline SVG.
 
 Every frame is a pure function of \`useCurrentFrame()\`. Don't use timers, state that changes over time, Math.random or fetch.
 
-### mgv:brand
+### cutside:brand
 
 The page you are making the film of:
 - \`colors\`: \`{ ground, ink, headingInk, accent, grounds[], inks[] }\`. Use \`grounds\` and \`inks\` exactly as the page pairs them: text on a ground takes the ink the page sets on it.
@@ -55,7 +55,7 @@ The page you are making the film of:
 - \`layers\`: the videos separate_video took apart, by their file: \`layers["footage/talk-1a2b3c4d.mp4"]\`. See Behind the person.
 - \`asset(path)\`: the address of a file of the extraction, such as \`asset("videos/abc.webm")\`, \`asset("footage/talk-1a2b3c4d.mp4")\` (a video the person gave), \`asset("components/card-ax6.png")\` or \`asset("logo.svg")\`. Every picture and video goes through \`asset\`.
 
-### mgv:kit
+### cutside:kit
 
 Helpers, none required:
 - Easings: \`EXPO\` (arriving), \`MOVE\` (crossing the frame), \`INOUT\`, \`OUT\`, \`IN\`, \`BACK\` (a small overshoot) and \`LINEAR\`.

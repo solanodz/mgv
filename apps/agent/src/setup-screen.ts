@@ -1,4 +1,4 @@
-// What a person sees while the browser installs: the mgv mark, filling in from the colon to the
+// What a person sees while the browser installs: the Cutside mark, filling in from the colon to the
 // play button as the download advances. In a pipe, in CI or in a narrow window it is plain lines.
 import type { WriteStream } from "node:tty";
 import { MARK, MARK_BOX, MARK_ROUND } from "@repo/tokens";
@@ -116,7 +116,7 @@ export function frame(state: Frame): string[] {
     else row[cell.x] = shines ? "·" : dim("·");
   });
   const rows = mark.map((row) => row.join(""));
-  const name = (color ? sgr("1", "mgv") : "mgv") + (version ? dim(`  ${version}`) : "");
+  const name = (color ? sgr("1", "cutside") : "cutside") + (version ? dim(`  ${version}`) : "");
   const line = dim("Motion graphics films from your own page.");
   if (!wide) return [...rows, "", name, line, "", status, dim(detail)].map((l) => `  ${l}`);
   const words = new Map([
@@ -134,10 +134,10 @@ export function nextSteps(pkg: string, depth: number): string[] {
   return [
     "",
     dim("  Add it to Claude Code"),
-    `  claude mcp add mgv -- npx -y ${pkg}`,
+    `  claude mcp add cutside -- npx -y ${pkg}`,
     "",
     dim("  Then ask for your film"),
-    "  Use mgv to make a film from https://your-site.com",
+    "  Use Cutside to make a film from https://your-site.com",
     "",
     dim(`  Cursor or Codex: npmjs.com/package/${pkg}`),
     "",

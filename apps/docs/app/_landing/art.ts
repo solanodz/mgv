@@ -424,37 +424,28 @@ const page: Art = {
   },
 };
 
+/** A note, as the draft marks it (.pin in point-tool.css): its sharp corner is what it points with. */
 const pin: Art = {
-  w: 36,
-  h: 46,
+  w: 40,
+  h: 40,
   rest: 1,
-  draw(c, t) {
+  draw(c, t, light) {
     const beat = t % 2;
     const hop = Math.abs(Math.sin(clamp(beat / 0.5) * Math.PI)) * 3;
     const n = (Math.floor(t / 2) % 9) + 1;
-    c.fillStyle = "#77808a";
-    c.beginPath();
-    c.ellipse(18, 43.5, 8 - hop, 2, 0, 0, TAU);
-    c.fill();
-    const drop = (grow: number, fill: string | CanvasGradient) => {
+    const mark = (inset: number, fill: string) => {
+      const [side, r] = [36 - inset * 2, 18 - inset];
       c.fillStyle = fill;
       c.beginPath();
-      c.arc(18, 18.5 - hop, 14.4 + grow, Math.PI * 0.86, Math.PI * 0.14);
-      c.quadraticCurveTo(26, 34 - hop, 18, 42.6 + grow - hop);
-      c.quadraticCurveTo(10, 34 - hop, 18 - (14.4 + grow) * 0.905, 24.7 - hop);
+      c.roundRect(2 + inset, 3.5 + inset - hop, side, side, [r, r, r, Math.max(1, 5 - inset)]);
       c.fill();
     };
-    drop(1.2, "#7d1512");
-    drop(0, down(c, 4, 42, "#ff7363", "#ea3a2f", "#b71f1a"));
-    c.strokeStyle = "#ffc0b6";
-    c.lineWidth = 1.7;
-    c.beginPath();
-    c.arc(18, 18.5 - hop, 12.2, 3.5, 4.7);
-    c.stroke();
-    disc(c, 18, 18.5 - hop, 9.4, "#8f1a16");
-    disc(c, 18, 18 - hop, 9, "#ffffff");
+    // On white the ring is lost, so it gets an edge.
+    if (light) mark(-0.9, "#a9b4c4");
+    mark(0, "#ffffff");
+    mark(2.8, "#1a6dff");
     c.textAlign = "center";
-    say(c, String(n), 18, 23 - hop, 14, "#1b1f26");
+    say(c, String(n), 20, 28 - hop, 19, "#ffffff");
     c.textAlign = "left";
   },
 };
@@ -651,51 +642,6 @@ const swatches: Art = {
       box(c, x + 3, y + 32.4, 6, 1.5, "#9aa6b2");
       box(c, x + 3, y + 35.4, 7.6, 1.5, "#c3ccd5");
     });
-  },
-};
-
-const invoice: Art = {
-  w: 46,
-  h: 60,
-  rest: 3.6,
-  draw(c, t, light) {
-    const at = t % 5;
-    const torn = (inset: number) => {
-      const points = [inset, inset, 46 - inset, inset, 46 - inset, 56 - inset];
-      for (let i = 0; i <= 8; i++)
-        points.push(46 - inset - (i * (46 - inset * 2)) / 8, 56 - inset + (i % 2 ? 3 : 0));
-      return points;
-    };
-    shape(c, torn(0), light ? "#39434f" : "#aab6c2");
-    shape(c, torn(1.4), "#fbfcfd");
-    disc(c, 8, 8.6, 3.4, down(c, 5, 12, "#8fb8ff", "#2f6bff"));
-    box(c, 14, 6, 14, 2, "#1b1f26");
-    box(c, 14, 9.6, 9, 1.5, "#a8b3bf");
-    for (let i = 0; i < 3; i++) {
-      box(c, 5, 17 + i * 4.4, 18 - i * 3, 1.6, "#8996a3");
-      box(c, 34 + i, 17 + i * 4.4, 7 - i, 1.6, "#4a5663");
-    }
-    for (let x = 5; x < 41; x += 3) box(c, x, 30, 1.8, 1.3, "#a8b3bf");
-    say(
-      c,
-      `$${String(Math.round(420 * ease((at - 0.3) / 1.7))).padStart(3, "0")}`,
-      5,
-      42,
-      11,
-      "#1b1f26",
-    );
-    const paid = at > 2.7;
-    round(
-      c,
-      5,
-      45.4,
-      36,
-      8,
-      2,
-      paid ? down(c, 45, 54, "#4fd07a", "#1f9d4d") : down(c, 45, 54, "#5a9bff", "#2f6bff"),
-    );
-    if (paid) line(c, [18.6, 49.4, 22, 52, 27.6, 47], 1.9, "#ffffff");
-    else box(c, 15, 48.6, 16, 1.7, "#ffffff");
   },
 };
 
@@ -932,38 +878,6 @@ const sketches: Art = {
   },
 };
 
-const keyframe: Art = {
-  w: 58,
-  h: 38,
-  rest: 2.6,
-  draw(c, t, light) {
-    const at = ((t * 27) % 76) - 6;
-    const bar = light ? "#c3ccd5" : "#39434f";
-    for (let x = 1; x < 58; x += 5)
-      box(c, x, 1, 1.4, x % 25 === 1 ? 6 : 3.6, light ? "#7e8a96" : "#8996a3");
-    box(c, 0, 21, 58, 2.6, bar);
-    box(c, 0, 21, Math.min(58, Math.max(0, at)), 2.6, "#ffb03d");
-    for (const [x, r] of [
-      [9, 7],
-      [29, 11.6],
-      [49, 7],
-    ] as const) {
-      const lit = at > x && at < x + 26;
-      const big = r + (at > x ? Math.max(0, 1 - (at - x) / 8) * 2.4 : 0);
-      const gem = (s: number) => [x, 22.3 - s, x + s, 22.3, x, 22.3 + s, x - s, 22.3];
-      shape(c, gem(big + 1.8), "#7a3d08");
-      shape(c, gem(big), lit ? "#ffb03d" : "#a8743c");
-      shape(c, [x, 22.3 - big, x + big, 22.3, x, 22.3], lit ? "#ffd27a" : "#c08a4e");
-      shape(c, [x, 22.3 - big, x - big, 22.3, x, 22.3], lit ? "#fff0c4" : "#dcb27c");
-      shape(c, [x, 22.3 + big, x + big, 22.3, x, 22.3], lit ? "#e07a12" : "#8a5a2a");
-    }
-    if (at > 0 && at < 58) {
-      box(c, at - 0.8, 4, 1.8, 34, "#ff4d3d");
-      shape(c, [at - 3.4, 1, at + 3.4, 1, at + 3.4, 4.4, at, 8, at - 3.4, 4.4], "#ff4d3d");
-    }
-  },
-};
-
 const megaphone: Art = {
   w: 74,
   h: 54,
@@ -1048,40 +962,6 @@ const terminal: Art = {
       );
     }
     c.restore();
-  },
-};
-
-const braces: Art = {
-  w: 58,
-  h: 40,
-  rest: 1.4,
-  draw(c, t, light) {
-    const at = t % 2.8;
-    const open = ease((at - 0.2) / 0.5) - ease((at - 2.2) / 0.4);
-    c.font = '700 40px "Geist Mono", monospace';
-    c.textAlign = "center";
-    for (const [text, x] of [
-      ["{", 20 - open * 8.5],
-      ["}", 38 + open * 8.5],
-    ] as const) {
-      if (light) {
-        c.strokeStyle = "#6e3c06";
-        c.lineWidth = 3;
-        c.lineJoin = "round";
-        c.strokeText(text, x, 33);
-      }
-      c.fillStyle = "#6e3c06";
-      c.fillText(text, x + 1.6, 34.6);
-      c.fillStyle = down(c, 4, 38, "#ffe9a3", "#ffcf3d", "#f08a1c");
-      c.fillText(text, x, 33);
-    }
-    c.textAlign = "left";
-    ["#ff5f8f", "#a35bff", "#22b8cf"].forEach((tone, i) => {
-      const k = ease((at - 0.6 - i * 0.2) / 0.25) * (at < 2.2 ? 1 : 0);
-      const y = 20.4 - Math.max(0, Math.sin(at * 6 - i)) * 2.4;
-      disc(c, 20.4 + i * 8.6, y, 3 * k, tone);
-      if (k > 0.8) disc(c, 19.6 + i * 8.6, y - 0.9, 1, "#ffffff");
-    });
   },
 };
 
@@ -1241,7 +1121,7 @@ const timeline: Art = {
 
 export const art: Record<Maker, Art> = {
   ...{ clapper, address, strip, letters, reel, page, pin, player, cursor },
-  ...{ words, toggle, ampersand, swatches, invoice, picture },
-  ...{ curve, story, bubble, dial, sketches, keyframe, megaphone },
-  ...{ terminal, braces, check, lens, timeline },
+  ...{ words, toggle, ampersand, swatches, picture },
+  ...{ curve, story, bubble, dial, sketches, megaphone },
+  ...{ terminal, check, lens, timeline },
 };

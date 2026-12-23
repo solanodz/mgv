@@ -3,7 +3,7 @@ import { MARK, MARK_BOX, MARK_ROUND } from "@repo/tokens";
 const [x, y, width, height] = MARK_BOX;
 
 /**
- * The mgv mark, `://` and a play button, in the ink of the text around it. `height` is in pixels
+ * The Cutside mark, `://` and a play button, in the ink of the text around it. `height` is in pixels
  * and the width follows. Inside a `mark-run`, its pieces run forward one after another when the
  * pointer comes over (globals.css).
  */

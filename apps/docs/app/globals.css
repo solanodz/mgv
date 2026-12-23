@@ -173,7 +173,7 @@
   content: "";
   position: absolute;
   inset: -4px;
-  border: 1.5px solid var(--text);
+  border: 1.5px solid var(--color-pick);
   border-radius: 6px;
   opacity: 0;
   pointer-events: none;
@@ -370,6 +370,9 @@ input[type="range"]:focus-visible {
 /* Landing: one strong color, the terminal's red, kept to a few details. */
 @theme inline {
   --color-pop: var(--code-property);
+  /* The blue of the draft's notes (--pick in point-tool.css), for the reader's own address. */
+  --color-pick: #1a6dff;
+  --color-on-pick: #ffffff;
 }
 
 /* The mark's pieces run forward one after another, the play button last, and come back to rest. */

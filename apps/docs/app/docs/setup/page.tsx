@@ -4,7 +4,7 @@ import { ask } from "../../_landing/ask";
 import { Block, C, List, Note, P, To } from "../_parts/ui";
 
 export const metadata: Metadata = {
-  title: "Set it up",
+  title: "Set up",
   description: "Install the browser it renders with, add it to your agent, and ask for a film.",
 };
 
@@ -12,7 +12,7 @@ export default function Setup() {
   return (
     <Doc
       href="/docs/setup"
-      title="Set it up"
+      title="Set up"
       lead="Install the browser it renders with, add the tool to your agent, and give it a URL. You need Node 22.6 or later."
       parts={[
         {
@@ -25,7 +25,7 @@ export default function Setup() {
                 waits for a tool, so the agent can&apos;t do it for you.
               </P>
               <Block label="terminal" lang="sh" copy>
-                {"npx -y @solanodz/mgv setup"}
+                {"npx -y cutside setup"}
               </Block>
             </>
           ),
@@ -37,7 +37,7 @@ export default function Setup() {
             <>
               <P>It runs as an MCP server, so any agent that takes one can use it.</P>
               <Block label="Claude Code" lang="sh" copy>
-                {"claude mcp add mgv -- npx -y @solanodz/mgv"}
+                {"claude mcp add cutside -- npx -y cutside"}
               </Block>
               <Block
                 label="Claude Desktop: claude_desktop_config.json · Cursor: .cursor/mcp.json"
@@ -46,9 +46,9 @@ export default function Setup() {
               >
                 {`{
   "mcpServers": {
-    "mgv": {
+    "cutside": {
       "command": "npx",
-      "args": ["-y", "@solanodz/mgv"]
+      "args": ["-y", "cutside"]
     }
   }
 }`}
@@ -56,18 +56,18 @@ export default function Setup() {
               <Block label="VS Code: .vscode/mcp.json" lang="json" copy>
                 {`{
   "servers": {
-    "mgv": {
+    "cutside": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@solanodz/mgv"]
+      "args": ["-y", "cutside"]
     }
   }
 }`}
               </Block>
               <Block label="Codex: ~/.codex/config.toml" lang="toml" copy>
-                {`[mcp_servers.mgv]
+                {`[mcp_servers.cutside]
 command = "npx"
-args = ["-y", "@solanodz/mgv"]
+args = ["-y", "cutside"]
 tool_timeout_sec = 900`}
               </Block>
               <P>
@@ -112,7 +112,7 @@ tool_timeout_sec = 900`}
                 addresses in the server&apos;s settings.
               </P>
               <Block label="In the server's entry of your MCP config" lang="json" copy>
-                {`"env": { "MGV_ALLOW_LOCAL": "1" }`}
+                {`"env": { "CUTSIDE_ALLOW_LOCAL": "1" }`}
               </Block>
               <Note>
                 Films are rendered with Remotion, which has its own license: free for individuals

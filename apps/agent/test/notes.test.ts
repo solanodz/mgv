@@ -16,7 +16,7 @@ import {
 } from "../src/notes.ts";
 import { renderBlockers, renderStills, waitForNotes, type ToolContext } from "../src/tools.ts";
 
-process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
+process.env.CUTSIDE_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
 const STAMP = "0123456789abcdef";
 const FILM = JSON.stringify({ kind: "code", reference: "example", code: "film-ab.js" });

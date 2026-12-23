@@ -77,7 +77,7 @@ export const pieces = {
   moves: { name: "“A film that moves.”", kind: "words", ask: "Smaller" },
   strip: { name: "Film strip", kind: "Picture", ask: "In its colors" },
   mark: { name: "Logo", kind: "shape", ask: "Bigger" },
-  title: { name: "“Motion graphics…”", kind: "words", ask: "Smaller" },
+  title: { name: "“Make and edit…”", kind: "words", ask: "Smaller" },
   button: { name: "Button", kind: "shape", ask: "Make it red" },
 } satisfies Record<string, { name: string; kind: Kind; ask: string }>;
 export type PieceId = keyof typeof pieces;

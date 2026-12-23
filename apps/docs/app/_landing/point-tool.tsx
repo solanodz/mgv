@@ -1153,7 +1153,7 @@ export function PointTool() {
         }}
       >
         <header className="bar">
-          <b>mgv</b>
+          <b>cutside</b>
           <span>
             Draft{draft.n > 1 ? ` ${String(draft.n)}` : ""}, {secs(last + 1)}
           </span>

@@ -1,6 +1,6 @@
 /** The words of this page that its own film is made of. */
 export const pageWords = {
-  title: "Motion graphics from your web page",
-  lead: "Give your agent a URL. Your words, type, colors and components become a film that moves, and you pick how, beat by beat.",
+  title: "Make and edit videos with your agent",
+  lead: "Give it your page, and your own footage if you have any. It animates, cuts and captions, and you step in at every point.",
   action: "Set up with your agent",
 } as const;

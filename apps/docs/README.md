@@ -1,6 +1,6 @@
 # @repo/docs
 
-The mgv landing page (Next.js and Tailwind v4 with the `@repo/tokens` theme).
+The Cutside landing page (Next.js and Tailwind v4 with the `@repo/tokens` theme).
 
 ```bash
 pnpm --filter @repo/docs dev   # http://localhost:3000
@@ -13,7 +13,13 @@ Everything lives in `app/_landing`. The page explains how the tool works today: 
 - Every number on the page is read from the code. No made-up stats.
 - The refusals shown are real: the film checks run on this page's own words and colors at build time.
 - Demos only run while they are on screen, and rest on a finished state with reduced motion.
-- Black, white and gray, with the terminal's red as the one accent, in small details only.
+- Black, white and gray, with the terminal's red as the one accent, in small details only. What the reader types or points at is the blue of the draft's notes.
+
+## The wheel
+
+`wheel.tsx` turns every thing of the flight on a wheel, and the one at the top says why it is there. The names and reasons are in `pieces.ts`, in the order a film is made. A thing added to `things.ts` needs its line there too.
+
+The page shows no brands but its own.
 
 ## The mark
 

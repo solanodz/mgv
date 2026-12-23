@@ -1,5 +1,6 @@
 // The notes on the Look page: the person pauses the draft, points at what they would change, says
 // it and sends it to the agent. Without a server behind the page, the notes are copied instead.
+import { stepsHtml } from "./choice.js";
 import { inPlace, wayOf, type Change, type Layers, type Moved } from "./layers.js";
 import { esc } from "./page.js";
 import { stripScript, type StripScene } from "./scenes-strip.js";
@@ -195,7 +196,7 @@ export function toolHtml(i: {
   answered: string;
 }): string {
   return `<div class="tool none-yet">
-  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p><button type="button" class="key see-rest">Scene by scene</button></header>
+  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p>${stepsHtml("Draft")}<button type="button" class="key see-rest">Scene by scene</button></header>
   <section class="work" aria-label="The draft"><div class="stage">${i.film}<div class="aim"></div></div></section>
   ${playerHtml(i.strip)}
   <aside class="notes" aria-label="Notes">
@@ -228,7 +229,7 @@ export const notesScript = (i: {
     const pop = tool.querySelector(".compose"), $ = (s) => pop.querySelector(s) || tool.querySelector(s);
     const add = $(".add"), compose = $(".compose"), when = $(".when"), text = pop.querySelector("textarea"), hint = tool.querySelector(".hint");
     const list = tool.querySelector(".mine"), send = $(".send"), none = $(".none"), said = $(".said"), copy = $(".copy");
-    const key = "mgv-notes-" + STAMP;
+    const key = "cutside-notes-" + STAMP;
     let notes = [], open = null, busy = false, flying = null, sent = null;
     // A reload doesn't lose what was written on this draft.
     try { notes = JSON.parse(sessionStorage.getItem(key)) || []; } catch {}
@@ -531,7 +532,7 @@ export const notesScript = (i: {
       cuts.set(id, made);
       return made;
     };
-    // Served by mgv, the page asks it to draw the frame's things by themselves: null while they come,
+    // Served by Cutside, the page asks it to draw the frame's things by themselves: null while they come,
     // false when they can't. Opened as a file, a piece cut out of the draft's picture stands in for them.
     const drawn = new Map();
     const piece = (id) => {

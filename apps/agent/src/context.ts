@@ -187,8 +187,10 @@ export function createContext(setup: Setup): ToolContext {
     workDir: setup.workDir,
     command: setup.command,
     filmsOnly: setup.filmsOnly === true,
-    // A run with no one watching (a script, a test) opens nothing: MGV_OPEN=0.
-    ...((process.env.MGV_OPEN ?? process.env.GTV_OPEN) === "0" ? {} : { open: openFile }),
+    // A run with no one watching (a script, a test) opens nothing: CUTSIDE_OPEN=0.
+    ...((process.env.CUTSIDE_OPEN ?? process.env.MGV_OPEN ?? process.env.GTV_OPEN) === "0"
+      ? {}
+      : { open: openFile }),
     // The proposal page sends the person's choice here; the agent waits for it.
     servePage: (reference, dir, kind = "film") => pages.serve(`${kind}:${reference}`, dir),
     brandsDir: setup.brandsDir,

@@ -42,7 +42,7 @@ export const widthOf = (letters: string[]) =>
 
 export type Trouble = "local" | "unfinished" | null;
 
-/** What would keep mgv from reading the address, as far as its spelling can tell. */
+/** What would keep Cutside from reading the address, as far as its spelling can tell. */
 export function troubleWith(site: string): Trouble {
   if (site === "") return null;
   const host = (site.split(/[/?#]/)[0] ?? "").replace(/^.*@/, "").replace(/:\d*$/, "");

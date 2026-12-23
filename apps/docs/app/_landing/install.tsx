@@ -14,7 +14,7 @@ function Text({ step, site }: { step: Step; site: string }) {
       {step.around ? (
         <>
           {step.around[0]}
-          <mark className="rounded-[4px] bg-[#ff5a1c] box-decoration-clone px-1.5 py-0.5 text-black">
+          <mark className="rounded-[4px] bg-pick box-decoration-clone px-1.5 py-0.5 text-on-pick">
             {site}
           </mark>
           {step.around[1]}
@@ -87,12 +87,12 @@ export function Install() {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              className="peer w-full bg-transparent caret-[#ff5a1c] outline-none placeholder:text-on-accent placeholder:opacity-40"
+              className="peer w-full bg-transparent caret-pick outline-none placeholder:text-on-accent placeholder:opacity-40"
             />
             {site === "" && (
               <span
                 aria-hidden="true"
-                className="caret pointer-events-none absolute inset-y-[0.12em] -left-px w-[3px] bg-[#ff5a1c] peer-focus:hidden"
+                className="caret pointer-events-none absolute inset-y-[0.12em] -left-px w-[3px] bg-pick peer-focus:hidden"
               />
             )}
           </span>

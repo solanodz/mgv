@@ -18,7 +18,7 @@ export default function Files() {
           id: "home",
           title: "The folder",
           body: (
-            <Block label="~/.mgv/">{`videos/
+            <Block label="~/.cutside/">{`videos/
   <film>/                 one folder per film
   .references/<page>/     each page that was read
   .angles/<page>/         the readings, and the one you picked
@@ -75,10 +75,13 @@ logo.svg        its logo`}</Block>
               </P>
               <Defs
                 items={[
-                  ["MGV_HOME", "Another folder instead of ~/.mgv."],
-                  ["MGV_ALLOW_LOCAL", "1 to read pages on localhost and local networks."],
-                  ["MGV_SEAL_KEY", "Another file for the key, instead of ~/.config/mgv/seal.key."],
-                  ["MGV_OPEN", "0 to open no pages in your browser, for scripts and tests."],
+                  ["CUTSIDE_HOME", "Another folder instead of ~/.cutside."],
+                  ["CUTSIDE_ALLOW_LOCAL", "1 to read pages on localhost and local networks."],
+                  [
+                    "CUTSIDE_SEAL_KEY",
+                    "Another file for the key, instead of ~/.config/cutside/seal.key.",
+                  ],
+                  ["CUTSIDE_OPEN", "0 to open no pages in your browser, for scripts and tests."],
                 ]}
               />
             </>

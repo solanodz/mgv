@@ -5,7 +5,7 @@ import { setupScreen } from "../src/setup-screen.ts";
 
 const [seconds = "3", ending] = process.argv.slice(2);
 const steps = Number(seconds) * 20;
-const screen = setupScreen(process.stdout, { version: "0.3.2", package: "@solanodz/mgv" });
+const screen = setupScreen(process.stdout, { version: "0.4.0", package: "cutside" });
 for (let i = 1; i <= steps; i++) {
   await wait(50);
   screen.progress(i / steps);

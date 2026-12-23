@@ -224,19 +224,6 @@ const arrow = [
   ".....####...",
   "......##....",
 ];
-const brace = [
-  "..###",
-  ".##..",
-  ".##..",
-  ".##..",
-  ".##..",
-  "##...",
-  ".##..",
-  ".##..",
-  ".##..",
-  ".##..",
-  "..###",
-];
 const hills = ["....#........", "...###.......", "..#####...#..", ".#######.###.", "#############"];
 
 /** From 0 to 1 along a stretch of time, slow at both ends. */
@@ -513,22 +500,6 @@ const sprites: Record<Maker, Sprite> = {
       });
     },
   },
-  invoice: {
-    w: 19,
-    h: 23,
-    rest: 3,
-    draw(s, time) {
-      const t = time % 5;
-      s.frame(0, 0, 19, 23, 3);
-      s.box(2, 2, 6, 1, 3);
-      s.box(2, 5, 15, 1, 2);
-      s.box(2, 7, 11, 1, 2);
-      s.say(`$${String(Math.round(420 * ease(t, 0.3, 2))).padStart(3, "0")}`, 2, 10);
-      const paidNow = t > 2.7;
-      s.box(2, 17, 15, 4, paidNow ? 3 : 2);
-      if (paidNow) s.art(["....#", "#..#.", ".##.."], 7, 17, 1);
-    },
-  },
   picture: {
     w: 19,
     h: 17,
@@ -646,28 +617,6 @@ const sprites: Record<Maker, Sprite> = {
       }
     },
   },
-  keyframe: {
-    w: 23,
-    h: 13,
-    rest: 0.8,
-    draw(s, time) {
-      const at = (time * 11) % 34;
-      s.box(0, 6, 23, 1, 1);
-      s.box(0, 6, Math.min(23, at), 1, 2);
-      for (const [x, big] of [
-        [3, 3],
-        [11, 5],
-        [19, 3],
-      ] as const) {
-        const hit = at > x && at < x + 11;
-        const r = big + (at > x && at < x + 3 ? 1 : 0);
-        for (let y = -r; y <= r; y++)
-          for (let c = -r; c <= r; c++)
-            if (Math.abs(c) + Math.abs(y) <= r)
-              s.dot(x + c, 6 + y, hit || Math.abs(c) + Math.abs(y) === r ? 3 : 1);
-      }
-    },
-  },
   megaphone: {
     w: 25,
     h: 17,
@@ -712,22 +661,6 @@ const sprites: Record<Maker, Sprite> = {
         s.box(6, y, wide, 1, ink);
         if (i === now && (wide < w || t % 0.7 < 0.35)) s.box(7 + wide, y - 1, 2, 3, 3);
       });
-    },
-  },
-  braces: {
-    w: 21,
-    h: 11,
-    rest: 1.2,
-    draw(s, time) {
-      const t = time % 2.8;
-      const open = Math.round(3 * (ease(t, 0.2, 0.7) - ease(t, 2.2, 2.6)));
-      s.art(brace, 3 - open, 0);
-      s.art(
-        brace.map((r) => [r[4], r[3], r[2], r[1], r[0]].join("")),
-        13 + open,
-        0,
-      );
-      for (let i = 0; i < 3; i++) if (t > 0.6 + i * 0.22 && t < 2.2) s.box(6 + i * 4, 5, 2, 2, 2);
     },
   },
   check: {

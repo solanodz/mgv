@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { useTheme } from "./theme-toggle";
 import { useReduced } from "./use-reduced";
 
-const WARM = "#ff5a1c";
+const BLUE = "#1a6dff";
 /** How long a cell the pointer went over takes to cool, in ms: to a third of what it was. */
 const COOL = 900;
 
@@ -70,14 +70,14 @@ export function NameField() {
       const face = getComputedStyle(el).fontFamily;
       ctx.font = `700 100px ${face}`;
       ctx.letterSpacing = "-4px";
-      const m = ctx.measureText("mgv");
+      const m = ctx.measureText("cutside");
       const wide = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
       const size = (word.width / wide) * 100;
       ctx.font = `700 ${String(size)}px ${face}`;
       ctx.letterSpacing = `${String(size * -0.04)}px`;
-      const own = ctx.measureText("mgv");
+      const own = ctx.measureText("cutside");
       ctx.fillText(
-        "mgv",
+        "cutside",
         own.actualBoundingBoxLeft,
         ctx.measureText("v").actualBoundingBoxAscent + fine * 2,
       );
@@ -133,7 +133,7 @@ export function NameField() {
         const come = 1 - (1 - k) ** 3;
         const side = pitch * come * (c.rest + (1 - c.rest) * c.heat);
         if (side < 0.3) continue;
-        pen.fillStyle = c.heat > 0.34 + 0.6 * noise(c.x + 7, c.y) ? WARM : ink;
+        pen.fillStyle = c.heat > 0.34 + 0.6 * noise(c.x + 7, c.y) ? BLUE : ink;
         pen.fillRect(cx - side / 2, cy - side / 2, side + 0.3, side + 0.3);
       }
       if (warm || at || rings.length || grown !== goal) wake();
@@ -163,7 +163,7 @@ export function NameField() {
       wake();
     });
     // The word can't be measured before its face is here.
-    void document.fonts.load(`700 100px ${getComputedStyle(el).fontFamily}`, "mgv").then(() => {
+    void document.fonts.load(`700 100px ${getComputedStyle(el).fontFamily}`, "cutside").then(() => {
       if (!gone) fit.observe(el);
     });
     const seen = new IntersectionObserver(wake);

@@ -47,8 +47,8 @@ export function Contents({ items }: { items: readonly { id: string; title: strin
             <a
               href={`#${id}`}
               aria-current={active === id ? "location" : undefined}
-              className={`block py-1.5 text-small text-pretty transition-colors duration-(--duration-fast) ease-out hover:text-text ${
-                active === id ? "text-text" : "text-muted"
+              className={`block py-1.5 text-small border-l-2 pl-3 text-pretty transition-colors duration-(--duration-fast) ease-out hover:text-text ${
+                active === id ? "border-pick text-text" : "border-border text-muted"
               }`}
             >
               {title}

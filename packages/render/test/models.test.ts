@@ -28,7 +28,7 @@ beforeAll(async () => {
 });
 afterAll(() => server.close());
 
-const folder = () => mkdtempSync(join(tmpdir(), "mgv-models-"));
+const folder = () => mkdtempSync(join(tmpdir(), "cutside-models-"));
 
 describe("the models", () => {
   it("are downloaded once", async () => {

@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "mgv", template: "%s · mgv" },
+  title: { default: "Cutside", template: "%s · Cutside" },
   description:
-    "Motion graphics films made from your own web page, through your agent. Your page brings the material, you pick how each beat moves, and every film is checked before it renders.",
+    "Make videos with your agent, from your web page and your own footage. It animates, cuts and captions, and you step in between drafts to say what changes.",
 };
 
 /** The phone's own bar takes the page's ground; `theme-toggle.tsx` keeps it on a change. */
