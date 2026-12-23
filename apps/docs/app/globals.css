@@ -29,6 +29,7 @@
   line-gap-override: 0%;
 }
 :root {
+  --slow-out: cubic-bezier(0.16, 1, 0.3, 1);
   --font-display: "Funnel Display", "Funnel Display Fallback", ui-sans-serif, sans-serif;
   --font-sans: Satoshi, "Satoshi Fallback", ui-sans-serif, sans-serif;
   --font-mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, monospace;
@@ -103,18 +104,37 @@
   }
 }
 
-/* The hero's entrance. With reduced motion it only fades. */
+/* The hero's entrance: each word comes up out of its own line, and the rest settles after it.
+   With reduced motion it only fades. */
+.hero-line {
+  display: inline-block;
+  overflow: clip;
+  white-space: pre;
+  vertical-align: top;
+  /* Room for what hangs under the letters, without moving the lines apart. */
+  padding: 0.06em 0.04em 0.2em;
+  margin: -0.06em -0.04em -0.2em;
+}
+.hero-word {
+  display: inline-block;
+  animation: hero-rise 1200ms var(--slow-out) backwards;
+}
 .hero-in {
-  animation: hero-in 700ms var(--ease-out) backwards;
+  animation: hero-in 1100ms var(--slow-out) backwards;
+}
+@keyframes hero-rise {
+  from {
+    transform: translateY(115%);
+  }
 }
 @keyframes hero-in {
   from {
     opacity: 0;
-    transform: translateY(0.3em);
-    filter: blur(8px);
+    transform: translateY(14px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .hero-word,
   .hero-in {
     animation-name: hero-fade;
   }
@@ -122,6 +142,118 @@
 @keyframes hero-fade {
   from {
     opacity: 0;
+  }
+}
+
+/* A note opening in the demo of the draft. */
+.note-in {
+  animation: note-in 320ms var(--slow-out) backwards;
+}
+@keyframes note-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-in {
+    animation-name: hero-fade;
+  }
+}
+
+/* A piece of the title that can be picked up: outlined under a mouse, as in the draft. */
+.pick {
+  position: relative;
+  cursor: grab;
+}
+.pick:active {
+  cursor: grabbing;
+}
+.pick::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1.5px solid var(--text);
+  border-radius: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.pick:hover::after,
+.pick:active::after {
+  opacity: 1;
+}
+
+/* What a hand takes hold of over one of the flight's things: the corners of the draft's tool. */
+.hold {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+.hold.is-busy {
+  cursor: grabbing;
+}
+.hold > i {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border: 0 solid var(--text);
+  opacity: 0;
+  transition:
+    opacity 160ms ease-out,
+    transform 260ms var(--slow-out);
+}
+/* A corner is easy to catch from outside: what is in it stays free to carry. */
+.hold > i::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+.hold > i:nth-of-type(1) {
+  left: -8px;
+  top: -8px;
+  border-width: 3px 0 0 3px;
+  border-top-left-radius: 6px;
+  transform: translate(6px, 6px);
+  cursor: nwse-resize;
+}
+.hold > i:nth-of-type(2) {
+  right: -8px;
+  top: -8px;
+  border-width: 3px 3px 0 0;
+  border-top-right-radius: 6px;
+  transform: translate(-6px, 6px);
+  cursor: nesw-resize;
+}
+.hold > i:nth-of-type(3) {
+  right: -8px;
+  bottom: -8px;
+  border-width: 0 3px 3px 0;
+  border-bottom-right-radius: 6px;
+  transform: translate(-6px, -6px);
+  cursor: nwse-resize;
+}
+.hold > i:nth-of-type(4) {
+  left: -8px;
+  bottom: -8px;
+  border-width: 0 0 3px 3px;
+  border-bottom-left-radius: 6px;
+  transform: translate(6px, -6px);
+  cursor: nesw-resize;
+}
+.hold:is(:hover, :focus-visible, .is-busy, .is-shown) > i {
+  opacity: 1;
+  transform: none;
+}
+.holds:has(.is-busy) .hold:not(.is-busy) > i {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hold > i {
+    transition: none;
   }
 }
 
@@ -240,110 +372,29 @@ input[type="range"]:focus-visible {
   --color-pop: var(--code-property);
 }
 
-/* Landing: the films ride the whole rim of a wheel, so it turns forever without a seam and no film
-   is ever swapped for a copy in view. The degrees between cards always divide a full turn. */
-.film-arc {
-  /* The card, the room it takes on the rim, and the degrees between one card and the next. The
-     wheel's radius follows from them. The room is less than the card, so each one laps the next. */
-  --card: 230px;
-  --pitch: 203px;
-  --deg: 11.25;
-  --turn: 144s;
-  --radius: calc(var(--pitch) * 57.2958 / var(--deg));
-  /* As tall as the cards at its ends, which hang lowest. What comes next moves up into the arc. */
-  height: 264px;
-  margin-top: -32px;
-  max-width: 1600px;
-  margin-bottom: -60px;
-}
-@media (min-width: 640px) {
-  .film-arc {
-    --card: 400px;
-    --pitch: 354px;
-    --deg: 9;
-    --turn: 180s;
-    height: 490px;
-    margin-bottom: -150px;
+/* The mark's pieces run forward one after another, the play button last, and come back to rest. */
+@keyframes mark-run {
+  40% {
+    transform: translateX(7px);
   }
 }
-.film-arc {
-  /* A finger going sideways turns the wheel; going up or down it still scrolls the page. */
-  touch-action: pan-y;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.film-arc[data-dragging] {
-  cursor: grabbing;
-}
-.film-wheel {
-  position: absolute;
-  /* Room above the cards for their shadow. */
-  top: calc(40px + var(--card) * 9 / 16);
-  left: 50%;
-  width: 0;
-  height: 0;
-  transform-origin: 0 var(--radius);
-  animation: film-turn var(--turn) linear infinite;
-}
-.film-wheel > li {
-  position: absolute;
-  bottom: 0;
-  left: calc(var(--card) / -2);
-  width: var(--card);
-  transform-origin: 50% calc(100% + var(--radius));
-  transform: rotate(calc(var(--at) * var(--deg) * 1deg));
-}
-/* On a phone the rim holds four rounds of the eight films; wider, all five. */
-@media (max-width: 639.98px) {
-  .film-wheel > li:nth-child(n + 33) {
-    display: none;
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mark-run:hover polygon {
+    animation: mark-run 460ms var(--slow-out);
   }
 }
-/* Each card laps the one before it, all the way round. No single order can do that for a closed
-   ring, so there is one place where it breaks, and `use-wheel.ts` keeps it at the bottom. */
-.film-wheel:not([data-far]) > li:nth-child(-n + 16) {
-  z-index: 1;
-}
-@media (min-width: 640px) {
-  .film-wheel:not([data-far]) > li:nth-child(-n + 20) {
-    z-index: 1;
+
+/* The caret waiting in the landing's empty address field, where the page's address goes. */
+@keyframes caret {
+  50% {
+    opacity: 0;
   }
 }
-/* The film being pointed at comes out from under its neighbor. */
-.film-wheel > li:is(:hover, :focus-within):is(:hover, :focus-within) {
-  z-index: 2;
-}
-@keyframes film-turn {
-  to {
-    transform: rotate(-360deg);
-  }
+.caret {
+  animation: caret 1.1s steps(1) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .film-wheel {
-    animation-play-state: paused;
+  .caret {
+    animation: none;
   }
-}
-
-/* The layers of taste fill whole shapes with the logo's three colors, so in light mode they
-   take the bright values instead of the deep ones made for text. */
-:root {
-  --layer-page: var(--code-function);
-  --layer-rules: var(--code-property);
-  --layer-person: var(--success);
-  /* Ink on the person's green: it is a light green in both themes. */
-  --on-layer-person: #000000;
-}
-[data-theme="light"] {
-  --layer-page: #7fc0f7;
-  --layer-rules: #f48a9a;
-  --layer-person: #5fe08f;
-}
-
-/* Where the circles of taste overlap their colors add up to light, in both themes: the group
-   is isolated, so they blend only with each other and never with the card under them. */
-.taste-blend {
-  isolation: isolate;
-}
-.taste-blend circle {
-  mix-blend-mode: screen;
 }

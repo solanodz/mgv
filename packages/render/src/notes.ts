@@ -12,7 +12,7 @@ export const notesCss = `
   .veil, .ghost { position: absolute; pointer-events: none; } .ghost { filter: drop-shadow(0 6px 16px rgb(0 0 0 / 0.22)); border-radius: var(--r, 0); }
   .veil { border-radius: calc(var(--r, 0px) + 3px); } .veil::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; border: 1.5px dashed rgb(26 109 255 / 0.55); background: repeating-linear-gradient(135deg, rgb(26 109 255 / 0.16) 0 1.5px, transparent 1.5px 8px); }
   /* The frame without what is being changed, each thing by itself on it, and nothing of a thing where something passes in front. */
-  .lifted, .lifted > * { position: absolute; inset: 0; width: 100%; height: 100%; } .lifted { overflow: hidden; border-radius: 10px; pointer-events: none; } .lifted img { background: none; border: 0; border-radius: 0; }
+  .lifted, .lifted > *, .copies { position: absolute; inset: 0; width: 100%; height: 100%; } .lifted, .copies { overflow: hidden; border-radius: 10px; pointer-events: none; } .lifted img { background: none; border: 0; border-radius: 0; }
   .was { position: absolute; pointer-events: none; border-radius: calc(var(--r, 0px) + 3px); outline: 1.5px dashed rgb(26 109 255 / 0.7); outline-offset: 2px; }
   .guide { position: absolute; z-index: 1; background: #ff3d71; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.5); pointer-events: none; } .guide.v { top: 0; bottom: 0; width: 1px; } .guide.h { left: 0; right: 0; height: 1px; }
   /* One color, kept for what is picked: it reads on light and dark films, and a white hairline parts it from a film of its own hue. */
@@ -32,7 +32,7 @@ export const notesCss = `
   @starting-style { .corners i { opacity: 0; } .corners i:nth-child(1) { transform: translate(-5px, -5px); } .corners i:nth-child(2) { transform: translate(5px, -5px); } .corners i:nth-child(3) { transform: translate(5px, 5px); } .corners i:nth-child(4) { transform: translate(-5px, 5px); } }
   .tag { position: absolute; left: -9px; bottom: calc(100% + 15px); display: flex; align-items: center; gap: 6px; width: max-content; max-width: 280px; height: 26px; padding: 0 9px 0 7px; border-radius: 8px; background: var(--pick); color: #fff; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25), 0 4px 14px rgb(0 0 0 / 0.28); font: 500 12px/1 var(--sans); font-variant-numeric: tabular-nums; }
   .tag b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; line-height: 1.4; } .tag svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  .ring.over .tag { left: -4px; bottom: calc(100% + 9px); background: #0e0e0c; }
+  .ring.over .tag { left: -4px; bottom: calc(100% + 9px); background: #1c1c19; }
   .below > .tag { bottom: auto; top: calc(100% + 15px); } .ring.over.below > .tag { bottom: auto; top: calc(100% + 9px); }
   .within > .tag, .ring.over.within > .tag { bottom: auto; top: 6px; left: 6px; }
   .end > .tag { left: auto; right: -9px; } .ring.over.end > .tag { left: auto; right: -4px; }
@@ -49,7 +49,6 @@ export const notesCss = `
   .contour path { fill: none; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .contour path:first-child { stroke: rgb(255 255 255 / 0.65); stroke-width: 4.5px; } .contour path:last-child { stroke: var(--pick); stroke-width: 2px; }
   .ring.on .contour path:last-child { fill: rgb(26 109 255 / 0.1); fill-rule: evenodd; } .ring.on.went .contour path:last-child { fill: none; }
   .lasso { position: absolute; z-index: 2; border-radius: 5px; background: rgb(26 109 255 / 0.1); box-shadow: 0 0 0 1.5px var(--pick), 0 0 0 2.5px rgb(255 255 255 / 0.6); pointer-events: none; }
-  .compose[hidden], .copy[hidden] { display: none; }
   .pin { position: absolute; z-index: 1; width: 28px; height: 28px; margin: -28px 0 0 0; display: grid; place-items: center; border-radius: 999px 999px 999px 5px; background: var(--pick); color: #fff; box-shadow: 0 0 0 2px #fff, 0 4px 14px rgb(0 0 0 / 0.3); font: 600 12px/1 var(--sans); pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .ring.over, .corners i { transition: none; } }`;
 
@@ -145,39 +144,43 @@ export function answeredHtml(
   const items = earlier
     .map((n) => {
       const at = seenAt(n);
-      return `<li><span class="n">${String(n.note)}</span><div><p>${esc(n.text)}</p><p class="did">${n.done ? "" : "<b>Not changed.</b> "}${esc(n.did)}</p>${length(n)}${place(n)}</div>${at === null ? "" : `<div class="acts"><button type="button" data-see="${String(at)}" aria-label="See note ${String(n.note)} in this draft">See ${(at / fps).toFixed(1)} s</button></div>`}</li>`;
+      return `<li class="card${n.done ? "" : " kept"}"><p class="text">${esc(n.text)}</p><div class="well answer"><p class="did">${n.done ? CHECK : DASH}<span>${n.done ? "" : "<b>Not changed.</b> "}${esc(n.did)}</span></p>${length(n)}${place(n)}${at === null ? "" : `<div class="feet"><button type="button" class="key small" data-see="${String(at)}" aria-label="See note ${String(n.note)} in this draft">See ${(at / fps).toFixed(1)} s</button><button type="button" class="key small bare" data-again="${String(at)}" aria-label="Write again about note ${String(n.note)}">Ask again</button></div>`}</div></li>`;
     })
     .join("");
-  return `<div class="page last" data-page="last"><p class="lead">What your agent did with each one. Click one to see it.</p><ol>${items}</ol></div>`;
+  return `<div class="last"><p class="lead">What your agent did with your last notes</p><ol>${items}</ol></div>`;
 }
 
 /** Our icons, drawn on a grid of 16. */
 const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
 const CROSS = icon('<path d="M4 4l8 8M12 4l-8 8"/>');
+const CHECK = icon('<path d="M3.5 8.5l3 3 6-7"/>');
+const DASH = icon('<path d="M4 8h8"/>');
 
 /** Under the film, not over it: nothing in the frame is covered, and it moves a frame at a time. */
-const playerHtml = `<div class="player" hidden>
-      <button type="button" class="toggle" aria-label="Play">${icon('<path class="go" d="M5 3l8 5-8 5z"/><path class="halt" d="M5.500 3.500v9M10.500 3.500v9"/>')}</button>
-      <button type="button" class="back" aria-label="One frame back">${icon('<path d="M10 3.500L5.500 8l4.500 4.500"/>')}</button>
-      <button type="button" class="on" aria-label="One frame on">${icon('<path d="M6 3.500l4.500 4.500L6 12.500"/>')}</button>
+const playerHtml = (
+  strip: string,
+) => `<section class="player card" aria-label="Player and scenes" hidden><div class="controls">
+      <button type="button" class="key bare only toggle" aria-label="Play">${icon('<path class="go" d="M5 3l8 5-8 5z"/><path class="halt" d="M5.500 3.500v9M10.500 3.500v9"/>')}</button>
+      <button type="button" class="key bare only back" aria-label="One frame back">${icon('<path d="M10 3.500L5.500 8l4.500 4.500"/>')}</button>
+      <button type="button" class="key bare only on" aria-label="One frame on">${icon('<path d="M6 3.500l4.500 4.500L6 12.500"/>')}</button>
       <output></output>
       <p class="hint"></p>
-      <button type="button" class="sound" aria-pressed="false" aria-label="Mute">${icon('<path d="M2.500 6v4H5l3.500 3V3L5 6z"/><path class="wave" d="M11 5.500a3.500 3.500 0 0 1 0 5"/><path class="off" d="M11 6l3.500 4M14.500 6L11 10"/>')}</button>
-      <button type="button" class="full" aria-label="Full screen">${icon('<path d="M2.500 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10"/>')}</button>
-      <button type="button" class="add" title="Add a note on this moment (N)" aria-label="Note this moment">Note<span>&nbsp;this moment</span></button>
-      <div class="track"><input type="range" min="0" step="1" value="0" aria-label="Moment of the film"><div class="dots"></div></div>
-    </div>`;
+      <button type="button" class="key bare only sound" aria-pressed="false" aria-label="Mute">${icon('<path d="M2.500 6v4H5l3.500 3V3L5 6z"/><path class="wave" d="M11 5.500a3.500 3.500 0 0 1 0 5"/><path class="off" d="M11 6l3.500 4M14.500 6L11 10"/>')}</button>
+      <button type="button" class="key bare only full" aria-label="Full screen">${icon('<path d="M2.500 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10"/>')}</button>
+      <button type="button" class="key add" title="Add a note on this moment (N)" aria-label="Note this moment">Note<span>&nbsp;this moment</span></button>
+      </div><div class="well line"><div class="track"><input type="range" min="0" step="1" value="0" aria-label="Moment of the film"><div class="dots"></div></div>${strip}</div>
+    </section>`;
 
 /** Written next to what it is about, or in the panel when it is about a stretch of the film. */
-const composeHtml = `<form class="compose" hidden novalidate aria-label="Note">
-    <div class="head"><span class="num"></span><p><b class="when"></b> <span class="did"></span></p><button type="button" class="cancel" title="Close (Esc)" aria-label="Close without saving">${CROSS}</button></div>
-    <textarea rows="2" maxlength="600" aria-label="What to change"></textarea>
-    <div class="tools">
+const composeHtml = `<form class="compose card" hidden novalidate aria-label="Note">
+    <div class="head"><span class="num"></span><p class="who"><b class="when"></b> <span class="did"></span></p><button type="button" class="key small only bare cancel" title="Close (Esc)" aria-label="Close without saving">${CROSS}</button></div>
+    <textarea class="well" rows="2" maxlength="600" aria-label="What to change"></textarea>
+    <div class="feet">
       <div class="shape" hidden><label title="Size">${icon('<path d="M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500l-4.500 4.500M2.500 13.500l4.500-4.500"/>')}<input type="number" class="size" aria-label="Size, in percent" min="1" max="2000" step="5" inputmode="decimal"><i>%</i></label><label title="Turn">${icon('<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2v3.2H9.8"/>')}<input type="number" class="turn" aria-label="Turn, in degrees" min="-180" max="180" step="1"><i>°</i></label></div>
-      <button type="button" class="many" aria-pressed="false" title="Pick several" aria-label="Pick several">${icon('<rect x="2.500" y="2.500" width="7" height="7" rx="1.500"/><path d="M12 6.500h1.500v7h-7V12"/>')}</button>
-      <button type="button" class="back" hidden>${icon('<path d="M5.500 3L2.500 6l3 3M2.500 6H9.500a3.500 3.500 0 0 1 0 7H6"/>')}</button>
-      <button type="button" class="drop" hidden>${icon('<path d="M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.500"/>')}<span>Remove</span></button>
-      <button class="main keep">Save <kbd>↵</kbd></button>
+      <button type="button" class="key only bare many" aria-pressed="false" title="Pick several" aria-label="Pick several">${icon('<rect x="2.500" y="2.500" width="7" height="7" rx="1.500"/><path d="M12 6.500h1.500v7h-7V12"/>')}</button>
+      <button type="button" class="key only bare back" hidden>${icon('<path d="M5.500 3L2.500 6l3 3M2.500 6H9.500a3.500 3.500 0 0 1 0 7H6"/>')}</button>
+      <button type="button" class="key bare drop" hidden>${icon('<path d="M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.500"/>')}<span>Remove</span></button>
+      <button class="key main keep">Save <kbd>↵</kbd></button>
     </div>
   </form>`;
 
@@ -192,18 +195,14 @@ export function toolHtml(i: {
   answered: string;
 }): string {
   return `<div class="tool none-yet">
-  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p><button type="button" class="see-rest">Scene by scene</button></header>
-  <section class="work" aria-label="The draft">
-    <div class="stage">${i.film}<div class="aim"></div></div>
-    ${playerHtml}
-    ${i.strip}
-  </section>
+  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p><button type="button" class="key see-rest">Scene by scene</button></header>
+  <section class="work" aria-label="The draft"><div class="stage">${i.film}<div class="aim"></div></div></section>
+  ${playerHtml(i.strip)}
   <aside class="notes" aria-label="Notes">
-    <div class="tabs" role="tablist"><button type="button" role="tab" data-tab="mine">New notes <span class="count"></span></button>${i.answers ? `<button type="button" role="tab" data-tab="last">Your last notes <span>${String(i.answers)}</span></button>` : ""}</div>
-    <div class="page mine" data-page="mine"><div class="blank"><p>Nothing yet. Stop the film where something is off and click it, or click a whole scene under the film, to change it or remove it.</p><p>Your agent changes the film and shows you a new draft. The final video is rendered in full quality only when you ask for it.</p></div><ol></ol></div>
-    ${i.answered}
-    <div class="foot"><button type="button" class="none">I wouldn't change anything</button><button type="button" class="main send" disabled>Send to your agent</button><p class="said" role="status"></p>
-      <div class="copy" hidden><textarea readonly aria-label="Your notes, to paste in the chat"></textarea><button type="button">Copy</button></div></div>
+    <div class="stack"><ol class="mine"></ol>${i.answers ? i.answered : `<div class="card blank"><b>What would you change?</b>Stop the film and click it. A card opens next to it, and you say it in your words. A whole scene is one click below.</div>`}</div>
+    <div class="foot card${i.answers ? " answered" : ""}"><div class="head"><span class="face" aria-hidden="true">${"<i></i>".repeat(9)}</span><p class="who"><b>Your agent</b> <span class="doing"></span></p></div><p class="said" role="status"></p>
+      <div class="copy" hidden><textarea readonly aria-label="Your notes, to paste in the chat"></textarea><button type="button" class="key">Copy</button></div>
+      <div class="feet"><button type="button" class="key bare none">I wouldn't change anything</button><button type="button" class="key main send" disabled>Send</button></div></div>
   </aside>
   ${composeHtml}
 </div>`;
@@ -228,9 +227,9 @@ export const notesScript = (i: {
     const film = stage.querySelector("video"), aim = stage.querySelector(".aim");
     const pop = tool.querySelector(".compose"), $ = (s) => pop.querySelector(s) || tool.querySelector(s);
     const add = $(".add"), compose = $(".compose"), when = $(".when"), text = pop.querySelector("textarea"), hint = tool.querySelector(".hint");
-    const list = tool.querySelector(".mine ol"), send = $(".send"), none = $(".none"), said = $(".said"), copy = $(".copy");
+    const list = tool.querySelector(".mine"), send = $(".send"), none = $(".none"), said = $(".said"), copy = $(".copy");
     const key = "mgv-notes-" + STAMP;
-    let notes = [], open = null, busy = false;
+    let notes = [], open = null, busy = false, flying = null, sent = null;
     // A reload doesn't lose what was written on this draft.
     try { notes = JSON.parse(sessionStorage.getItem(key)) || []; } catch {}
     const say = (t, bad) => { said.textContent = t; said.className = bad ? "said bad" : "said"; };
@@ -412,6 +411,11 @@ export const notesScript = (i: {
     };
     /** Picks a thing as it was left. */
     const take = (layer) => ({ ...(before(open.frame, layer) || { layer }) });
+    /** Added to what they already moved, a thing goes with it: one group is moved once. */
+    const joined = (was, picks) => {
+      const way = was[0] && was[0].move, one = way && was.every((q) => q.move && q.move.dx === way.dx && q.move.dy === way.dy && !q.resize && !q.rotate);
+      return one ? picks.map((q) => was.some((o) => o.layer === q.layer) || changed(q) ? q : { ...q, move: { ...way } }) : picks;
+    };
     /** What is on a frame, each where it is now: in the film, or where they left it. */
     const layersNow = (f) => layersAt(f).map((l, k) => {
       const q = (open && open.frame === f && open.picks.find((q) => q.layer === k)) || before(f, k);
@@ -569,16 +573,19 @@ export const notesScript = (i: {
       for (const { n, q } of taken) if (changed(q)) { const e = el("div", "was"), s = shapeOf(n, { layer: q.layer }); lay(e, straight(s), s.r, s.turn); stage.append(e); }
       return true;
     };
+    // The copies are cut at the frame's edge, as the film will be.
+    const copies = el("div", "copies");
     /** Everything changed on this frame, as it was left. */
     const ghosts = () => {
-      lifted.remove(); stage.querySelectorAll(".veil, .ghost, .was").forEach((g) => g.remove());
+      lifted.remove(); copies.remove(); copies.replaceChildren(); stage.querySelectorAll(".was").forEach((g) => g.remove());
       const now = shownAt();
       if (!film.paused) return;
       const all = notes.filter((n, k) => !(open && open.at === k)).concat(open || []).filter((n) => n.frame === now);
       if (lift(all, now)) return;
       const mine = new Set(open ? open.picks.map((q) => q.layer) : []);
       const made = all.flatMap((n) => [...n.picks].filter((q) => changed(q) && (n === open || !mine.has(q.layer))).sort((a, b) => a.layer - b.layer).map((q) => ({ n, q, m: cut(n, q) }))).filter(({ m }) => m);
-      const put = (e, s) => { lay(e, straight(s), s.r, s.turn); stage.append(e); };
+      const put = (e, s) => { lay(e, straight(s), s.r, s.turn); copies.append(e); };
+      if (made.length) stage.append(copies);
       for (const t of made) { const v = el("div", "veil"); v.style.backgroundColor = t.m.ground; v.style.clipPath = t.m.clip; put(v, shapeOf(t.n, { layer: t.q.layer })); }
       for (const t of made) put(t.m.c, shapeOf(t.n, t.q));
     };
@@ -743,7 +750,8 @@ export const notesScript = (i: {
       if (e.type === "pointercancel") { open.picks = d.was; tell(); pins(); } else dropped = true;
       // A box around nothing picks nothing.
       if (!open.picks.length && d.fresh) { open = null; draw(); return; }
-      if (d.box) { const b = open.picks.length && around(open.picks.map((o) => boxOf(open, o))), part = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000; open.point = b ? { x: part(b.x / W), y: part(b.y / H) } : null; tell(); pins(); }
+      // Only once the box is let go: what it holds stays put while it is drawn.
+      if (d.box) { open.picks = joined(d.was, open.picks); const b = open.picks.length && around(open.picks.map((o) => boxOf(open, o))), part = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000; open.point = b ? { x: part(b.x / W), y: part(b.y / H) } : null; tell(); pins(); }
       if (e.pointerType !== "touch") text.focus({ preventScroll: true });
     };
     aim.addEventListener("pointerup", drop); aim.addEventListener("pointercancel", drop);
@@ -844,12 +852,13 @@ export const notesScript = (i: {
     const draw = () => {
       try { sessionStorage.setItem(key, JSON.stringify(notes)); } catch {}
       list.replaceChildren(...notes.map((n, k) => {
-        const li = el("li"), b = el("button", "note"), words = el("span", "words"); b.type = "button"; b.setAttribute("aria-label", "Edit note " + (k + 1) + ", at " + secs(n.frame));
-        if (open && open.at === k) li.className = "now";
+        const li = el("li", "card"), b = el("button", "note"), head = el("span", "head"), who = el("span", "who"); b.type = "button"; b.setAttribute("aria-label", "Edit note " + (k + 1) + ", at " + secs(n.frame));
+        li.classList.toggle("now", Boolean(open && open.at === k)); li.classList.toggle("flying", n === flying);
         if (n.remove) b.setAttribute("aria-label", "See " + spanName(n.span) + ", removed");
-        words.append(el("span", "text", n.text)); if (n.span || n.picks.length) words.append(el("span", "about", n.span ? spanName(n.span) + ", " + stretch(n.span) : names(n) + (moved(n) ? ", " + went(n) : ""))); b.append(el("span", "num", String(k + 1)), words, el("span", "at", n.span ? "" : secs(n.frame)));
+        who.append(el("b", "", n.span ? spanName(n.span) : n.picks.length ? names(n) : n.point ? "This spot" : "This moment"), " " + (n.span ? stretch(n.span) : secs(n.frame)));
+        head.append(el("span", "num", String(k + 1)), who); b.append(head, el("span", "text", n.text)); if (moved(n)) b.append(el("span", "about", went(n)));
         b.onclick = () => { leave(); const at = notes.indexOf(n); if (at >= 0) start(at); };
-        const x = el("button", "gone"); x.type = "button"; x.title = n.remove ? "Put it back" : "Delete"; x.setAttribute("aria-label", n.remove ? "Put " + spanName(n.span) + " back" : "Delete note " + (k + 1)); x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+        const x = el("button", "key small only bare gone"); x.type = "button"; x.title = n.remove ? "Put it back" : "Delete"; x.setAttribute("aria-label", n.remove ? "Put " + spanName(n.span) + " back" : "Delete note " + (k + 1)); x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
         x.onclick = () => { if (open && open.at === k) open = null; else leave(); const at = notes.indexOf(n); if (at >= 0) notes.splice(at, 1); say(""); draw(); };
         li.append(b, x);
         return li;
@@ -857,9 +866,7 @@ export const notesScript = (i: {
       add.disabled = open !== null || notes.length >= 30;
       send.disabled = busy || notes.length === 0;
       none.hidden = notes.length > 0; none.disabled = busy || open !== null;
-      
       compose.hidden = open === null;
-      
       place(); idle(); count(); markCuts();
       pins();
     };
@@ -889,10 +896,23 @@ export const notesScript = (i: {
       draw(); tell(); if (!quiet) text.focus({ preventScroll: true });
     };
     const stop = () => { open = null; several(false); draw(); range.focus({ preventScroll: true }); };
+    /** A saved card goes from where it was written to its place in the stack. */
+    const fold = (at, was) => {
+      const li = list.children[at - 1];
+      if (!li) return;
+      li.scrollIntoView({ block: "nearest" });
+      if (still || small.matches || !was.width) return;
+      const to = li.getBoundingClientRect(), fly = li.cloneNode(true), n = flying = notes[at - 1];
+      fly.classList.add("flyer"); fly.inert = true; li.classList.add("flying");
+      Object.assign(fly.style, { left: to.left + "px", top: to.top + "px", width: to.width + "px", height: to.height + "px" });
+      tool.append(fly);
+      const landed = () => { fly.remove(); if (flying === n) { flying = null; list.querySelector(".flying")?.classList.remove("flying"); } };
+      fly.animate([{ transform: "translate(" + (was.left - to.left) + "px, " + (was.top - to.top) + "px)" }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }).finished.then(landed, landed);
+    };
     /** Looking around: a note about a stretch stays open. */
     const away = () => { if (!(open && open.span)) leave(); };
     /** Going on to something else keeps what was written, and drops a note with nothing in it. */
-    const leave = () => { if (!open) return; const t = text.value.trim() || (touched(open) ? meant(open) : ""); if (t || touched(open)) keep(t); open = null; several(false); draw(); };
+    const leave = () => { if (!open) return; const t = text.value.trim() || (touched(open) ? meant(open) : ""); const was = pop.getBoundingClientRect(), at = t || touched(open) ? keep(t) : 0; open = null; several(false); draw(); fold(at, was); };
     add.onclick = () => start(null);
     $(".cancel").onclick = stop;
     // What was being written about them goes with them.
@@ -918,7 +938,7 @@ export const notesScript = (i: {
       const here = under(open.frame, p.x * W, p.y * H);
       if (add) {
         if (held) open.picks = open.picks.filter((q) => q !== held);
-        else if (here[0]) open.picks = open.picks.concat(take(here[0].k));
+        else if (here[0]) open.picks = joined(open.picks, open.picks.concat(take(here[0].k)));
         open.point = open.picks.length ? open.point || p : null; open.behind = false;
       } else {
         // Again in the same place: what is behind.
@@ -932,13 +952,17 @@ export const notesScript = (i: {
       e.preventDefault();
       const t = text.value.trim() || meant(open);
       if (!t && !touched(open)) { text.placeholder = "Write what you would change"; pop.classList.remove("empty"); pop.offsetWidth; pop.classList.add("empty"); text.focus(); return; }
-      keep(t); tab("mine"); say(""); stop();
+      const was = pop.getBoundingClientRect(), at = keep(t);
+      say(""); stop(); fold(at, was);
     });
     film.addEventListener("timeupdate", pins);
     film.addEventListener("seeked", () => { pins(); tick(); });
 
     document.querySelectorAll("[data-see]").forEach((b) => {
       b.closest("li").onclick = () => { leave(); go(Number(b.dataset.see)); };
+    });
+    document.querySelectorAll("[data-again]").forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); if (busy) return; leave(); go(Number(b.dataset.again)); if (notes.length < 30) start(null); };
     });
 
     const offer = (body) => {
@@ -959,32 +983,34 @@ export const notesScript = (i: {
       try {
         const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const answer = await r.json().catch(() => null);
-        if (r.ok && answer && answer.ok) { copy.hidden = true; say(body.notes.length ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
+        if (r.ok && answer && answer.ok) { copy.hidden = true; sent = JSON.stringify(notes); say(body.notes.length ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
         else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
       } catch { offer(body); }
       finally { busy = false; draw(); }
     };
     send.onclick = () => (leave(), post)({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)) });
     none.onclick = () => post({ stamp: STAMP, notes: [] });
-    
+
     ${stripScript(i.scenes, i.stops)}
     // ── Where the note box goes: next to what is picked, never over it.
     const small = matchMedia("(max-width: 819px)");
     let seated = null;
     function place() {
       if (!open) { seated = null; pop.classList.remove("away", "docked"); return; }
+      // A card about time is as wide as the stack it is over.
+      pop.style.width = small.matches || open.picks.length || open.point ? "" : panel.offsetWidth + "px";
       if (small.matches) return;
       pop.classList.toggle("away", Boolean(drag && drag.on)); if (drag) return;
       const of = (list) => { const r = list.map((e) => e.getBoundingClientRect()).filter((r) => r.width || r.height); return r.length ? { l: Math.min(...r.map((q) => q.left)), t: Math.min(...r.map((q) => q.top)), r: Math.max(...r.map((q) => q.right)), b: Math.max(...r.map((q) => q.bottom)) } : null; };
-      const w = pop.offsetWidth, h = pop.offsetHeight, G = 12, bar = tool.querySelector(".bar").getBoundingClientRect().bottom;
-      const wall = panel.getBoundingClientRect().left, floor = player.getBoundingClientRect().top;
+      const w = pop.offsetWidth, h = pop.offsetHeight, G = 12, bar = tool.querySelector(".bar").getBoundingClientRect().bottom, side = panel.getBoundingClientRect();
+      const wall = side.left, inPanel = Math.min(wall, innerWidth - w - G), floor = player.getBoundingClientRect().top;
       const thing = open.picks.length ? of([...stage.querySelectorAll(".ring.on, .veil, .was")]) : of([...stage.querySelectorAll(".pin")]);
       const all = open.picks.length ? of([...stage.querySelectorAll(".ring.on, .veil, .was, .corners > *, .flag .tag")]) : thing;
       const put = (x, y, from) => { pop.style.left = Math.round(x) + "px"; pop.style.top = Math.round(y) + "px"; pop.style.transformOrigin = from; };
       const hits = (x, y, o) => x < o.r + 4 && x + w > o.l - 4 && y < o.b + 4 && y + h > o.t - 4;
       pop.classList.remove("docked");
-// About time and not a place, it goes in the panel, level with the scenes: nothing of the film is covered.
-      if (!thing) { seated = null; pop.classList.add("docked"); return put(wall + G, Math.max(bar + G, panel.querySelector(".foot").getBoundingClientRect().top - h - G), "0 100%"); }
+      // About time and not a place, it goes over the agent's card: nothing of the film is covered.
+      if (!thing) { seated = null; pop.classList.add("docked"); return put(inPanel, Math.max(side.top, panel.querySelector(".foot").getBoundingClientRect().top - h - G), "0 100%"); }
       // It stays where it is while that works: writing a number doesn't make it jump.
       if (seated && seated.n === open.at && seated.f === open.frame && !hits(seated.x, seated.y, all) && seated.y + h <= innerHeight - G) return put(seated.x, seated.y, seated.o);
       const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1001,8 +1027,8 @@ export const notesScript = (i: {
         const [best] = spots.map((v) => [v, over(v[0], v[1])]).sort((a, b) => a[1] - b[1]);
         if (best) { const [x, y, from] = best[0]; seated = { n: open.at, f: open.frame, x, y, o: from }; return put(x, y, from); }
       }
-      // No room by it: at the top of the panel.
-      seated = null; pop.classList.add("docked"); put(wall + G, bar + G, "0 0");
+      // No room by it: at the top of the stack.
+      seated = null; pop.classList.add("docked"); put(inPanel, side.top, "0 0");
     }
     // On a phone the box is a sheet over the keyboard, and the film shrinks to what is left.
     const fit = () => { const v = window.visualViewport; tool.style.setProperty("--seen", (v ? v.height : innerHeight) + "px"); pop.style.setProperty("--lift", v ? Math.max(0, innerHeight - v.height - v.offsetTop) + "px" : "0px"); tool.style.setProperty("--sheet", open && small.matches ? pop.offsetHeight + "px" : "0px"); };
@@ -1012,12 +1038,14 @@ export const notesScript = (i: {
     function idle() { tool.classList.toggle("writing", Boolean(open)); markSpan(); if (open) return; hint.textContent = film.paused ? "Click what you would change, or drag it. Scenes are below." : "Click the film to stop on a moment."; }
     const dots = tool.querySelector(".dots");
     function count() {
-      tool.querySelector(".count").textContent = String(notes.length); tool.classList.toggle("none-yet", !notes.length);
+      const n = notes.length, had = sent === JSON.stringify(notes);
+      send.textContent = n ? "Send " + n + (n > 1 ? " notes" : " note") : "Send";
+      tool.querySelector(".doing").textContent = had ? (n ? "has your notes" : "has your answer") : !n && tool.querySelector(".last") ? "made this draft" : "is waiting for your notes";
+      tool.classList.toggle("sent", had);
+      tool.querySelector(".foot").classList.toggle("answered", !n && Boolean(tool.querySelector(".last")));
+      tool.classList.toggle("none-yet", !notes.length);
       dots.replaceChildren(...notes.map((n, k) => { const b = el("button", open && open.at === k ? "dot now" : "dot"); b.type = "button"; b.title = (k + 1) + ". " + n.text; b.setAttribute("aria-label", "Note " + (k + 1) + ", at " + secs(n.frame)); if (n.span) { b.classList.add("long"); b.style.left = n.span.from / (LAST + 1) * 100 + "%"; b.style.width = (n.span.to - n.span.from) / (LAST + 1) * 100 + "%"; } else b.style.left = (n.frame + 0.5) / (LAST + 1) * 100 + "%"; b.onclick = () => { leave(); const at = notes.indexOf(n); if (at >= 0) start(at); }; return b; }));
     }
-    function tab(name) { tool.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name))); tool.querySelectorAll("[data-page]").forEach((p) => { p.hidden = p.dataset.page !== name; }); }
-    tool.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => tab(b.dataset.tab); });
-    tab(notes.length || !tool.querySelector(".last") ? "mine" : "last");
     const seeRest = document.querySelector(".see-rest"), restEl = document.querySelector(".rest"); seeRest.onclick = () => { leave(); film.pause(); const on = restEl.hidden; restEl.hidden = !on; tool.classList.toggle("aside", on); seeRest.textContent = on ? "Back to the film" : "Scene by scene"; scrollTo(0, 0); };
     fit(); draw(); tick();
   })();`;

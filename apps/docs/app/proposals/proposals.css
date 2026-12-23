@@ -1,0 +1,311 @@
+/* The slate. */
+.slate-stripes {
+  --edge: clamp(3px, 0.4vw, 6px);
+  --ink: linear-gradient(var(--on-accent) 0 0);
+  height: clamp(34px, 5.4vw, 80px);
+  background:
+    var(--ink) top / 100% var(--edge) no-repeat,
+    var(--ink) bottom / 100% var(--edge) no-repeat,
+    var(--ink) left / var(--edge) 100% no-repeat,
+    var(--ink) right / var(--edge) 100% no-repeat,
+    repeating-linear-gradient(
+      116deg,
+      var(--on-accent) 0 clamp(26px, 4.6vw, 68px),
+      var(--accent) clamp(26px, 4.6vw, 68px) clamp(52px, 9.2vw, 136px)
+    );
+}
+.slate-still {
+  scale: 1 -1;
+}
+.slate-arm {
+  position: relative;
+  transform-origin: 1.5% 88%;
+  rotate: -7deg;
+  border-radius: 8px 8px 0 0;
+}
+.slate-clap {
+  animation: slate-clap 1700ms backwards;
+}
+.slate-hit {
+  animation: slate-hit 1700ms backwards;
+}
+@keyframes slate-clap {
+  0% {
+    rotate: -7deg;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0);
+  }
+  4% {
+    rotate: -8.4deg;
+    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.5);
+  }
+  11% {
+    rotate: 0deg;
+    animation-timing-function: cubic-bezier(0, 0.6, 0.5, 1);
+  }
+  15% {
+    rotate: -0.9deg;
+    animation-timing-function: cubic-bezier(0.5, 0, 1, 0.5);
+  }
+  19%,
+  60% {
+    rotate: 0deg;
+    animation-timing-function: cubic-bezier(0.65, 0, 0.2, 1);
+  }
+  100% {
+    rotate: -7deg;
+  }
+}
+@keyframes slate-hit {
+  0%,
+  10.5%,
+  22%,
+  100% {
+    translate: 0 0;
+  }
+  12.5% {
+    translate: 0 7px;
+  }
+}
+
+/* The machine: the same object in both themes. */
+.machine {
+  padding: clamp(16px, 2.6vw, 36px);
+  padding-bottom: clamp(24px, 2.6vw, 34px);
+  border-radius: clamp(26px, 3.4vw, 46px);
+  background: linear-gradient(#f3f2ee, #dddcd6);
+  box-shadow:
+    inset 0 2px 1px #fff,
+    inset 0 -3px 3px rgb(0 0 0 / 0.16),
+    inset 0 0 0 1px rgb(0 0 0 / 0.08),
+    0 2px 2px rgb(0 0 0 / 0.2),
+    0 26px 50px -10px rgb(0 0 0 / 0.4);
+  --focus: #1a1a18;
+}
+.machine-glass {
+  border-radius: clamp(14px, 1.7vw, 24px);
+  background: #0b0b0a;
+  box-shadow:
+    inset 0 3px 8px #000,
+    0 1px 0 #fff,
+    0 0 0 3px #c9c8c2;
+}
+.machine-key {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: clamp(66px, 11vw, 150px);
+  height: clamp(88px, 11vw, 150px);
+  border-radius: 16px;
+  background: linear-gradient(#3b3b39, #232322);
+  box-shadow:
+    inset 0 1.5px 0 #6b6b67,
+    inset 0 -10px 14px -8px #000,
+    0 9px 0 #111110,
+    0 12px 10px rgb(0 0 0 / 0.35);
+  translate: 0 -5px;
+  transition:
+    translate 140ms ease-out,
+    box-shadow 140ms ease-out;
+}
+.machine-key.is-down {
+  background: linear-gradient(#262625, #2b2b29);
+  translate: 0 3px;
+  box-shadow:
+    inset 0 3px 6px #000,
+    inset 0 -1px 0 #55554f,
+    0 1px 0 #111110;
+}
+input:focus-visible + .machine-key {
+  outline: 3px solid #1a1a18;
+  outline-offset: 5px;
+}
+.machine-lamp {
+  position: absolute;
+  top: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #000;
+  transition: background-color 140ms;
+}
+.is-down .machine-lamp {
+  background: #ff5a1c;
+  box-shadow: 0 0 8px #ff5a1c;
+}
+.machine-go {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: clamp(78px, 12vw, 160px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #1a0a03;
+  background: radial-gradient(circle at 50% 22%, #ff7f4d, #ff5a1c 58%, #ec4a0e);
+  box-shadow:
+    inset 0 2px 2px #ffb594,
+    inset 0 -6px 10px rgb(120 30 0 / 0.45),
+    0 8px 0 #a93508,
+    0 14px 16px rgb(0 0 0 / 0.35),
+    0 6px 0 9px #c9c8c2;
+  translate: 0 -4px;
+  transition:
+    translate 90ms ease-out,
+    box-shadow 90ms ease-out;
+}
+.machine-go:active {
+  translate: 0 3px;
+  box-shadow:
+    inset 0 3px 8px rgb(120 30 0 / 0.6),
+    0 1px 0 #a93508,
+    0 2px 4px rgb(0 0 0 / 0.3),
+    0 -1px 0 9px #c9c8c2;
+}
+.machine-slot {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  width: calc(100% - 80px);
+  height: 7px;
+  translate: -50% 0;
+  border-radius: 4px;
+  background: #1a1a18;
+  box-shadow: 0 1px 0 #fff;
+}
+.machine-paper {
+  color: #111;
+  background: linear-gradient(rgb(0 0 0 / 0.22), transparent 26px) #fdfdfb;
+  --focus: #111;
+  filter: drop-shadow(0 8px 10px rgb(0 0 0 / 0.18));
+  /* Torn along its foot. */
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 14px 7px
+      repeat-x;
+  mask-position: top, bottom;
+  transform: translateY(-101%);
+}
+.machine-paper.is-out {
+  transform: none;
+  animation: machine-print 1100ms steps(16) backwards;
+}
+@keyframes machine-print {
+  from {
+    transform: translateY(-101%);
+  }
+}
+.machine-stamp {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  padding: 2px 10px;
+  border: 2.5px solid #d63f06;
+  border-radius: 6px;
+  color: #d63f06;
+  font: 700 20px var(--font-display);
+  letter-spacing: -0.02em;
+  rotate: -9deg;
+  animation: machine-stamp 260ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+@keyframes machine-stamp {
+  from {
+    opacity: 0;
+    scale: 1.7;
+  }
+}
+
+/* The rehearsal. */
+.chat-log {
+  mask: linear-gradient(transparent, #000 48px);
+}
+.chat-in {
+  animation: chat-in 480ms var(--slow-out) backwards;
+}
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.chat-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: chat-dot 900ms ease-in-out infinite;
+}
+@keyframes chat-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+.chat-rise {
+  animation: chat-rise 2400ms var(--slow-out) infinite;
+}
+.chat-grow {
+  animation: chat-grow 2400ms var(--slow-out) infinite;
+}
+@keyframes chat-rise {
+  0% {
+    transform: translateY(160%);
+  }
+  55%,
+  85% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+@keyframes chat-grow {
+  0% {
+    transform: scale(0);
+  }
+  55%,
+  85% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+/* The words: what is copied is selected first, word by word. */
+.words-text > span {
+  transition:
+    background-color 90ms linear,
+    color 90ms linear,
+    box-shadow 90ms linear;
+}
+.words-text.is-copied > span {
+  color: #000;
+  background: #ff5a1c;
+  box-shadow: 0 0 0 1px #ff5a1c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slate-clap,
+  .slate-hit,
+  .machine-paper.is-out,
+  .machine-stamp,
+  .chat-in,
+  .chat-dot,
+  .chat-rise,
+  .chat-grow {
+    animation: none;
+  }
+  .words-text > span {
+    transition: none;
+  }
+}

@@ -1,0 +1,1037 @@
+/* The draft's page in small: the numbers are the tool's own (packages/render/src/tool-css.ts and
+   notes.ts), so what is tried here is what opens when an agent makes a draft. */
+.draft {
+  --table: #0e0e0c;
+  --card: #1c1c19;
+  --well: #111110;
+  --key: #2a2a26;
+  --key-over: #37372f;
+  --edge: #3a3a35;
+  --ink: #f2f1ec;
+  --soft: #a3a29b;
+  --pick: #1a6dff;
+  --you: #5b95ff;
+  --done: #5fe08f;
+  --bad: #ff8a7a;
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  --rest: 0 0 0 1px var(--edge), 0 2px 6px rgb(0 0 0 / 0.25);
+  --hand: var(--rest), 0 18px 48px rgb(0 0 0 / 0.42);
+  position: relative;
+  display: grid;
+  gap: 12px;
+  grid-template: auto auto auto / minmax(0, 1fr) 332px;
+  grid-template-areas: "bar side" "film side" "dock side";
+  padding: 12px;
+  max-width: max(860px, calc((100svh - 316px) * 1.7778 + 368px));
+  margin-inline: auto;
+  width: 100%;
+  border-radius: 26px;
+  background: var(--table);
+  /* Its edge, where the page is as dark as the table. */
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12);
+  color: var(--ink);
+  font: 400 14px/1.45 var(--font-sans);
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+
+  & ::selection {
+    background: rgb(26 109 255 / 0.45);
+  }
+  & svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  & [hidden] {
+    display: none !important;
+  }
+  & :is(button, input, textarea, .aim):focus-visible {
+    outline: 2px solid #6ea2ff;
+    outline-offset: 2px;
+  }
+
+  /* The card: a head, a well and its feet. */
+  & .card {
+    padding: 10px;
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: var(--rest);
+  }
+  & .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+  }
+  & .who {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+    font-size: 13px;
+    color: var(--soft);
+    font-variant-numeric: tabular-nums;
+    & b,
+    & span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & b {
+      font-weight: 500;
+      color: var(--ink);
+    }
+  }
+  & .well {
+    border-radius: 9px;
+    background: var(--well);
+  }
+  & .feet {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  & .key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 9px;
+    background: var(--key);
+    color: var(--ink);
+    font: 500 13px/1 var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      transform 140ms var(--out),
+      background-color 120ms ease,
+      color 120ms ease;
+    &:active:not(:disabled),
+    &.pressed {
+      transform: scale(0.95);
+    }
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    &.bare {
+      background: none;
+      color: var(--soft);
+    }
+    &.only {
+      width: 34px;
+      padding: 0;
+    }
+    &.small {
+      height: 28px;
+      padding: 0 9px;
+      font-weight: 400;
+    }
+    &.small.only {
+      width: 28px;
+      padding: 0;
+    }
+    &.main {
+      margin-left: auto;
+      background: var(--ink);
+      color: var(--table);
+    }
+    & kbd {
+      font: inherit;
+      opacity: 0.55;
+    }
+  }
+  /* One white key on screen, the next step. */
+  &:is(.writing, .sent) .send {
+    background: var(--key);
+    color: var(--ink);
+  }
+  & .num {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px 11px 11px 4px;
+    background: var(--pick);
+    color: #fff;
+    font: 500 12px/1 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The film, and its name on the table. */
+  & .bar {
+    grid-area: bar;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 34px;
+    padding: 0 4px;
+    white-space: nowrap;
+    & b {
+      font: 700 18px/1.2 var(--font-display);
+      letter-spacing: -0.02em;
+    }
+    & span {
+      color: var(--soft);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & .stage {
+    grid-area: film;
+    position: relative;
+    aspect-ratio: 16 / 9;
+    min-width: 0;
+  }
+  & .film {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #2d4c60 center / 106% url("/acme/chair.webp");
+  }
+  & .aim {
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    cursor: crosshair;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    &.playing {
+      cursor: pointer;
+    }
+    &.can {
+      cursor: grab;
+    }
+    &.held {
+      cursor: grabbing;
+    }
+    &.picked {
+      touch-action: none;
+    }
+  }
+  /* The same things for a keyboard: each is a button where it is. */
+  & .reach {
+    position: absolute;
+    border-radius: 8px;
+    pointer-events: none;
+  }
+
+  & .was {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 6px;
+    outline: 1.5px dashed rgb(26 109 255 / 0.7);
+    outline-offset: 2px;
+    background: repeating-linear-gradient(
+      135deg,
+      rgb(26 109 255 / 0.14) 0 1.5px,
+      transparent 1.5px 8px
+    );
+  }
+  & :is(.ring, .corners, .flag) {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+  }
+  & :is(.corners, .flag) {
+    z-index: 3;
+  }
+  & .ring::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 6px;
+    box-shadow:
+      0 0 0 1.5px var(--pick),
+      0 0 0 2.5px rgb(255 255 255 / 0.6),
+      inset 0 0 0 1px rgb(255 255 255 / 0.35);
+  }
+  & .ring.on::before {
+    background: rgb(26 109 255 / 0.07);
+  }
+  & .ring.on.went::before {
+    background: none;
+  }
+  & .ring.over {
+    transition:
+      left 140ms var(--out),
+      top 140ms var(--out),
+      width 140ms var(--out),
+      height 140ms var(--out);
+  }
+  & .corners > * {
+    position: absolute;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  & .corners i {
+    width: 13px;
+    height: 13px;
+    border: 0 solid var(--pick);
+    filter: drop-shadow(0 0 0.75px #fff) drop-shadow(0 1px 2px rgb(0 0 0 / 0.25));
+    transition:
+      transform 140ms var(--out),
+      opacity 140ms var(--out);
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -12px;
+    }
+    &:nth-child(1) {
+      left: -9px;
+      top: -9px;
+      border-width: 3px 0 0 3px;
+      border-top-left-radius: 6px;
+      cursor: nwse-resize;
+    }
+    &:nth-child(2) {
+      right: -9px;
+      top: -9px;
+      border-width: 3px 3px 0 0;
+      border-top-right-radius: 6px;
+      cursor: nesw-resize;
+    }
+    &:nth-child(3) {
+      right: -9px;
+      bottom: -9px;
+      border-width: 0 3px 3px 0;
+      border-bottom-right-radius: 6px;
+      cursor: nwse-resize;
+    }
+    &:nth-child(4) {
+      left: -9px;
+      bottom: -9px;
+      border-width: 0 0 3px 3px;
+      border-bottom-left-radius: 6px;
+      cursor: nesw-resize;
+    }
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  & .knob {
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin: -11px;
+    border-radius: 50%;
+    background: #fff;
+    color: var(--pick);
+    box-shadow:
+      0 0 0 1.5px var(--pick),
+      0 2px 8px rgb(0 0 0 / 0.28);
+    cursor: grab;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -10px;
+    }
+    & svg {
+      width: 13px;
+      height: 13px;
+      stroke-width: 1.8;
+    }
+  }
+  & .tag {
+    position: absolute;
+    left: -9px;
+    bottom: calc(100% + 15px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+    max-width: 280px;
+    height: 26px;
+    padding: 0 9px 0 7px;
+    border-radius: 8px;
+    background: var(--pick);
+    color: #fff;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.25),
+      0 4px 14px rgb(0 0 0 / 0.28);
+    font: 500 12px/1 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: pre;
+    & b {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 500;
+      line-height: 1.4;
+    }
+    & svg {
+      width: 13px;
+      height: 13px;
+    }
+  }
+  & .over .tag {
+    left: -4px;
+    bottom: calc(100% + 9px);
+    background: #1c1c19;
+  }
+  & .below > .tag {
+    bottom: auto;
+    top: calc(100% + 15px);
+  }
+  & .within > .tag {
+    bottom: auto;
+    top: 8px;
+    left: 8px;
+  }
+  & .end > .tag {
+    left: auto;
+    right: -9px;
+  }
+  & .within.end > .tag {
+    right: 8px;
+  }
+  & .pin {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-top: -28px;
+    border-radius: 999px 999px 999px 5px;
+    background: var(--pick);
+    color: #fff;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 4px 14px rgb(0 0 0 / 0.3);
+    font: 600 12px/1 var(--font-sans);
+    pointer-events: none;
+  }
+
+  /* The player and the scenes. */
+  & .player {
+    grid-area: dock;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  & .controls {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 34px;
+    & .key.bare {
+      color: var(--ink);
+    }
+    & .add {
+      gap: 0;
+      margin-left: 4px;
+    }
+    & .go {
+      fill: currentColor;
+    }
+    & .halt {
+      stroke-width: 2.5;
+    }
+    & output {
+      padding: 0 8px;
+      color: var(--soft);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+  }
+  & .hint {
+    flex: 1;
+    min-width: 0;
+    padding: 0 8px;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--soft);
+    font-size: 13px;
+  }
+  & .line {
+    padding: 0 8px 8px;
+  }
+  & .track {
+    position: relative;
+    display: flex;
+    margin: 0 -8px;
+    &::before {
+      content: "";
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      top: 10px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--key);
+    }
+    & input {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: 24px;
+      margin: 0;
+    }
+    & input::-webkit-slider-runnable-track {
+      height: 4px;
+      background: none;
+    }
+    & input::-moz-range-track {
+      height: 4px;
+      background: none;
+    }
+    & input::-webkit-slider-thumb {
+      width: 16px;
+      height: 16px;
+      margin-top: -6px;
+      background: var(--ink);
+      box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+    }
+    & input::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      background: var(--ink);
+    }
+  }
+  & .dots {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 0;
+    height: 0;
+    & button {
+      position: absolute;
+      top: 3px;
+      display: grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      margin-left: -9px;
+      cursor: pointer;
+      &::after {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--you);
+      }
+      &.now::after {
+        box-shadow:
+          0 0 0 2px var(--well),
+          0 0 0 3.5px var(--you);
+      }
+      &.long {
+        margin-left: 0;
+        justify-items: stretch;
+        &::after {
+          width: auto;
+          height: 4px;
+          margin: 0 1px;
+          border-radius: 2px;
+        }
+      }
+    }
+  }
+  & .strip {
+    position: relative;
+    display: flex;
+    height: 48px;
+    & > div:not(.now) {
+      position: relative;
+      min-width: 0;
+      container-type: size;
+    }
+    & .scene {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      height: 100%;
+      padding: 4px 8px 4px 4px;
+      overflow: hidden;
+      background: var(--key);
+      box-shadow: inset -2px 0 0 var(--well);
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 120ms ease;
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+      & .still {
+        flex: none;
+        width: 68px;
+        height: 38px;
+        overflow: hidden;
+        border-radius: 4px;
+        background: var(--well);
+        pointer-events: none;
+      }
+      & .is {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+        & b,
+        & i {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font: 500 13px/1.2 var(--font-sans);
+        }
+        & i {
+          font-weight: 400;
+          font-size: 12px;
+          color: var(--soft);
+          font-variant-numeric: tabular-nums;
+        }
+      }
+    }
+    & > div:first-child .scene {
+      border-radius: 6px 0 0 6px;
+    }
+    & > .last .scene {
+      border-radius: 0 6px 6px 0;
+      box-shadow: none;
+    }
+    & .chosen::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 6px;
+      background: rgb(26 109 255 / 0.24);
+      box-shadow: inset 0 0 0 2px var(--you);
+      pointer-events: none;
+    }
+    & .out .scene {
+      background: repeating-linear-gradient(135deg, var(--well) 0 6px, var(--key) 6px 12px);
+      & .still {
+        opacity: 0.3;
+      }
+      & b {
+        text-decoration: line-through;
+        color: var(--soft);
+      }
+    }
+    & .cut {
+      position: absolute;
+      z-index: 1;
+      right: 6px;
+      top: 10px;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--edge);
+      cursor: pointer;
+      & svg {
+        width: 15px;
+        height: 15px;
+      }
+    }
+    & .now {
+      position: absolute;
+      z-index: 2;
+      top: -8px;
+      bottom: 0;
+      width: 2px;
+      margin-left: -1px;
+      border-radius: 1px;
+      background: var(--ink);
+      box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+      pointer-events: none;
+    }
+  }
+  @container (max-width: 132px) {
+    & .strip .scene .still {
+      display: none;
+    }
+    & .strip .scene .is {
+      padding-left: 4px;
+    }
+  }
+
+  /* The stack: what they ask, then what was done with it. It never makes the film's row taller. */
+  & .notes {
+    grid-area: side;
+    position: relative;
+    min-height: 0;
+  }
+  & .pile {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  & .stack {
+    flex: 1;
+    min-height: 0;
+    margin: -12px -12px 0;
+    padding: 12px 12px 2px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    & ol {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    & ol:not(:empty) + .last {
+      margin-top: 20px;
+    }
+    & li {
+      position: relative;
+      transition: opacity 130ms var(--out);
+      &.now {
+        opacity: 0.35;
+      }
+    }
+    & .lead {
+      padding: 0 4px 10px;
+      color: var(--soft);
+      font-size: 13px;
+    }
+  }
+  & .blank {
+    color: var(--soft);
+    &.card {
+      padding: 14px;
+      background: none;
+      box-shadow: 0 0 0 1px var(--edge);
+    }
+    & b {
+      display: block;
+      margin-bottom: 4px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+  }
+  & .note {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    & .head {
+      padding-right: 28px;
+    }
+  }
+  & .text {
+    padding: 0 2px 2px;
+    overflow-wrap: anywhere;
+  }
+  & .about {
+    padding: 0 2px 2px;
+    color: var(--soft);
+    font-size: 13px;
+  }
+  & .gone {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+  }
+  & .answer {
+    display: grid;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 9px 10px;
+    font-size: 13px;
+    & .did {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr);
+      gap: 8px;
+      & svg {
+        margin-top: 1px;
+        color: var(--done);
+      }
+      & b {
+        font-weight: 500;
+      }
+    }
+    &.kept .did svg {
+      color: var(--soft);
+    }
+    & .time {
+      margin: -4px 0 0 24px;
+      color: var(--soft);
+    }
+  }
+  & .foot {
+    flex: none;
+    display: grid;
+    gap: 8px;
+    & .face {
+      display: grid;
+      grid-template-columns: repeat(3, 5px);
+      gap: 2px;
+      place-content: center;
+      flex: none;
+      width: 22px;
+      height: 22px;
+      & i {
+        width: 5px;
+        height: 5px;
+        border-radius: 1px;
+        background: var(--soft);
+      }
+    }
+    &.answered .face i {
+      background: var(--done);
+    }
+    & .said {
+      padding: 0 2px;
+      font-size: 13px;
+      color: #bdbcb4;
+      &:empty {
+        display: none;
+      }
+    }
+  }
+
+  /* The card in hand: the note itself. */
+  & .compose {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    top: 0;
+    width: 332px;
+    box-shadow: var(--hand);
+    transition:
+      opacity 130ms var(--out),
+      scale 130ms var(--out);
+    @starting-style {
+      opacity: 0;
+      scale: 0.97;
+    }
+    &.away {
+      opacity: 0;
+      pointer-events: none;
+    }
+    & textarea {
+      display: block;
+      width: 100%;
+      min-height: 62px;
+      max-height: 172px;
+      margin: 8px 0;
+      padding: 9px 11px;
+      field-sizing: content;
+      resize: none;
+      border: 1px solid #34342f;
+      color: var(--ink);
+      caret-color: #6ea2ff;
+      font: 400 15px/1.45 var(--font-sans);
+      user-select: text;
+      -webkit-user-select: text;
+      &::placeholder {
+        color: #94938b;
+      }
+      &:is(:focus-visible, .live) {
+        outline: 0;
+        border-color: var(--you);
+      }
+    }
+    &.empty textarea {
+      animation: draft-nudge 260ms var(--out);
+    }
+    & label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 34px;
+      padding: 0 7px;
+      border-radius: 9px;
+      background: var(--key);
+      color: var(--soft);
+      font-size: 13px;
+      cursor: text;
+      &:focus-within {
+        box-shadow: 0 0 0 1.5px var(--you);
+      }
+      & svg {
+        width: 13px;
+        height: 13px;
+      }
+      & input {
+        width: 34px;
+        background: none;
+        color: var(--ink);
+        font: 400 13px/1 var(--font-sans);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        appearance: textfield;
+        &:focus-visible {
+          outline: 0;
+        }
+        &::-webkit-inner-spin-button {
+          display: none;
+        }
+      }
+    }
+  }
+  & .compose .who b {
+    flex: none;
+    max-width: 60%;
+  }
+  & .flyer {
+    position: absolute;
+    z-index: 21;
+    box-shadow: var(--hand);
+    pointer-events: none;
+  }
+  /* The hand of the demonstration. */
+  & .hand {
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.4));
+    & svg {
+      display: block;
+      width: 28px;
+      height: 28px;
+      margin: -4px 0 0 -5px;
+      fill: #111;
+      stroke: #fff;
+      transition: scale 120ms var(--out);
+      transform-origin: 20% 15%;
+    }
+    &.down svg {
+      scale: 0.8;
+    }
+  }
+
+  @media (hover: hover) {
+    & .key:not(.main, :disabled):hover,
+    &:is(.writing, .sent) .send:not(:disabled):hover {
+      background: var(--key-over);
+      color: var(--ink);
+    }
+    &:not(.writing, .sent) .send:not(:disabled):hover,
+    & .keep:hover {
+      background: #fff;
+    }
+    & .strip > div:not(.out) .scene:hover {
+      background: var(--key-over);
+    }
+    & .strip > div:not(.out, :hover, :focus-within) .cut {
+      opacity: 0;
+    }
+    & .strip .cut:hover {
+      background: #45453e;
+    }
+  }
+  /* By touch, a scene's note takes it out: here it would cover the names. */
+  @media (hover: none) {
+    & .strip > div:not(.out) .cut {
+      display: none;
+    }
+  }
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr) 288px;
+  }
+  /* A phone: the film stays on top, the cards are under it, and writing happens in a sheet. */
+  @media (max-width: 819px) {
+    display: flex;
+    flex-direction: column;
+    padding: 0 12px 12px;
+    border-radius: 20px;
+    & .stage {
+      order: -1;
+      margin: 0 -12px;
+    }
+    & :is(.film, .aim) {
+      border-radius: 20px 20px 0 0;
+    }
+    & .key {
+      height: 44px;
+      &.only {
+        width: 44px;
+      }
+      &.small {
+        height: 40px;
+      }
+      &.small.only {
+        width: 40px;
+      }
+    }
+    & .gone {
+      right: 4px;
+      top: 4px;
+    }
+    & :is(.full, .hint, .add span, .keep kbd) {
+      display: none;
+    }
+    & .controls .add {
+      margin-left: auto;
+      padding: 0 16px;
+    }
+    & .notes {
+      height: 286px;
+    }
+    & .strip .scene {
+      padding: 4px;
+      & .is i {
+        font-size: 11px;
+      }
+      & .is b {
+        font-size: 12px;
+      }
+    }
+    /* The sheet takes the room under the film, so what is written about stays in sight. */
+    &.writing :is(.bar, .player) {
+      visibility: hidden;
+    }
+    & .compose {
+      top: var(--under, 0px) !important;
+      left: 12px !important;
+      width: calc(100% - 24px);
+      box-shadow: var(--rest);
+      border-radius: 14px;
+      & :is(textarea, label input) {
+        font-size: 16px;
+      }
+      & label {
+        height: 44px;
+        & input {
+          width: 42px;
+        }
+      }
+    }
+    & .tag {
+      height: 22px;
+      max-width: 200px;
+      padding: 0 7px 0 5px;
+      border-radius: 7px;
+      font-size: 11px;
+    }
+  }
+}
+@keyframes draft-nudge {
+  30% {
+    translate: -4px 0;
+  }
+  65% {
+    translate: 3px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draft :is(.key, .compose, .ring.over, .corners i) {
+    transition-property: opacity, background-color;
+  }
+  .draft .compose.empty textarea {
+    animation: none;
+  }
+}

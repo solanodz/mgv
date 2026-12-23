@@ -11,10 +11,11 @@ async function copy(text: string) {
   }
 }
 
-/** A pill for the main copy; a link for a copy beside its own line; ink on a filled card. */
+/** A pill for the main copy; a link for a copy beside its own line; ink or a line on a filled card. */
 const look = {
   pill: "hit h-8 rounded-full border border-border-strong px-3 font-mono text-small text-muted transition-[transform,background-color,color] hover:bg-surface-raised hover:text-text active:scale-[0.97]",
   ink: "relative h-12 rounded-full bg-on-accent px-6 text-label text-accent transition-transform active:scale-[0.97]",
+  line: "relative h-12 rounded-full border border-on-accent/30 px-6 text-label text-on-accent transition-[transform,border-color] hover:border-on-accent active:scale-[0.97]",
   link: "hit font-mono text-small text-subtle underline decoration-border-strong underline-offset-4 transition-[color,text-decoration-color] hover:text-text hover:decoration-text",
 } as const;
 

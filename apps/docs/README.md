@@ -17,4 +17,4 @@ Everything lives in `app/_landing`. The page explains how the tool works today: 
 
 ## The mark
 
-`logo.tsx` is the dither loader on a 6×6 grid. At rest the light rises from the bottom; in the nav it turns like the loader. Its lit cells are scattered by a fixed seed in the terminal's blue, red and green and the lowest left in ink. `app/icon.svg` is made from the same cells (`logo-cells.ts`).
+`logo.tsx` draws `://` and a play button: the end of an address that starts moving. It takes the ink of the text around it, and in the nav its pieces run forward when the pointer comes over. Its shapes live in `@repo/tokens` (`mark.ts`), which the installer draws in the terminal too. `app/icon.svg` is the same mark without the colon, which is lost at a tab's size; it follows the browser's light or dark.

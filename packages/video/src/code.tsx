@@ -27,6 +27,15 @@ import { INSPECT_LOG } from "./inspect.js";
 export const HOST_GLOBAL = "__gtvHost";
 
 /**
+ * When the page's faces are in. The film's code brings them, and says so in "__gtvFaces": until
+ * then document.fonts has none to wait for, and words measure as wide as in the fallback font.
+ */
+async function lettered() {
+  await (globalThis as { __gtvFaces?: Promise<unknown> }).__gtvFaces;
+  await document.fonts.ready;
+}
+
+/**
  * Remotion as a film gets it. A video's frames are drawn from a blob while rendering, so its
  * player is wrapped in a mark of where they come from, for the inspector: a box that takes no
  * room (display: contents).
@@ -157,7 +166,7 @@ function CodeInspector({
       open = false;
     };
     let cancelled = false;
-    void document.fonts.ready
+    void lettered()
       .then(() => pictured(root.current))
       .then(() => {
         requestAnimationFrame(() => {
@@ -280,7 +289,7 @@ function CodeLayers({
       open = false;
     };
     let cancelled = false;
-    void document.fonts.ready
+    void lettered()
       .then(() => pictured(root.current))
       .then(() => {
         requestAnimationFrame(() => {
@@ -311,7 +320,7 @@ function CodePart({
 }): null {
   const [handle] = useState(() => delayRender("Taking a piece of the frame"));
   useLayoutEffect(() => {
-    void document.fonts.ready
+    void lettered()
       .then(() => pictured(root.current))
       .then(() => {
         requestAnimationFrame(() => {

@@ -92,6 +92,20 @@ export function shapeOf(p: PointedAt, { move, resize, rotate }: Change = {}) {
   return { box: { x, y, w, h }, ...(turn ? { turn } : {}) };
 }
 
+/** How far, in pixels, a side may be from where they left it. */
+const NEAR = 6;
+/** The part of a box that is on the frame. */
+const shown = (b: PointedAt["box"], { width, height }: { width: number; height: number }) => {
+  const x = Math.max(0, b.x);
+  const y = Math.max(0, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(0, Math.min(width, b.x + b.w) - x),
+    h: Math.max(0, Math.min(height, b.y + b.h) - y),
+  };
+};
+
 /**
  * How each thing is now against how it was, at the same moment of its beat. The nearest of its
  * kind and name to where they put it; null when nothing there has its name.
@@ -100,6 +114,7 @@ export function landed(
   layers: Layers,
   { frame, from, things }: Moved,
   beat: { from: number; to: number } | undefined,
+  frameSize?: { width: number; height: number },
 ): (Change | null)[] {
   const at =
     beat && from !== undefined
@@ -115,6 +130,19 @@ export function landed(
       .filter((l) => l.kind === picked.kind && l.name === picked.name)
       .sort((a, b) => off(a) - off(b))[0];
     if (!now) return null;
+    // Left partly out of the frame, only what shows is measured: it is there if that part is.
+    if (frameSize && !change.rotate && !picked.turn && !now.turn) {
+      const { box: left } = shapeOf(picked, change);
+      const seen = shown(left, frameSize);
+      const sides = [
+        [seen.x, now.box.x],
+        [seen.y, now.box.y],
+        [seen.x + seen.w, now.box.x + now.box.w],
+        [seen.y + seen.h, now.box.y + now.box.h],
+      ];
+      const cut = seen.w < left.w || seen.h < left.h;
+      if (cut && sides.every(([a = 0, b = 0]) => Math.abs(a - b) <= NEAR)) return change;
+    }
     if (resize || rotate) {
       // Turned near 45 degrees, words don't say how big they are.
       if (resize && now.turn && !now.size) return null;

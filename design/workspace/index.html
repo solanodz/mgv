@@ -1,0 +1,2383 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workspace demo</title>
+    <style>
+      @font-face {
+        font-family: "Funnel Display";
+        font-weight: 700;
+        src: url("../../apps/studio/public/fonts/funnel-display-latin-700-normal.woff2")
+          format("woff2");
+      }
+      @font-face {
+        font-family: "Satoshi";
+        font-weight: 400;
+        src: url("../../apps/studio/public/fonts/satoshi-400.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Satoshi";
+        font-weight: 500;
+        src: url("../../apps/studio/public/fonts/satoshi-500.woff2") format("woff2");
+      }
+      :root {
+        color-scheme: dark;
+        --table: #0e0e0c;
+        --card: #1c1c19;
+        --well: #111110;
+        --key: #2a2a26;
+        --key-over: #37372f;
+        --edge: #3a3a35;
+        --ink: #f2f1ec;
+        --soft: #a3a29b;
+        --you: #1a6dff;
+        --you-line: #5b95ff;
+        --done: #5fe08f;
+        --out: 14px;
+        --in: 9px;
+        --rest: 0 0 0 1px var(--edge), 0 2px 6px rgb(0 0 0 / 0.25);
+        --hand: 0 0 0 1px var(--edge), 0 2px 6px rgb(0 0 0 / 0.25), 0 18px 48px rgb(0 0 0 / 0.42);
+        --ease: cubic-bezier(0.23, 1, 0.32, 1);
+        --sans: "Satoshi", system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        background: var(--table);
+        color: var(--ink);
+        font: 400 14px/1.45 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      p,
+      h1,
+      ol {
+        margin: 0;
+        padding: 0;
+      }
+      ol {
+        list-style: none;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      ::selection {
+        background: rgb(26 109 255 / 0.45);
+      }
+
+      /* ── The card: head, well, feet. ── */
+      .card {
+        background: var(--card);
+        border-radius: var(--out);
+        box-shadow: var(--rest);
+        padding: 10px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 28px;
+      }
+      .head p {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 13px;
+        color: var(--soft);
+      }
+      .head b {
+        font-weight: 500;
+        color: var(--ink);
+        margin-right: 4px;
+      }
+      .well {
+        background: var(--well);
+        border-radius: var(--in);
+      }
+      .feet {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .feet .main {
+        margin-left: auto;
+      }
+      button {
+        font: 500 13px/1 var(--sans);
+        color: var(--ink);
+        background: none;
+        border: 0;
+        cursor: pointer;
+        border-radius: var(--in);
+        transition:
+          scale 140ms var(--ease),
+          background-color 120ms ease,
+          color 120ms ease;
+      }
+      button:active:not(:disabled) {
+        scale: 0.97;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.4;
+      }
+      :focus-visible {
+        outline: 2px solid var(--you-line);
+        outline-offset: 2px;
+      }
+      .key {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-width: 34px;
+        height: 34px;
+        padding: 0 11px;
+        background: var(--key);
+        white-space: nowrap;
+      }
+      .key.bare {
+        background: none;
+        color: var(--soft);
+      }
+      .key.only {
+        padding: 0;
+        width: 34px;
+      }
+      .key.small {
+        height: 28px;
+        min-width: 28px;
+        padding: 0 9px;
+        font-weight: 400;
+      }
+      .key.small.only {
+        padding: 0;
+        width: 28px;
+      }
+      .key[aria-pressed="true"] {
+        background: var(--you);
+        color: #fff;
+      }
+      .main {
+        background: var(--ink);
+        color: var(--table);
+      }
+      .main kbd {
+        font: inherit;
+        opacity: 0.55;
+      }
+      /* One white key on screen: while a note is open, it is the note's. */
+      .writing .agent .main {
+        background: var(--key);
+        color: var(--ink);
+      }
+      .num {
+        width: 22px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+        flex: none;
+        border-radius: 11px 11px 11px 4px;
+        background: var(--you);
+        color: #fff;
+        font: 500 12px/1 var(--sans);
+        font-variant-numeric: tabular-nums;
+      }
+      @media (hover: hover) {
+        .key:not(.main, :disabled, [aria-pressed="true"]):hover {
+          background: var(--key-over);
+          color: var(--ink);
+        }
+        .main:not(:disabled):hover {
+          background: #fff;
+        }
+        .writing .agent .main:not(:disabled):hover {
+          background: var(--key-over);
+        }
+      }
+
+      /* ── The table. ── */
+      .table {
+        position: fixed;
+        inset: 0;
+        padding: 12px;
+        display: grid;
+        gap: 12px;
+        grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 332px;
+        grid-template-areas: "name side" "film side" "dock side";
+      }
+      .name {
+        grid-area: name;
+        justify-self: start;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 34px;
+        padding: 0 4px;
+      }
+      .name h1 {
+        font:
+          700 18px/1 "Funnel Display",
+          var(--sans);
+        letter-spacing: -0.02em;
+      }
+      .name p {
+        font-size: 13px;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+      }
+      .room {
+        grid-area: film;
+        container-type: size;
+        display: grid;
+        place-items: center;
+        min-height: 0;
+      }
+      .stage {
+        position: relative;
+        width: min(100cqw, calc(100cqh * 16 / 9));
+        aspect-ratio: 16 / 9;
+      }
+      .stage video {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: var(--out);
+        background: var(--well);
+      }
+      .stage canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border-radius: var(--out);
+        pointer-events: none;
+      }
+      .aim {
+        position: absolute;
+        inset: 0;
+        border-radius: var(--out);
+        cursor: crosshair;
+        touch-action: manipulation;
+      }
+      .aim.on {
+        cursor: grab;
+      }
+      .aim.held {
+        cursor: grabbing;
+      }
+      .playing .aim {
+        cursor: pointer;
+      }
+      .stage:fullscreen {
+        width: 100vw;
+        background: #000;
+        display: grid;
+        place-items: center;
+      }
+
+      /* What the person marks on the film. */
+      .marks {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .ring {
+        position: absolute;
+        border-radius: 6px;
+        box-shadow:
+          0 0 0 1.5px var(--you),
+          0 0 0 2.5px rgb(255 255 255 / 0.6);
+      }
+      .ring.was {
+        box-shadow: none;
+        outline: 1.5px dashed rgb(26 109 255 / 0.7);
+      }
+      .ring i {
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        border: 0 solid var(--you);
+        pointer-events: auto;
+        touch-action: none;
+      }
+      .ring i::after {
+        content: "";
+        position: absolute;
+        inset: -9px;
+      }
+      .ring i:nth-of-type(1) {
+        left: -8px;
+        top: -8px;
+        border-width: 3px 0 0 3px;
+        border-top-left-radius: 6px;
+        cursor: nwse-resize;
+      }
+      .ring i:nth-of-type(2) {
+        right: -8px;
+        top: -8px;
+        border-width: 3px 3px 0 0;
+        border-top-right-radius: 6px;
+        cursor: nesw-resize;
+      }
+      .ring i:nth-of-type(3) {
+        right: -8px;
+        bottom: -8px;
+        border-width: 0 3px 3px 0;
+        border-bottom-right-radius: 6px;
+        cursor: nwse-resize;
+      }
+      .ring i:nth-of-type(4) {
+        left: -8px;
+        bottom: -8px;
+        border-width: 0 0 3px 3px;
+        border-bottom-left-radius: 6px;
+        cursor: nesw-resize;
+      }
+      .tag {
+        position: absolute;
+        left: -2px;
+        bottom: calc(100% + 9px);
+        max-width: 260px;
+        padding: 6px 9px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border-radius: var(--in);
+        background: var(--card);
+        box-shadow: var(--rest);
+        font: 500 12px/1.2 var(--sans);
+      }
+      .pin {
+        position: absolute;
+        margin: -26px 0 0 -4px;
+        width: 26px;
+        height: 26px;
+        border-radius: 13px 13px 13px 4px;
+        box-shadow:
+          0 0 0 2px #fff,
+          0 4px 14px rgb(0 0 0 / 0.3);
+      }
+
+      /* ── The player and the scenes. ── */
+      .dock {
+        grid-area: dock;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+      .note-now {
+        gap: 0;
+      }
+      .dock .head {
+        gap: 2px;
+        min-height: 34px;
+      }
+      .dock .head .key.bare {
+        color: var(--ink);
+      }
+      .dock output {
+        padding: 0 8px;
+        font-size: 13px;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .dock output b {
+        display: inline-block;
+        min-width: 4.6ch;
+        margin: 0;
+        text-align: right;
+      }
+      .dock .hint {
+        text-align: center;
+      }
+      .dock .note-now {
+        margin-left: 4px;
+      }
+      .line {
+        padding: 4px;
+      }
+      .track {
+        position: relative;
+        height: 20px;
+        cursor: pointer;
+        touch-action: none;
+      }
+      .track::before {
+        content: "";
+        position: absolute;
+        inset: 8px 0 auto;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--key);
+      }
+      .dot {
+        position: absolute;
+        top: 7px;
+        height: 6px;
+        min-width: 6px;
+        border-radius: 3px;
+        background: var(--you-line);
+        translate: -3px 0;
+      }
+      .dot.long {
+        translate: 0 0;
+      }
+      .dot.answered {
+        background: var(--done);
+      }
+      .strip {
+        position: relative;
+        height: 48px;
+        touch-action: pan-y;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .scene {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        padding: 0;
+      }
+      .scene > span {
+        position: absolute;
+        inset: 0 1px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 5px;
+        overflow: hidden;
+        border-radius: 6px;
+        background: var(--key);
+        text-align: left;
+        container-type: size;
+      }
+      .scene:active:not(:disabled) {
+        scale: 1;
+      }
+      .scene img {
+        height: 38px;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        border-radius: 4px;
+        flex: none;
+      }
+      .scene em {
+        font-style: normal;
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+      }
+      .scene em b,
+      .scene em small {
+        font: 500 13px/1.1 var(--sans);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .scene em small {
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--soft);
+      }
+      @container (max-width: 128px) {
+        .scene img {
+          display: none;
+        }
+        .scene em {
+          padding-left: 5px;
+        }
+      }
+      .scene.out > span {
+        background: repeating-linear-gradient(135deg, var(--well) 0 6px, var(--key) 6px 12px);
+      }
+      .scene.out b {
+        text-decoration: line-through;
+        color: var(--soft);
+      }
+      .scene.out img {
+        opacity: 0.3;
+      }
+      @media (hover: hover) {
+        .scene:not(.out):hover > span {
+          background: var(--key-over);
+        }
+      }
+      .chosen {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 6px;
+        background: rgb(26 109 255 / 0.24);
+        box-shadow: inset 0 0 0 2px var(--you-line);
+        pointer-events: none;
+      }
+      .chosen span {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 12px;
+        background: var(--you-line);
+        cursor: ew-resize;
+        pointer-events: auto;
+        touch-action: none;
+        display: grid;
+        place-items: center;
+      }
+      .chosen span::before {
+        content: "";
+        width: 2px;
+        height: 14px;
+        border-radius: 1px;
+        background: #fff;
+      }
+      .chosen span:first-child {
+        left: 0;
+        border-radius: 6px 0 0 6px;
+      }
+      .chosen span:last-child {
+        right: 0;
+        border-radius: 0 6px 6px 0;
+      }
+      .needle {
+        position: absolute;
+        z-index: 2;
+        top: 4px;
+        bottom: 4px;
+        left: 4px;
+        right: 4px;
+        pointer-events: none;
+      }
+      .needle i {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        margin-left: -1px;
+        border-radius: 1px;
+        background: var(--ink);
+        box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+      }
+      .needle i::before {
+        content: "";
+        position: absolute;
+        left: -5px;
+        top: 0;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--ink);
+        translate: 0 4px;
+      }
+
+      /* ── The stack of notes, and the agent under it. ── */
+      .side {
+        grid-area: side;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+      }
+      .stack {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        margin: -12px -12px 0;
+        padding: 12px 12px 2px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        scrollbar-width: none;
+        overscroll-behavior: contain;
+      }
+      .stack li {
+        flex: none;
+        position: relative;
+        transition: opacity 130ms var(--ease);
+      }
+      .stack .open {
+        display: grid;
+        gap: 4px;
+        width: 100%;
+        padding: 0;
+        font: inherit;
+        text-align: left;
+      }
+      .stack .open:active {
+        scale: 1;
+      }
+      .stack li.lifted {
+        opacity: 0.35;
+      }
+      .stack li.flying {
+        visibility: hidden;
+      }
+      .stack li.here {
+        box-shadow:
+          0 0 0 1.5px var(--you-line),
+          0 2px 6px rgb(0 0 0 / 0.25);
+      }
+      .stack .said {
+        padding: 0 2px 2px;
+        font-size: 14px;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      .stack .edit {
+        color: var(--soft);
+        font-size: 13px;
+        padding: 0 2px 2px;
+      }
+      .stack .gone {
+        position: absolute;
+        right: 8px;
+        top: 10px;
+      }
+      .answer {
+        margin-top: 6px;
+        padding: 9px 10px;
+        display: grid;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .answer p {
+        display: grid;
+        grid-template-columns: 16px 1fr;
+        gap: 8px;
+      }
+      .answer svg {
+        margin-top: 1px;
+        color: var(--done);
+      }
+      .blank {
+        box-shadow: 0 0 0 1px var(--edge);
+        color: var(--soft);
+        padding: 14px;
+      }
+      .blank b {
+        display: block;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 4px;
+      }
+      .agent {
+        display: grid;
+        gap: 8px;
+      }
+      .agent .word {
+        font-size: 13px;
+        color: var(--soft);
+        padding: 0 2px;
+      }
+      .agent .bar {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--well);
+        overflow: hidden;
+      }
+      .agent .bar i {
+        display: block;
+        height: 100%;
+        border-radius: 2px;
+        background: var(--ink);
+        transform-origin: left;
+        transition: transform 500ms var(--ease);
+      }
+      .agent .face {
+        width: 22px;
+        height: 22px;
+        display: grid;
+        grid-template-columns: repeat(3, 5px);
+        gap: 2px;
+        place-content: center;
+        flex: none;
+      }
+      .agent .face i {
+        width: 5px;
+        height: 5px;
+        border-radius: 1px;
+        background: var(--soft);
+      }
+      .agent.good .face i {
+        background: var(--done);
+      }
+      .agent.busy .face i {
+        background: var(--ink);
+        animation: think 1.2s calc(var(--n) * 110ms) infinite ease-in-out;
+      }
+      @keyframes think {
+        50% {
+          opacity: 0.2;
+        }
+      }
+
+      /* ── The card in hand. ── */
+      .compose {
+        position: fixed;
+        z-index: 20;
+        left: 0;
+        top: 0;
+        width: 332px;
+        box-shadow: var(--hand);
+        transition:
+          opacity 130ms var(--ease),
+          scale 130ms var(--ease);
+      }
+      @starting-style {
+        .compose {
+          opacity: 0;
+          scale: 0.97;
+        }
+      }
+      .compose textarea {
+        display: block;
+        width: 100%;
+        margin: 8px 0;
+        padding: 9px 11px;
+        field-sizing: content;
+        min-height: 62px;
+        max-height: 172px;
+        resize: none;
+        color: var(--ink);
+        border: 1px solid #34342f;
+        caret-color: #6ea2ff;
+        font: 400 15px/1.45 var(--sans);
+      }
+      .compose textarea::placeholder {
+        color: #94938b;
+      }
+      .compose textarea:focus-visible {
+        outline: 0;
+        border-color: var(--you-line);
+      }
+      .compose label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 34px;
+        padding: 0 7px;
+        border-radius: var(--in);
+        background: var(--key);
+        color: var(--soft);
+        font-size: 13px;
+        cursor: text;
+      }
+      .compose label svg {
+        width: 13px;
+        height: 13px;
+      }
+      .compose label:focus-within {
+        box-shadow: 0 0 0 1.5px var(--you-line);
+      }
+      .compose input {
+        width: 30px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--ink);
+        font: 400 13px/1 var(--sans);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        appearance: textfield;
+      }
+      .compose input:focus-visible {
+        outline: 0;
+      }
+      .compose input::-webkit-inner-spin-button {
+        display: none;
+      }
+      .compose.empty textarea {
+        animation: nudge 260ms var(--ease);
+      }
+      @keyframes nudge {
+        30% {
+          translate: -4px 0;
+        }
+        65% {
+          translate: 3px 0;
+        }
+      }
+      .flyer {
+        position: fixed;
+        z-index: 30;
+        margin: 0;
+        list-style: none;
+        box-shadow: var(--hand);
+        transform-origin: 0 0;
+        pointer-events: none;
+      }
+
+      @media (max-width: 1100px) {
+        .table {
+          grid-template-columns: minmax(0, 1fr) 288px;
+        }
+        .dock .hint {
+          visibility: hidden;
+        }
+      }
+      @media (max-width: 819px) {
+        .table {
+          position: static;
+          min-height: 100dvh;
+          padding: 0 12px 12px;
+          display: flex;
+          flex-direction: column;
+        }
+        .room {
+          order: -1;
+          container-type: normal;
+          margin: 0 -12px;
+          position: sticky;
+          top: 0;
+          z-index: 5;
+          background: var(--table);
+        }
+        .stage {
+          width: 100%;
+        }
+        .stage video,
+        .stage canvas,
+        .aim {
+          border-radius: 0;
+        }
+        .name {
+          align-self: stretch;
+        }
+        .side {
+          flex: 1;
+        }
+        .stack {
+          overflow: visible;
+          margin: 0;
+          padding: 0;
+        }
+        .agent {
+          position: sticky;
+          bottom: 12px;
+        }
+        .hint,
+        .full,
+        .sound,
+        .note-now span {
+          display: none !important;
+        }
+        .dock .note-now {
+          margin-left: auto;
+        }
+        .dock output {
+          padding: 0 4px;
+        }
+        .key,
+        .key.small,
+        .compose label {
+          height: 44px;
+          min-width: 44px;
+        }
+        .key.only,
+        .key.small.only {
+          width: 44px;
+        }
+        .stack .gone {
+          top: 4px;
+          right: 4px;
+        }
+        .strip .scene em small {
+          display: none;
+        }
+        .strip .scene em b {
+          font-size: 12px;
+        }
+        .strip .scene em {
+          padding-left: 2px;
+        }
+        .compose {
+          left: 0 !important;
+          top: auto !important;
+          bottom: 0;
+          width: 100%;
+          border-radius: var(--out) var(--out) 0 0;
+          padding-bottom: calc(10px + env(safe-area-inset-bottom));
+        }
+        .compose textarea,
+        .compose input {
+          font-size: 16px;
+        }
+        .compose .main kbd {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+          transition-duration: 0ms !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="table">
+      <header class="name">
+        <h1>calcom-one-link</h1>
+        <p class="which"></p>
+        <button type="button" class="key before" hidden>Hold to see draft 1</button>
+      </header>
+
+      <section class="room" aria-label="The draft">
+        <div class="stage">
+          <video src="draft.mp4" playsinline preload="auto"></video
+          ><canvas width="1920" height="1080"></canvas>
+          <div class="aim"></div>
+          <div class="marks"></div>
+        </div>
+      </section>
+
+      <section class="card dock" aria-label="Player and scenes">
+        <div class="head">
+          <button type="button" class="key bare only play" aria-label="Play"></button>
+          <button type="button" class="key bare only prev" aria-label="One frame back">
+            <svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.500 4.500" /></svg>
+          </button>
+          <button type="button" class="key bare only next" aria-label="One frame on">
+            <svg viewBox="0 0 16 16"><path d="M6 3.500 10.500 8 6 12.500" /></svg>
+          </button>
+          <output></output>
+          <p class="hint"></p>
+          <button type="button" class="key bare only sound" aria-pressed="false" aria-label="Mute">
+            <svg viewBox="0 0 16 16">
+              <path d="M2.500 6v4H5l3.500 3V3L5 6z" />
+              <path d="M11 5.500a3.500 3.500 0 0 1 0 5" />
+            </svg>
+          </button>
+          <button type="button" class="key bare only full" aria-label="Full screen">
+            <svg viewBox="0 0 16 16">
+              <path d="M2.500 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10" />
+            </svg>
+          </button>
+          <button type="button" class="key note-now" title="N" aria-label="Note this moment">
+            Note<span>&nbsp;this moment</span>
+          </button>
+        </div>
+        <div class="well line" style="position: relative">
+          <div
+            class="track"
+            role="slider"
+            tabindex="0"
+            aria-label="Moment of the film"
+            aria-valuemin="0"
+          ></div>
+          <div class="strip"></div>
+          <div class="needle"><i></i></div>
+        </div>
+      </section>
+
+      <aside class="side" aria-label="Notes">
+        <ol class="stack"></ol>
+        <section class="card agent" aria-live="polite"></section>
+      </aside>
+    </div>
+
+    <form class="card compose" hidden novalidate aria-label="Note">
+      <div class="head">
+        <span class="num"></span>
+        <p></p>
+        <button
+          type="button"
+          class="key small only bare close"
+          aria-label="Close without saving"
+          title="Esc"
+        >
+          <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
+      </div>
+      <textarea class="well" rows="2" maxlength="600" aria-label="What to change"></textarea>
+      <div class="feet">
+        <label class="shape" title="Size"
+          ><svg viewBox="0 0 16 16">
+            <path d="M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500 9 7M2.500 13.500 7 9" /></svg
+          ><input
+            type="number"
+            class="size"
+            min="10"
+            max="400"
+            step="5"
+            aria-label="Size, in percent"
+          />%</label
+        >
+        <label class="shape" title="Turn"
+          ><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.600-3.700M13 2v3.200H9.800" /></svg
+          ><input
+            type="number"
+            class="turn"
+            min="-180"
+            max="180"
+            aria-label="Turn, in degrees"
+          />°</label
+        >
+        <button
+          type="button"
+          class="key only bare shape many"
+          aria-pressed="false"
+          title="Pick several"
+          aria-label="Pick several"
+        >
+          <svg viewBox="0 0 16 16">
+            <rect x="2.500" y="2.500" width="7" height="7" rx="1.500" />
+            <path d="M12 6.500h1.500v7h-7V12" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="key only bare drop"
+          title="Remove it"
+          aria-label="Remove it"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 16 16">
+            <path d="M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.5 8.500h6l.5-8.500" />
+          </svg>
+        </button>
+        <button class="key main">Save <kbd>↵</kbd></button>
+      </div>
+    </form>
+
+    <script>
+      const BOX = {
+        week: [
+          [3, 132, 223, 304, 69],
+          [4, 132, 222, 399, 72],
+          [5, 131, 220, 693, 78],
+          [6, 131, 220, 693, 74],
+          [7, 130, 220, 696, 72],
+          [8, 128, 220, 699, 72],
+          [9, 128, 219, 700, 73],
+          [10, 124, 220, 708, 72],
+          [11, 120, 219, 717, 74],
+          [12, 117, 219, 722, 74],
+          [13, 116, 220, 724, 76],
+          [14, 114, 219, 727, 77],
+          [15, 114, 219, 728, 74],
+        ],
+        people: [
+          [23, 84, 183, 228, 98],
+          [24, 83, 183, 229, 130],
+          [25, 83, 183, 230, 130],
+          [26, 84, 183, 228, 126],
+          [27, 84, 183, 228, 126],
+          [28, 82, 184, 230, 125],
+          [29, 81, 183, 231, 126],
+          [30, 80, 183, 231, 126],
+          [31, 81, 183, 230, 126],
+          [32, 80, 183, 231, 126],
+          [33, 80, 184, 232, 125],
+          [34, 80, 183, 232, 126],
+          [35, 80, 184, 231, 125],
+          [36, 76, 184, 232, 125],
+          [37, 74, 183, 234, 126],
+          [38, 71, 183, 236, 126],
+          [39, 67, 183, 237, 127],
+          [40, 65, 182, 239, 127],
+          [41, 64, 181, 240, 129],
+          [42, 64, 180, 240, 130],
+          [43, 63, 179, 241, 131],
+          [44, 63, 179, 241, 131],
+          [45, 61, 179, 243, 131],
+          [46, 59, 180, 244, 130],
+          [47, 59, 180, 244, 130],
+          [48, 58, 180, 244, 130],
+          [49, 57, 180, 246, 130],
+          [50, 60, 180, 241, 129],
+          [51, 59, 180, 242, 129],
+          [52, 59, 180, 243, 129],
+          [53, 59, 180, 241, 129],
+          [54, 59, 180, 241, 129],
+          [55, 59, 180, 241, 129],
+        ],
+        mail: [
+          [23, 379, 115, 521, 190],
+          [24, 379, 115, 521, 190],
+          [25, 379, 115, 521, 190],
+          [26, 379, 115, 521, 190],
+          [27, 379, 115, 521, 190],
+          [28, 379, 114, 521, 191],
+          [29, 379, 114, 521, 191],
+          [30, 378, 112, 524, 193],
+          [31, 378, 112, 524, 193],
+          [32, 378, 112, 524, 193],
+          [33, 378, 115, 524, 190],
+          [34, 378, 114, 525, 191],
+          [35, 378, 113, 526, 192],
+          [36, 377, 112, 530, 193],
+          [37, 377, 112, 532, 193],
+          [38, 376, 112, 536, 194],
+          [39, 375, 112, 539, 194],
+          [40, 372, 110, 546, 197],
+          [41, 372, 108, 546, 199],
+          [42, 372, 106, 548, 201],
+          [43, 372, 107, 548, 201],
+          [44, 372, 107, 549, 201],
+          [45, 372, 106, 552, 202],
+          [46, 370, 104, 554, 202],
+          [47, 370, 104, 553, 202],
+          [48, 370, 104, 553, 202],
+          [49, 370, 104, 553, 202],
+          [50, 373, 104, 551, 203],
+          [51, 373, 104, 551, 203],
+          [52, 373, 104, 551, 203],
+          [53, 373, 108, 551, 204],
+          [54, 373, 107, 551, 205],
+          [55, 373, 107, 551, 205],
+        ],
+        onelink: [
+          [63, 157, 218, 647, 74],
+          [64, 157, 219, 648, 73],
+          [65, 157, 219, 648, 73],
+          [66, 157, 219, 648, 73],
+          [67, 157, 219, 648, 73],
+          [68, 157, 219, 648, 73],
+          [69, 157, 219, 648, 73],
+          [70, 157, 219, 648, 73],
+          [71, 157, 219, 648, 73],
+          [72, 157, 219, 648, 73],
+          [73, 157, 219, 648, 73],
+          [74, 157, 219, 648, 73],
+          [75, 157, 219, 648, 73],
+        ],
+        booking: [
+          [84, 66, 86, 828, 356],
+          [85, 66, 86, 828, 356],
+          [86, 66, 87, 828, 356],
+          [87, 66, 87, 828, 356],
+          [88, 66, 87, 828, 356],
+          [89, 66, 87, 828, 356],
+          [90, 66, 87, 828, 356],
+          [91, 66, 87, 828, 356],
+          [92, 66, 87, 828, 356],
+          [93, 66, 87, 828, 356],
+          [94, 66, 87, 828, 356],
+          [95, 66, 87, 828, 356],
+          [96, 66, 87, 828, 356],
+          [97, 66, 87, 828, 356],
+          [98, 66, 87, 828, 356],
+          [99, 66, 87, 828, 356],
+          [100, 66, 87, 828, 356],
+          [101, 66, 87, 828, 356],
+          [102, 66, 87, 828, 356],
+          [103, 66, 86, 828, 356],
+          [104, 66, 86, 828, 356],
+          [105, 61, 85, 837, 360],
+          [106, 57, 84, 843, 362],
+          [107, 58, 84, 843, 362],
+          [108, 48, 84, 870, 374],
+          [109, 32, 80, 896, 385],
+          [110, 28, 80, 893, 384],
+          [111, 28, 80, 896, 385],
+          [112, 26, 80, 899, 387],
+          [113, 25, 79, 910, 391],
+          [114, 25, 79, 910, 391],
+          [115, 25, 79, 910, 391],
+          [116, 25, 79, 910, 391],
+          [117, 25, 79, 910, 391],
+          [118, 28, 79, 937, 403],
+        ],
+        intro: [
+          [84, 218, 152, 523, 78],
+          [85, 218, 152, 523, 78],
+          [86, 218, 153, 523, 78],
+          [87, 218, 153, 523, 78],
+          [88, 218, 153, 523, 78],
+          [89, 218, 153, 523, 78],
+          [90, 218, 153, 523, 78],
+          [91, 218, 153, 523, 78],
+          [92, 218, 153, 523, 78],
+          [93, 218, 153, 523, 78],
+          [94, 218, 153, 523, 78],
+          [95, 218, 153, 523, 78],
+          [96, 218, 153, 523, 78],
+          [97, 218, 153, 523, 78],
+          [98, 218, 153, 523, 78],
+          [99, 218, 153, 523, 78],
+          [100, 218, 153, 523, 78],
+          [101, 218, 153, 523, 78],
+          [102, 218, 153, 523, 78],
+          [103, 218, 152, 523, 78],
+          [104, 218, 152, 523, 78],
+          [105, 215, 153, 528, 79],
+          [106, 212, 152, 532, 79],
+          [107, 213, 152, 532, 79],
+          [108, 208, 154, 550, 82],
+          [109, 196, 152, 566, 84],
+          [110, 192, 152, 564, 84],
+          [111, 192, 152, 566, 84],
+          [112, 191, 152, 568, 85],
+          [113, 192, 152, 575, 86],
+          [114, 192, 152, 575, 86],
+          [115, 192, 152, 575, 86],
+          [116, 192, 152, 575, 86],
+          [117, 192, 152, 575, 86],
+          [118, 200, 154, 592, 88],
+        ],
+        slots: [
+          [84, 221, 245, 383, 30],
+          [85, 221, 245, 383, 30],
+          [86, 221, 246, 383, 30],
+          [87, 221, 246, 383, 30],
+          [88, 221, 246, 383, 30],
+          [89, 221, 246, 383, 30],
+          [90, 221, 246, 383, 30],
+          [91, 221, 246, 383, 30],
+          [92, 221, 246, 383, 30],
+          [93, 221, 246, 383, 30],
+          [94, 221, 246, 383, 30],
+          [95, 221, 246, 383, 30],
+          [96, 221, 246, 383, 30],
+          [97, 221, 246, 383, 30],
+          [98, 221, 246, 383, 30],
+          [99, 221, 246, 383, 30],
+          [100, 221, 246, 383, 30],
+          [101, 221, 246, 383, 30],
+          [102, 221, 246, 383, 30],
+          [103, 221, 245, 383, 30],
+          [104, 221, 245, 383, 30],
+          [105, 218, 246, 387, 31],
+          [106, 215, 246, 390, 31],
+          [107, 216, 246, 390, 31],
+          [108, 211, 251, 402, 32],
+          [109, 200, 252, 414, 33],
+          [110, 195, 251, 413, 33],
+          [111, 196, 252, 414, 33],
+          [112, 194, 252, 416, 33],
+          [113, 195, 253, 421, 33],
+          [114, 195, 253, 421, 33],
+          [115, 195, 253, 421, 33],
+          [116, 195, 253, 421, 33],
+          [117, 195, 253, 421, 33],
+          [118, 203, 258, 434, 34],
+        ],
+        share: [
+          [97, 83, 355, 264, 44],
+          [98, 83, 355, 264, 44],
+          [99, 83, 355, 264, 44],
+          [100, 83, 355, 264, 44],
+          [101, 83, 355, 264, 44],
+          [102, 83, 355, 264, 44],
+          [103, 83, 354, 264, 44],
+          [104, 83, 354, 264, 44],
+          [105, 80, 356, 266, 45],
+          [106, 76, 357, 268, 45],
+          [107, 77, 357, 268, 45],
+          [108, 67, 366, 277, 46],
+          [109, 51, 370, 285, 48],
+          [110, 47, 369, 284, 48],
+          [111, 47, 370, 285, 48],
+          [112, 45, 371, 286, 48],
+          [113, 45, 373, 290, 49],
+          [114, 45, 373, 290, 49],
+          [115, 45, 373, 290, 49],
+          [116, 45, 373, 290, 49],
+          [117, 45, 373, 290, 49],
+          [118, 48, 382, 299, 50],
+        ],
+        number: [
+          [126, 249, 136, 462, 136],
+          [127, 249, 138, 462, 134],
+          [128, 249, 139, 463, 134],
+          [129, 248, 139, 464, 135],
+          [130, 247, 138, 466, 136],
+          [131, 247, 140, 466, 136],
+          [132, 242, 140, 474, 140],
+          [133, 242, 142, 475, 138],
+          [134, 239, 144, 481, 139],
+          [135, 237, 145, 485, 143],
+          [136, 235, 146, 488, 141],
+          [137, 234, 147, 490, 141],
+          [138, 233, 147, 491, 142],
+          [139, 233, 148, 492, 142],
+          [140, 232, 147, 493, 143],
+          [141, 232, 147, 493, 144],
+          [142, 232, 148, 496, 143],
+          [143, 231, 148, 497, 143],
+          [144, 231, 148, 495, 144],
+        ],
+        hours: [
+          [126, 304, 307, 93, 30],
+          [127, 304, 304, 195, 35],
+          [128, 305, 305, 255, 43],
+          [129, 304, 308, 256, 39],
+          [130, 304, 308, 353, 39],
+          [131, 304, 310, 355, 39],
+          [132, 303, 312, 357, 40],
+          [133, 300, 313, 361, 39],
+          [134, 299, 318, 364, 38],
+          [135, 297, 321, 367, 39],
+          [136, 296, 321, 369, 40],
+          [137, 295, 322, 371, 42],
+          [138, 295, 324, 373, 40],
+          [139, 294, 324, 373, 41],
+          [140, 293, 325, 374, 41],
+          [141, 294, 328, 375, 38],
+          [142, 292, 328, 376, 40],
+          [143, 293, 328, 375, 40],
+          [144, 293, 328, 376, 39],
+        ],
+        deel: [
+          [133, 434, 396, 93, 35],
+          [134, 432, 397, 96, 35],
+          [135, 432, 401, 96, 36],
+          [136, 433, 404, 95, 34],
+          [137, 433, 405, 95, 35],
+          [138, 432, 407, 96, 34],
+          [139, 432, 408, 95, 35],
+          [140, 432, 408, 95, 37],
+          [141, 432, 409, 96, 36],
+          [142, 432, 408, 96, 36],
+          [143, 432, 410, 96, 35],
+          [144, 432, 410, 96, 35],
+        ],
+        everyone: [
+          [152, 203, 136, 555, 124],
+          [153, 203, 136, 555, 124],
+          [154, 203, 139, 555, 121],
+          [155, 203, 139, 555, 121],
+          [156, 203, 139, 555, 121],
+          [157, 203, 139, 555, 121],
+          [158, 203, 139, 555, 121],
+          [159, 203, 139, 555, 121],
+          [160, 203, 138, 555, 122],
+          [161, 202, 136, 558, 123],
+          [162, 201, 136, 559, 122],
+          [163, 201, 136, 560, 122],
+          [164, 200, 136, 560, 121],
+          [165, 200, 134, 560, 122],
+          [166, 199, 132, 562, 123],
+          [167, 196, 129, 568, 124],
+          [168, 192, 124, 575, 125],
+          [169, 188, 118, 583, 127],
+          [170, 185, 114, 590, 128],
+          [171, 184, 112, 592, 128],
+          [172, 183, 108, 593, 131],
+          [173, 182, 109, 595, 130],
+          [174, 180, 108, 600, 131],
+          [175, 181, 107, 598, 131],
+          [176, 181, 107, 598, 131],
+          [177, 178, 107, 603, 131],
+          [178, 180, 106, 600, 131],
+          [179, 180, 106, 600, 131],
+          [180, 180, 106, 600, 131],
+          [181, 180, 104, 600, 133],
+          [182, 180, 104, 600, 133],
+          [183, 180, 104, 600, 133],
+        ],
+        start: [
+          [154, 343, 325, 276, 62],
+          [155, 343, 320, 274, 60],
+          [156, 344, 320, 274, 59],
+          [157, 344, 320, 273, 60],
+          [158, 344, 320, 273, 59],
+          [159, 344, 320, 273, 59],
+          [160, 344, 319, 273, 60],
+          [161, 344, 319, 273, 61],
+          [162, 344, 319, 274, 103],
+          [163, 344, 318, 274, 80],
+          [164, 340, 317, 278, 70],
+          [165, 342, 317, 276, 65],
+          [166, 341, 316, 278, 64],
+          [167, 341, 314, 279, 65],
+          [168, 342, 312, 277, 62],
+          [169, 348, 309, 265, 59],
+          [170, 347, 307, 267, 61],
+          [171, 337, 304, 287, 66],
+          [172, 335, 304, 292, 66],
+          [173, 334, 303, 293, 67],
+          [174, 332, 303, 296, 67],
+          [175, 334, 302, 294, 66],
+          [176, 333, 302, 295, 66],
+          [177, 333, 302, 295, 66],
+          [178, 333, 302, 294, 64],
+          [179, 333, 302, 294, 64],
+          [180, 333, 301, 294, 65],
+          [181, 333, 302, 295, 65],
+          [182, 333, 302, 295, 65],
+          [183, 333, 302, 295, 65],
+        ],
+      };
+      const NAMES = {
+        week: "A week of emails.",
+        people: "Four people, three time zones…",
+        mail: "The inbox",
+        onelink: "Now it's one link.",
+        booking: "The booking page",
+        intro: "Intro call",
+        slots: "The free hours",
+        share: "Booking pages",
+        number: "6,000+",
+        hours: "hours saved per week",
+        deel: "The Deel logo",
+        everyone: "Scheduling for absolutely everyone.",
+        start: "Get started for free",
+      };
+      const SCENES = [
+        ["week", 0],
+        ["inbox", 1.6],
+        ["one-link", 5.5],
+        ["link", 7.5],
+        ["proof", 11.8],
+        ["close", 14.4],
+      ].map(([id, from], i, all) => ({ id, from, to: all[i + 1]?.[1] ?? 18.4 }));
+      const END = 18.4,
+        FRAME = 1 / 30,
+        W = 960,
+        H = 540;
+      const $ = (s, el = document) => el.querySelector(s);
+      const el = (tag, cls = "", html = "") => {
+        const e = document.createElement(tag);
+        e.className = cls;
+        e.innerHTML = html;
+        return e;
+      };
+      const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+      const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+      const secs = (t) => t.toFixed(1) + " s";
+      const icon = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
+      const PLAY = icon('<path fill="currentColor" d="M5 3l8 5-8 5z"/>'),
+        HALT = icon('<path stroke-width="2.5" d="M5.500 3.500v9M10.500 3.500v9"/>');
+      const CROSS = icon('<path d="M4 4l8 8M12 4l-8 8"/>'),
+        CHECK = icon('<path d="M3.500 8.500l3 3 6-7"/>');
+      const still = matchMedia("(prefers-reduced-motion: reduce)"),
+        phone = matchMedia("(max-width: 819px)");
+
+      const film = $("video"),
+        aim = $(".aim"),
+        marks = $(".marks"),
+        strip = $(".strip"),
+        track = $(".track"),
+        stack = $(".stack"),
+        agent = $(".agent"),
+        form = $(".compose"),
+        text = $("textarea"),
+        pen = $("canvas").getContext("2d");
+      let notes = [],
+        open = null,
+        over = null,
+        draft = 1,
+        before = false,
+        work = null,
+        count = 0,
+        agreed = false;
+
+      // ── What is on the film, and what the person did to it.
+      const plain = () => ({ dx: 0, dy: 0, size: 100, turn: 0 });
+      const changed = (c) => c.dx || c.dy || c.size !== 100 || c.turn;
+      const boxAt = (name, t) => {
+        const list = BOX[name],
+          k = t * 10;
+        if (k < list[0][0] - 0.5 || k > list.at(-1)[0] + 0.5) return null;
+        const i = list.findIndex((b) => b[0] >= k),
+          b = list[i] ?? list.at(-1),
+          a = list[i - 1] ?? b;
+        const f = a === b ? 0 : (k - a[0]) / (b[0] - a[0]);
+        return [1, 2, 3, 4].map((j) => a[j] + (b[j] - a[j]) * f);
+      };
+      const seen = (t) =>
+        Object.keys(BOX).flatMap((name) => {
+          const b = boxAt(name, t);
+          return b ? [{ name, b }] : [];
+        });
+      const moved = ([x, y, w, h], c) => {
+        const s = c.size / 100;
+        return [x + c.dx + (w * (1 - s)) / 2, y + c.dy + (h * (1 - s)) / 2, w * s, h * s];
+      };
+      /** Every change that shows on this frame. Holding "before" shows the draft without the answered ones. */
+      const changes = (t) =>
+        (open ? [...notes.filter((n) => n.id !== open.id), open] : notes)
+          .filter(
+            (n) =>
+              n.things.length && (n.remove || changed(n.how)) && !(before && n.state === "done"),
+          )
+          .flatMap((n) =>
+            n.things.flatMap((name) => {
+              const b = boxAt(name, t);
+              return b ? [{ n, b }] : [];
+            }),
+          );
+
+      function paint() {
+        const list = changes(film.currentTime),
+          k = 2;
+        pen.clearRect(0, 0, W * k, H * k);
+        if (film.readyState < 2) return;
+        const p = 5,
+          sx = film.videoWidth / W;
+        // The ground next to a thing covers where it was, then the thing is drawn where they left it.
+        for (const {
+          b: [x, y, w, h],
+        } of list)
+          pen.drawImage(
+            film,
+            clamp((x - p - 2) * sx, 0, film.videoWidth - 2),
+            clamp((y - p - 2) * sx, 0, film.videoHeight - 2),
+            1,
+            1,
+            (x - p) * k,
+            (y - p) * k,
+            (w + 2 * p) * k,
+            (h + 2 * p) * k,
+          );
+        for (const { n, b } of list) {
+          if (n.remove) continue;
+          const [x, y, w, h] = b,
+            [mx, my, mw, mh] = moved(b, n.how);
+          pen.save();
+          pen.translate((mx + mw / 2) * k, (my + mh / 2) * k);
+          pen.rotate((n.how.turn * Math.PI) / 180);
+          pen.drawImage(
+            film,
+            x * sx,
+            y * sx,
+            w * sx,
+            h * sx,
+            (-mw * k) / 2,
+            (-mh * k) / 2,
+            mw * k,
+            mh * k,
+          );
+          pen.restore();
+        }
+      }
+      const put = (e, [x, y, w, h], turn = 0) => {
+        Object.assign(e.style, {
+          left: (x / W) * 100 + "%",
+          top: (y / H) * 100 + "%",
+          width: (w / W) * 100 + "%",
+          height: (h / H) * 100 + "%",
+          rotate: turn ? turn + "deg" : "",
+        });
+        return e;
+      };
+      function mark() {
+        marks.replaceChildren();
+        if (!film.paused) return;
+        const t = film.currentTime;
+        for (const n of notes) {
+          if (n === open || n.id === open?.id || !n.things.length || Math.abs(n.at - t) > 0.35)
+            continue;
+          const b = boxAt(n.things[0], t);
+          if (!b) continue;
+          const [x, y, w] = moved(b, n.how),
+            pin = el("span", "num pin", String(n.num));
+          Object.assign(pin.style, { left: ((x + w) / W) * 100 + "%", top: (y / H) * 100 + "%" });
+          marks.append(pin);
+        }
+        if (open)
+          for (const name of open.things) {
+            const b = boxAt(name, t);
+            if (!b) continue;
+            if (open.how.dx || open.how.dy || open.remove)
+              marks.append(put(el("div", "ring was"), b));
+            if (!open.remove) {
+              const r = put(
+                el("div", "ring on", "<i></i><i></i><i></i><i></i>"),
+                moved(b, open.how),
+                open.how.turn,
+              );
+              r.dataset.name = name;
+              marks.append(r);
+            }
+          }
+        if (over && !open?.things.includes(over)) {
+          const b = boxAt(over, t);
+          if (b)
+            marks.append(put(el("div", "ring", `<span class="tag">${esc(NAMES[over])}</span>`), b));
+        }
+      }
+
+      // ── The film.
+      const isOut = (s) =>
+        notes.some(
+          (n) =>
+            n.remove &&
+            n.span &&
+            n.span[0] === s.from &&
+            n.span[1] === s.to &&
+            !(before && n.state === "done"),
+        );
+      const go = (t) => {
+        film.pause();
+        film.currentTime = clamp(t, 0, END - FRAME);
+        tick();
+      };
+      const play = () => {
+        if (!film.paused) return film.pause();
+        close();
+        if (film.currentTime > END - 0.1) film.currentTime = 0;
+        film.play();
+      };
+      function tick() {
+        const t = film.currentTime;
+        if (!film.paused) {
+          const s = SCENES.find((s) => t < s.to);
+          if (s && isOut(s)) {
+            const next = SCENES.find((x) => x.from >= s.to && !isOut(x));
+            if (next) film.currentTime = next.from + 0.01;
+            else film.pause();
+          }
+        }
+        $(".dock output").innerHTML = `<b>${t.toFixed(1)}</b> / ${secs(END)}`;
+        $(".needle i").style.left = (t / END) * 100 + "%";
+        track.setAttribute("aria-valuemax", END);
+        track.setAttribute("aria-valuenow", t.toFixed(1));
+        track.setAttribute("aria-valuetext", secs(t));
+        paint();
+        mark();
+      }
+      const loop = () => {
+        if (!film.paused) {
+          tick();
+          requestAnimationFrame(loop);
+        }
+      };
+      const state = () => {
+        document.body.classList.toggle("playing", !film.paused);
+        $(".play").innerHTML = film.paused ? PLAY : HALT;
+        $(".play").setAttribute("aria-label", film.paused ? "Play" : "Pause");
+        hint();
+        tick();
+        loop();
+      };
+      film.onplay = film.onpause = film.onended = state;
+      film.onseeked = film.onloadeddata = tick;
+      const hint = () => {
+        $(".hint").textContent = !film.paused
+          ? "Click the film to stop it"
+          : open?.things.length
+            ? "Drag it, or pull a corner"
+            : open?.span
+              ? "Pull the ends to adjust the stretch"
+              : "Click what you would change, or a scene below";
+      };
+
+      // ── The card in hand.
+      const subject = (n) => {
+        if (n.things.length)
+          return n.things.length > 1 ? n.things.length + " things" : NAMES[n.things[0]];
+        if (!n.span) return "This moment";
+        const whole = SCENES.filter((s) => s.from >= n.span[0] - 0.01 && s.to <= n.span[1] + 0.01);
+        if (whole.length === SCENES.length) return "The whole film";
+        if (whole.length && whole[0].from === n.span[0] && whole.at(-1).to === n.span[1])
+          return whole.map((s) => s.id).join(" and ");
+        return (
+          "Part of " +
+          SCENES.filter((s) => s.from < n.span[1] && s.to > n.span[0])
+            .map((s) => s.id)
+            .join(" and ")
+        );
+      };
+      const when = (n) => (n.span ? `${n.span[0].toFixed(1)} to ${secs(n.span[1])}` : secs(n.at));
+      const edits = (n) =>
+        n.remove
+          ? "Remove it"
+          : [
+              n.how.dx || n.how.dy ? "Moved" : "",
+              n.how.size !== 100 ? `${Math.round(n.how.size)}% size` : "",
+              n.how.turn ? `Turned ${Math.round(n.how.turn)}°` : "",
+            ]
+              .filter(Boolean)
+              .join(", ");
+      const worth = (n) => n.text.trim() || n.remove || changed(n.how);
+
+      function start(n) {
+        film.pause();
+        open = {
+          id: null,
+          num: count + 1,
+          at: film.currentTime,
+          things: [],
+          span: null,
+          how: plain(),
+          text: "",
+          remove: false,
+          state: "new",
+          ...structuredClone(n),
+        };
+        over = null;
+        form.hidden = false;
+        document.body.classList.add("writing");
+        $(".many").setAttribute("aria-pressed", "false");
+        text.value = open.text;
+        tell();
+        draw();
+        place();
+        if (!phone.matches) text.focus({ preventScroll: true });
+      }
+      function tell() {
+        $(".num", form).textContent = open.num;
+        $(".head p", form).innerHTML = `<b>${esc(subject(open))}</b> ${when(open)}`;
+        for (const e of form.querySelectorAll(".shape")) e.hidden = !open.things.length;
+        $(".drop").hidden =
+          !open.things.length &&
+          !SCENES.some((s) => open.span?.[0] === s.from && open.span[1] === s.to);
+        $(".drop").setAttribute("aria-pressed", open.remove);
+        if (document.activeElement !== $(".size")) $(".size").value = Math.round(open.how.size);
+        if (document.activeElement !== $(".turn")) $(".turn").value = Math.round(open.how.turn);
+        text.placeholder = open.remove
+          ? "Anything else?"
+          : open.things.length
+            ? "What would you change?"
+            : open.span
+              ? "What should happen here?"
+              : "What is off at this moment?";
+        hint();
+        tick();
+        lineUp();
+        drawAgent();
+      }
+      /** Next to its subject and never over it: right, left, under, over. Then the roomiest side. */
+      function place() {
+        if (!open || phone.matches) return;
+        const w = form.offsetWidth,
+          h = form.offsetHeight,
+          gap = 18,
+          m = 12;
+        const rings = [...marks.querySelectorAll(".ring.on, .ring.was")];
+        const from = open.things.length ? rings : [open.span ? $(".chosen") : $(".note-now")];
+        const r = from
+          .filter(Boolean)
+          .map((e) => e.getBoundingClientRect())
+          .reduce(
+            (a, b) =>
+              a
+                ? {
+                    left: Math.min(a.left, b.left),
+                    top: Math.min(a.top, b.top),
+                    right: Math.max(a.right, b.right),
+                    bottom: Math.max(a.bottom, b.bottom),
+                  }
+                : b,
+            null,
+          );
+        if (!r) return;
+        const room = {
+          right: innerWidth - r.right - gap - m - w,
+          left: r.left - gap - m - w,
+          under: innerHeight - r.bottom - gap - m - h,
+          over: r.top - gap - m - h,
+        };
+        const order = open.things.length ? ["right", "left", "under", "over"] : ["over"];
+        const side =
+          order.find((s) => room[s] >= 0) ?? order.reduce((a, b) => (room[b] > room[a] ? b : a));
+        let x =
+          side === "right"
+            ? r.right + gap
+            : side === "left"
+              ? r.left - gap - w
+              : (r.left + r.right - w) / 2;
+        let y = side === "under" ? r.bottom + gap : side === "over" ? r.top - gap - h : r.top - 6;
+        form.style.left = clamp(x, m, innerWidth - w - m) + "px";
+        form.style.top = clamp(y, m, innerHeight - h - m) + "px";
+      }
+      function close() {
+        if (!open) return;
+        open = null;
+        form.hidden = true;
+        document.body.classList.remove("writing");
+        draw();
+        tick();
+        hint();
+      }
+      function save() {
+        if (!open) return;
+        open.text = text.value.trim();
+        if (!worth(open)) {
+          form.classList.remove("empty");
+          void form.offsetWidth;
+          form.classList.add("empty");
+          text.focus();
+          return;
+        }
+        const was = form.getBoundingClientRect(),
+          n = open;
+        if (n.id === null) {
+          n.id = n.num = ++count;
+          notes.push(n);
+        } else notes[notes.findIndex((x) => x.id === n.id)] = n;
+        agreed = false;
+        close();
+        fold(n.id, was);
+      }
+      /** The card goes from where it was written to its place in the stack. */
+      function fold(id, was) {
+        const li = stack.querySelector(`[data-id="${id}"]`);
+        li.scrollIntoView({ block: "nearest" });
+        if (still.matches || phone.matches) return;
+        const to = li.getBoundingClientRect(),
+          fly = li.cloneNode(true);
+        fly.classList.add("flyer");
+        Object.assign(fly.style, {
+          left: to.left + "px",
+          top: to.top + "px",
+          width: to.width + "px",
+          height: to.height + "px",
+        });
+        document.body.append(fly);
+        li.classList.add("flying");
+        fly
+          .animate(
+            [
+              { transform: `translate(${was.left - to.left}px, ${was.top - to.top}px)` },
+              { transform: "none" },
+            ],
+            { duration: 320, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+          )
+          .finished.finally(() => {
+            fly.remove();
+            stack.querySelector(`[data-id="${id}"]`)?.classList.remove("flying");
+          });
+      }
+      const leave = () => {
+        if (open) {
+          open.text = text.value.trim();
+          if (worth(open)) save();
+          else close();
+        }
+      };
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        save();
+      };
+      text.oninput = () => {
+        open.text = text.value;
+        form.classList.remove("empty");
+        drawAgent();
+        place();
+      };
+      text.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          save();
+        }
+      };
+      $(".close").onclick = close;
+      $(".drop").onclick = () => {
+        open.remove = !open.remove;
+        tell();
+        draw();
+      };
+      $(".many").onclick = (e) => {
+        const b = e.currentTarget;
+        b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
+      };
+      $(".size").oninput = (e) => {
+        open.how.size = clamp(Number(e.target.value) || 100, 10, 400);
+        tell();
+      };
+      $(".turn").oninput = (e) => {
+        open.how.turn = clamp(Number(e.target.value) || 0, -180, 180);
+        tell();
+      };
+
+      // ── Pointing at the film.
+      const spot = (e) => {
+        const r = aim.getBoundingClientRect();
+        return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
+      };
+      const under = (e) => {
+        const [x, y] = spot(e),
+          t = film.currentTime;
+        return (
+          seen(t)
+            .map(({ name, b }) => ({
+              name,
+              b: moved(
+                b,
+                (open?.things.includes(name)
+                  ? open
+                  : notes.find((n) => n.things.includes(name) && changed(n.how))
+                )?.how ?? plain(),
+              ),
+            }))
+            .filter(({ b }) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3])
+            .sort((a, b) => a.b[2] * a.b[3] - b.b[2] * b.b[3])[0]?.name ?? null
+        );
+      };
+      let hold = null;
+      const pick = (name) => {
+        if (open?.things.includes(name)) return;
+        if (open?.things.length && $(".many").getAttribute("aria-pressed") === "true") {
+          open.things.push(name);
+          tell();
+          place();
+          return;
+        }
+        leave();
+        start({ things: [name] });
+      };
+      aim.onpointermove = (e) => {
+        if (hold) {
+          const [x, y] = spot(e);
+          if (!hold.on && Math.hypot(x - hold.x, y - hold.y) < 5) return;
+          if (!hold.on) {
+            hold.on = true;
+            pick(hold.name);
+            hold.was = { ...open.how };
+            aim.classList.add("held");
+          }
+          open.how.dx = Math.round(hold.was.dx + x - hold.x);
+          open.how.dy = Math.round(hold.was.dy + y - hold.y);
+          open.remove = false;
+          tick();
+          return;
+        }
+        if (!film.paused || e.pointerType === "touch") return;
+        const name = under(e);
+        aim.classList.toggle("on", Boolean(name));
+        if (name !== over) {
+          over = name;
+          mark();
+        }
+      };
+      aim.onpointerleave = () => {
+        if (over) {
+          over = null;
+          mark();
+        }
+      };
+      aim.onpointerdown = (e) => {
+        if (e.button) return;
+        if (!film.paused) {
+          film.pause();
+          return;
+        }
+        const name = under(e);
+        if (!name) {
+          leave();
+          return;
+        }
+        const [x, y] = spot(e);
+        hold = { name, x, y, on: false };
+        aim.setPointerCapture(e.pointerId);
+      };
+      aim.onpointerup = () => {
+        if (!hold) return;
+        const h = hold;
+        hold = null;
+        aim.classList.remove("held");
+        if (!h.on) pick(h.name);
+        if (open) {
+          tell();
+          place();
+          text.focus({ preventScroll: true });
+        }
+      };
+      aim.onpointercancel = () => {
+        hold = null;
+        aim.classList.remove("held");
+      };
+      marks.onpointerdown = (e) => {
+        const r = e.target.closest("i")?.parentElement;
+        if (!r) return;
+        e.preventDefault();
+        const b = r.getBoundingClientRect(),
+          cx = (b.left + b.right) / 2,
+          cy = (b.top + b.bottom) / 2,
+          d = Math.hypot(e.clientX - cx, e.clientY - cy),
+          was = open.how.size;
+        const move = (e) => {
+          open.how.size = clamp(
+            Math.round((was * Math.hypot(e.clientX - cx, e.clientY - cy)) / d),
+            10,
+            400,
+          );
+          $(".size").value = open.how.size;
+          tick();
+        };
+        const up = () => {
+          removeEventListener("pointermove", move);
+          removeEventListener("pointerup", up);
+          removeEventListener("pointercancel", up);
+          if (open) {
+            tell();
+            place();
+          }
+        };
+        addEventListener("pointermove", move);
+        addEventListener("pointerup", up);
+        addEventListener("pointercancel", up);
+      };
+
+      // ── The scenes: a click is about a whole one, a drag about any stretch.
+      const timeAt = (e) => {
+        const r = strip.getBoundingClientRect();
+        return clamp((e.clientX - r.left) / r.width, 0, 1) * END;
+      };
+      const snap = (t) => {
+        const near = (7 / strip.clientWidth) * END;
+        return (
+          [0, ...SCENES.map((s) => s.to)].find((x) => Math.abs(x - t) < near) ??
+          Math.round(t * 30) / 30
+        );
+      };
+      strip.innerHTML =
+        SCENES.map(
+          (s, i) =>
+            `<button type="button" class="scene" style="left:${(s.from / END) * 100}%;width:${((s.to - s.from) / END) * 100}%" aria-label="Note on ${s.id}, ${s.from} to ${s.to} s"><span><img src="scene-${i}.jpg" alt="" draggable="false"><em><b>${s.id}</b><small>${secs(s.to - s.from)}</small></em></span></button>`,
+        ).join("") + '<div class="chosen" hidden><span></span><span></span></div>';
+      const blocks = [...strip.querySelectorAll(".scene")];
+      const spanTo = (a, b, shown) => {
+        open.span = [Math.min(a, b), Math.max(a, b)];
+        open.at = clamp(shown, open.span[0], open.span[1] - FRAME);
+        film.currentTime = open.at;
+        tell();
+      };
+      const pickScene = (i, more) => {
+        const s = SCENES[i];
+        if (more && open?.span) {
+          spanTo(Math.min(open.span[0], s.from), Math.max(open.span[1], s.to), film.currentTime);
+          place();
+          return;
+        }
+        leave();
+        film.currentTime =
+          clamp(film.currentTime, s.from, s.to) === film.currentTime
+            ? film.currentTime
+            : (s.from + s.to) / 2;
+        const had = notes.find(
+          (n) => n.state === "new" && n.span?.[0] === s.from && n.span[1] === s.to,
+        );
+        start(had ?? { at: film.currentTime, span: [s.from, s.to] });
+      };
+      let pull = null;
+      strip.onpointerdown = (e) => {
+        if (e.button) return;
+        const end = [...strip.querySelectorAll(".chosen span")].indexOf(e.target);
+        pull =
+          end >= 0
+            ? { x: e.clientX, from: open.span[1 - end], on: true }
+            : { x: e.clientX, from: snap(timeAt(e)), on: false };
+        strip.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      };
+      strip.onpointermove = (e) => {
+        if (!pull || (!pull.on && Math.abs(e.clientX - pull.x) < 5)) return;
+        const t = snap(timeAt(e));
+        if (Math.abs(t - pull.from) < FRAME) return;
+        if (!pull.on) {
+          pull.on = true;
+          leave();
+          start({ span: [Math.min(t, pull.from), Math.max(t, pull.from)] });
+        }
+        spanTo(pull.from, t, t);
+        place();
+      };
+      strip.onpointerup = (e) => {
+        if (!pull) return;
+        const p = pull;
+        pull = null;
+        if (!p.on)
+          pickScene(
+            SCENES.findIndex((s) => timeAt(e) < s.to + 0.001),
+            e.shiftKey,
+          );
+        if (open) text.focus({ preventScroll: true });
+      };
+      strip.onpointercancel = () => {
+        pull = null;
+      };
+      blocks.forEach((b, i) => {
+        b.onclick = (e) => {
+          if (e.detail === 0) pickScene(i, e.shiftKey);
+        };
+      });
+      track.onpointerdown = (e) => {
+        leave();
+        track.setPointerCapture(e.pointerId);
+        go(timeAt(e));
+        track.onpointermove = (e) => go(timeAt(e));
+      };
+      track.onpointerup = track.onpointercancel = () => {
+        track.onpointermove = null;
+      };
+      function lineUp() {
+        const c = $(".chosen");
+        c.hidden = !open?.span;
+        if (open?.span)
+          Object.assign(c.style, {
+            left: (open.span[0] / END) * 100 + "%",
+            width: ((open.span[1] - open.span[0]) / END) * 100 + "%",
+          });
+        blocks.forEach((b, i) => b.classList.toggle("out", isOut(SCENES[i])));
+        track.replaceChildren(
+          ...notes.map((n) => {
+            const d = el(
+              "span",
+              "dot" + (n.span ? " long" : "") + (n.state === "done" ? " answered" : ""),
+            );
+            d.style.left = ((n.span ? n.span[0] : n.at) / END) * 100 + "%";
+            if (n.span) d.style.width = `calc(${((n.span[1] - n.span[0]) / END) * 100}% - 2px)`;
+            return d;
+          }),
+        );
+      }
+
+      // ── The stack, and the agent.
+      /** The draft's own: what is taken out counts once the agent did it. */
+      const length = () =>
+        SCENES.reduce(
+          (sum, s) =>
+            sum +
+            (isOut(s) && notes.some((n) => n.state === "done" && n.remove && n.span?.[0] === s.from)
+              ? 0
+              : s.to - s.from),
+          0,
+        );
+      /** Where an answer is seen: what was taken out, just before the film jumps over it. */
+      const seeAt = (n) =>
+        n.remove && n.span ? (n.span[0] > 0 ? n.span[0] - 0.5 : n.span[1]) : n.at;
+      function draw() {
+        const list = [...notes].sort(
+          (a, b) => (a.state === "done") - (b.state === "done") || a.num - b.num,
+        );
+        stack.replaceChildren(
+          ...list.map((n) => {
+            const li = el(
+              "li",
+              "card" + (open?.id === n.id ? " lifted" : ""),
+              `<button type="button" class="open"><span class="head"><span class="num">${n.num}</span><p><b>${esc(subject(n))}</b> ${when(n)}</p></span>${n.text ? `<p class="said">${esc(n.text)}</p>` : ""}${edits(n) ? `<p class="edit">${edits(n)}</p>` : ""}</button>`,
+            );
+            li.dataset.id = n.id;
+            if (n.state === "new") {
+              $(".head", li).style.paddingRight = "28px";
+              const x = el("button", "key small only bare gone", CROSS);
+              x.type = "button";
+              x.setAttribute("aria-label", "Delete note " + n.num);
+              x.onclick = () => {
+                if (open?.id === n.id) close();
+                notes = notes.filter((x) => x !== n);
+                draw();
+                tick();
+              };
+              li.append(x);
+            }
+            if (n.state === "done") {
+              const a = el(
+                "div",
+                "well answer",
+                `<p>${CHECK}<span>${esc(n.did)}</span></p><div class="feet"><button type="button" class="key small see">See ${secs(seeAt(n))}</button><button type="button" class="key small bare again">Ask again</button></div>`,
+              );
+              $(".see", a).onclick = () => {
+                leave();
+                go(seeAt(n));
+              };
+              $(".again", a).onclick = () => {
+                leave();
+                go(n.at);
+                start({ at: n.at, things: [...n.things], span: n.span });
+              };
+              li.append(a);
+            }
+            $(".open", li).onclick = () => {
+              leave();
+              const now = notes.find((x) => x.id === n.id);
+              if (!now) return;
+              film.pause();
+              film.currentTime = now.at;
+              if (now.state === "new") {
+                film.addEventListener(
+                  "seeked",
+                  () => {
+                    if (open?.id === now.id) {
+                      tell();
+                      place();
+                    }
+                  },
+                  { once: true },
+                );
+                start(now);
+              } else tick();
+            };
+            return li;
+          }),
+        );
+        if (!notes.length)
+          stack.append(
+            el(
+              "li",
+              "card blank",
+              "<b>What would you change?</b>Stop the film and click it. A card opens next to it, and you say it in your words.",
+            ),
+          );
+        $(".which").textContent = `Draft ${before ? 1 : draft}, ${secs(length())}`;
+        $(".before").hidden = draft < 2;
+        lineUp();
+        drawAgent();
+      }
+      function drawAgent() {
+        const fresh =
+            notes.filter((n) => n.state === "new").length +
+            (open && open.id === null && worth(open) ? 1 : 0),
+          face = `<span class="face">${[0, 1, 2, 1, 2, 3, 2, 3, 4].map((n) => `<i style="--n:${n}"></i>`).join("")}</span>`;
+        agent.className = "card agent" + (work ? " busy" : draft > 1 && !fresh ? " good" : "");
+        if (work) {
+          agent.innerHTML = `<div class="head">${face}<p><b>Your agent</b> ${work.say}</p></div><div class="bar"><i style="transform:scaleX(${work.part})"></i></div>`;
+          return;
+        }
+        agent.innerHTML = `<div class="head">${face}<p><b>Your agent</b> ${agreed ? "has your yes" : fresh ? "is waiting for your notes" : draft > 1 ? `made draft ${draft}` : "is waiting for your notes"}</p></div>${agreed ? '<p class="word">Ask for the final video in the chat. It renders in full quality once you accept it there.</p>' : ""}<div class="feet"><button type="button" class="key bare none">Nothing to change</button><button type="button" class="key main send">${fresh ? `Send ${fresh} note${fresh > 1 ? "s" : ""}` : "Send"}</button></div>`;
+        $(".none", agent).disabled = fresh > 0 || agreed;
+        $(".send", agent).disabled = !fresh;
+        $(".none", agent).onclick = () => {
+          agreed = true;
+          drawAgent();
+        };
+        $(".send", agent).onclick = send;
+      }
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      /** Acted out: the page has no agent behind it. What was moved, resized, turned or removed does stay. */
+      async function send() {
+        leave();
+        const list = notes.filter((n) => n.state === "new").sort((a, b) => a.num - b.num);
+        if (!list.length || work) return;
+        for (const n of list) n.state = "sent";
+        const step = async (say, part, ms) => {
+          work = { say, part };
+          draw();
+          await wait(ms);
+        };
+        await step("is reading your notes", 0.06, 1100);
+        for (const [i, n] of list.entries())
+          await step(
+            `is on note ${n.num}, ${i + 1} of ${list.length}`,
+            (i + 1) / (list.length + 1),
+            1300,
+          );
+        await step("is drawing the new draft", 0.95, 1300);
+        for (const n of list) {
+          n.state = "done";
+          n.did =
+            n.remove && n.span
+              ? `Took out ${subject(n)}. The film goes on without it.`
+              : n.remove
+                ? "Took it out."
+                : changed(n.how)
+                  ? "It is as you left it."
+                  : "Your agent says here what it did. This demo has no agent, so the film looks the same.";
+        }
+        work = null;
+        draft++;
+        draw();
+        tick();
+      }
+      const showBefore = (on) => {
+        before = on;
+        draw();
+        tick();
+      };
+      $(".before").onpointerdown = () => showBefore(true);
+      addEventListener("pointerup", () => before && showBefore(false));
+      addEventListener("pointercancel", () => before && showBefore(false));
+      $(".before").onkeydown = (e) => {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          if (!before) showBefore(true);
+        }
+      };
+      $(".before").onkeyup = $(".before").onblur = () => before && showBefore(false);
+
+      $(".play").onclick = play;
+      $(".prev").onclick = () => {
+        leave();
+        go(film.currentTime - FRAME);
+      };
+      $(".next").onclick = () => {
+        leave();
+        go(film.currentTime + FRAME);
+      };
+      $(".note-now").onclick = () => {
+        leave();
+        start({});
+      };
+      $(".sound").onclick = (e) => {
+        film.muted = !film.muted;
+        e.currentTarget.setAttribute("aria-pressed", film.muted);
+      };
+      $(".full").onclick = () =>
+        document.fullscreenElement ? document.exitFullscreen() : $(".stage").requestFullscreen();
+      addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && open) {
+          close();
+          return;
+        }
+        if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("textarea, input")) return;
+        const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (by) {
+          e.preventDefault();
+          leave();
+          go(film.currentTime + by * FRAME * (e.shiftKey ? 10 : 1));
+        } else if (e.key === " " && !e.target.closest("button")) {
+          e.preventDefault();
+          play();
+        } else if (e.key.toLowerCase() === "n") {
+          e.preventDefault();
+          leave();
+          start({});
+        }
+      });
+      addEventListener("resize", () => {
+        tick();
+        place();
+      });
+
+      // It opens as a person would have it halfway through.
+      const note = (n) => {
+        n = {
+          at: 0,
+          things: [],
+          span: null,
+          how: plain(),
+          text: "",
+          remove: false,
+          state: "new",
+          ...n,
+          id: ++count,
+        };
+        n.num = n.id;
+        notes.push(n);
+      };
+      note({ at: 13.8, things: ["number"], text: "Hold this number a second longer." });
+      note({ at: 6.8, span: [5.5, 7.5], text: "Go in faster, it drags here." });
+      state();
+      draw();
+      const first = () => {
+        film.currentTime = 4.6;
+        film.addEventListener(
+          "seeked",
+          () =>
+            start({
+              at: 4.6,
+              things: ["people"],
+              how: { ...plain(), size: 125 },
+              text: "Bigger. I want this read before the inbox.",
+            }),
+          { once: true },
+        );
+      };
+      if (film.readyState >= 1) first();
+      else film.addEventListener("loadedmetadata", first, { once: true });
+    </script>
+  </body>
+</html>

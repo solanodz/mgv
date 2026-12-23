@@ -1,0 +1,97 @@
+/* The review page of the landing's things. Nothing in it moves. */
+.demo-hero {
+  position: relative;
+  container-type: inline-size;
+  height: min(62.5vw, 100svh);
+  min-height: 560px;
+  overflow: clip;
+  background: var(--bg);
+}
+.demo-thing {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  translate: -50% -50%;
+}
+.demo-thing svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.demo-title {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.demo-big {
+  max-width: 11.5em;
+  font: 700 7.4cqw / 1 var(--font-display);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.demo-sub {
+  max-width: 34em;
+  margin-top: 1.6em;
+  color: var(--muted);
+  font-size: clamp(16px, 1.3cqw, 19px);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.demo-key {
+  margin-top: 28px;
+  padding: 13px 24px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+}
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 56px 40px;
+  padding: 72px 32px 96px;
+}
+.demo-icon {
+  display: grid;
+  place-items: center;
+  height: 270px;
+  margin-bottom: 20px;
+}
+.demo-icon svg {
+  width: 100%;
+  height: 100%;
+}
+@media (width < 640px) {
+  .demo-hero {
+    height: 812px;
+  }
+  .demo-thing {
+    left: var(--px);
+    top: var(--py);
+    width: var(--pw);
+  }
+  .demo-wide {
+    display: none;
+  }
+  .demo-big {
+    max-width: 7.2em;
+    font-size: 13cqw;
+  }
+  .demo-sub {
+    padding-inline: 20px;
+  }
+  .demo-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px 20px;
+    padding: 40px 16px 64px;
+  }
+  .demo-icon {
+    height: 150px;
+    margin-bottom: 12px;
+  }
+}

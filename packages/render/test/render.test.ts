@@ -214,6 +214,12 @@ describe("the Look page", () => {
     expect(html).toContain("Hold &lt;b&gt;");
     expect(html).toContain("<b>Not changed.</b> It would be cut.");
     expect(html).toContain(`data-see="${String(input.frames - 1)}"`);
+    // What they drag past the edge of the frame is cut there, as in the film.
+    expect(html).toMatch(/\.lifted, \.copies \{ overflow: hidden;/);
+    expect(html).toContain("copies.append(e)");
+    // In the same stack as the new notes, and each can be asked again where it was.
+    expect(html).toContain('<div class="stack"><ol class="mine"></ol><div class="last">');
+    expect(html).toContain(`data-again="${String(input.frames - 1)}"`);
     // A frame of another beat isn't where the change is: the middle of the note's own beat is.
     const [first] = clean.scenes;
     if (!first) throw new Error("no beats");
@@ -502,6 +508,22 @@ describe("where a thing the person dragged is now", () => {
     expect(landed(layers, { frame: 40, things }, undefined)).toEqual([
       { move: { dx: 121, dy: 50 } },
     ]);
+  });
+  it("is there when what shows of it is, left partly out of the frame", () => {
+    const frame = { width: 200, height: 100 };
+    const card = (x: number, y: number, w: number, h: number) => ({
+      ...words(x, y),
+      box: { x, y, w, h },
+    });
+    const put = { move: { dx: 90, dy: 30 }, resize: { x: 1.5, y: 1.5 } };
+    const things = [{ picked: card(50, 30, 100, 40), change: put }];
+    // Left at 115, 50, 150 by 60: the frame shows 85 by 50 of it.
+    const on = (box: ReturnType<typeof card>) => packLayers(new Map([[0, [box]]]), 1);
+    const now = (box: ReturnType<typeof card>) =>
+      landed(on(box), { frame: 0, things }, undefined, frame)[0];
+    expect(now(card(115, 50, 85, 50))).toEqual(put);
+    const off = now(card(140, 50, 60, 50));
+    expect(off && inPlace(put, off)).toBe(false);
   });
   it("is unknown when nothing there has its name", () => {
     expect(landed(layers, { ...asked, frame: 20 }, undefined)).toEqual([null]);

@@ -67,7 +67,7 @@ The flow, always in this order:
 
 A video of the person's (someone explaining the service, the product in use) goes in with add_video, before show_material. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole.
 
-Ask the person whether they have a music track of their own, and which format they want (16:9 unless they say).`;
+Before you start, ask the person what they have not said yet: how long the film should be (around 30 seconds unless they say), which format they want (16:9 unless they say), and whether they have a music track of their own.`;
 
 const reply = (value: unknown) => ({
   // Compact: an agent's client caps what it shows from one call, and indentation counts.

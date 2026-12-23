@@ -265,6 +265,7 @@ export async function codeSheet({
             layers,
             n.moved,
             beats.find((b) => b.id === n.beat?.id),
+            size,
           ),
         }
       : n,

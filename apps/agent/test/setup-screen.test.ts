@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 import { frame } from "../src/setup-screen.ts";
 
 const at = (lit: number, depth = 1, wide = true) =>
-  frame({ lit, angle: 1, depth, wide, version: "1.2.3", status: "Status", detail: "Detail" });
-const cells = (lines: string[]) => lines.join("").split("███").length - 1;
+  frame({ lit, glint: 0.5, depth, wide, version: "1.2.3", status: "Status", detail: "Detail" });
+const cells = (lines: string[]) => lines.join("").replace(/[^█▀▄]/g, "").length;
 
 describe("the setup screen", () => {
-  it("lights the mark by as much as was downloaded", () => {
+  it("fills the mark by as much as was downloaded", () => {
+    const all = cells(at(1));
+    expect(all).toBeGreaterThan(80);
     expect(cells(at(0))).toBe(0);
-    expect(cells(at(0.5))).toBe(18);
-    expect(cells(at(1))).toBe(36);
+    expect(cells(at(0.5))).toBe(Math.round(all / 2));
   });
   it("fits the narrowest window each layout is drawn in", () => {
     for (const line of at(1)) expect(line.length).toBeLessThanOrEqual(72);
@@ -17,6 +18,6 @@ describe("the setup screen", () => {
   });
   it("has no color codes where the terminal has no color", () => {
     expect(at(0.5).join("")).not.toContain("\x1b");
-    expect(at(0.5, 24).join("")).toContain("38;2;");
+    expect(at(0.5, 24).join("")).toContain("\x1b[7m");
   });
 });

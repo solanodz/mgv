@@ -25,24 +25,24 @@ export function stripScenes(
 }
 
 export const stripCss = `
-  .strip { position: relative; flex: none; width: 100%; height: 44px; border-radius: 8px; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
-  .tool .strip .scene { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px 4px 4px; overflow: hidden; border-radius: 0; text-align: left; background: #1f1f1c; box-shadow: inset -2px 0 0 var(--bg); container-type: size; touch-action: pan-y; }
-  .tool .strip .scene:first-of-type { border-radius: 8px 0 0 8px; } .tool .strip .scene:last-of-type { border-radius: 0 8px 8px 0; box-shadow: none; } .tool .strip .scene:only-of-type { border-radius: 8px; }
+  .strip { position: relative; flex: none; width: 100%; height: 48px; border-radius: 6px; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .tool .strip .scene { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px 4px 4px; overflow: hidden; border-radius: 0; text-align: left; background: var(--key); box-shadow: inset -2px 0 0 var(--well); container-type: size; touch-action: pan-y; }
+  .tool .strip .scene:first-of-type { border-radius: 6px 0 0 6px; } .tool .strip .scene:last-of-type { border-radius: 0 6px 6px 0; box-shadow: none; } .tool .strip .scene:only-of-type { border-radius: 6px; }
   .tool .strip .scene:active { transform: none; } .tool .strip .scene:focus-visible { outline-offset: -2px; }
-  .tool .strip .scene img { flex: none; width: auto; height: 36px; aspect-ratio: var(--ratio); max-width: 64px; object-fit: cover; border: 0; border-radius: 5px; background: none; pointer-events: none; }
+  .tool .strip .scene img { flex: none; width: auto; height: 38px; aspect-ratio: var(--ratio); max-width: 68px; object-fit: cover; border: 0; border-radius: 4px; background: none; pointer-events: none; }
   .strip .scene span { min-width: 0; display: grid; gap: 3px; } .strip .scene :is(b, i) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/1.2 var(--sans); } .strip .scene i { font-weight: 400; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   @container (max-width: 118px) { .strip .scene img { display: none; } .strip .scene span { padding-left: 4px; } }
   @container (max-width: 44px) { .strip .scene i { display: none; } .strip .scene b { font-size: 11px; } }
-  .strip .cuts { position: absolute; inset: 0; pointer-events: none; } .tool .strip .cut { position: absolute; z-index: 1; top: 8px; width: 28px; height: 28px; min-width: 0; min-height: 0; margin-left: -34px; padding: 0; display: grid; place-items: center; border-radius: 7px; background: #33332e; color: var(--text); pointer-events: auto; } .tool .strip .cut[hidden] { display: none; }
+  .strip .cuts { position: absolute; inset: 0; pointer-events: none; } .tool .strip .cut { position: absolute; z-index: 1; top: 10px; width: 28px; height: 28px; min-width: 0; min-height: 0; margin-left: -34px; padding: 0; display: grid; place-items: center; border-radius: 7px; background: var(--edge); color: var(--text); pointer-events: auto; } .tool .strip .cut[hidden] { display: none; }
   .strip .cut svg { width: 15px; height: 15px; } .strip .cut .undo, .strip .cut[aria-pressed="true"] .bin { display: none; } .strip .cut[aria-pressed="true"] .undo { display: block; }
-  .tool .strip .scene.out { background: repeating-linear-gradient(135deg, #1a1a18 0 6px, #262622 6px 12px); } .strip .scene.out img { opacity: 0.3; } .strip .scene.out b { text-decoration: line-through; color: var(--muted); }
-  .strip .chosen { position: absolute; z-index: 1; top: 0; bottom: 0; border-radius: 6px; background: rgb(26 109 255 / 0.24); box-shadow: inset 0 0 0 2px #5b95ff; pointer-events: none; } .strip .chosen[hidden] { display: none; }
-  .strip .end { position: absolute; top: 0; bottom: 0; width: 12px; padding: 0; background: #5b95ff; cursor: ew-resize; pointer-events: auto; touch-action: none; display: grid; place-items: center; } .strip .end::before { content: ""; width: 2px; height: 14px; border-radius: 1px; background: #fff; } .strip .end::after { content: ""; position: absolute; inset: 0 -8px; }
+  .tool .strip .scene.out { background: repeating-linear-gradient(135deg, var(--well) 0 6px, var(--key) 6px 12px); } .strip .scene.out img { opacity: 0.3; } .strip .scene.out b { text-decoration: line-through; color: var(--muted); }
+  .strip .chosen { position: absolute; z-index: 1; top: 0; bottom: 0; border-radius: 6px; background: rgb(26 109 255 / 0.24); box-shadow: inset 0 0 0 2px var(--you); pointer-events: none; } .strip .chosen[hidden] { display: none; }
+  .strip .end { position: absolute; top: 0; bottom: 0; width: 12px; padding: 0; background: var(--you); cursor: ew-resize; pointer-events: auto; touch-action: none; display: grid; place-items: center; } .strip .end::before { content: ""; width: 2px; height: 14px; border-radius: 1px; background: #fff; } .strip .end::after { content: ""; position: absolute; inset: 0 -8px; }
   .strip .end.a { left: 0; border-radius: 6px 0 0 6px; } .strip .end.b { right: 0; border-radius: 0 6px 6px 0; } .strip .end:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
   .strip .now { position: absolute; z-index: 2; top: -8px; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); pointer-events: none; }
   /* By touch, a scene's note takes it out: here it would cover the names. */
   @media (hover: none) { .tool .strip .cut:not([aria-pressed="true"]) { display: none; } }
-  @media (hover: hover) { .tool .strip .scene:not(.out):hover { background: #2b2b27; } .strip .cut:not([aria-pressed="true"], .near, :focus-visible) { opacity: 0; } .tool .strip .cut:not(:disabled):hover { background: #45453e; } }`;
+  @media (hover: hover) { .tool .strip .scene:not(.out):hover { background: var(--key-over); } .strip .cut:not([aria-pressed="true"], .near, :focus-visible) { opacity: 0; } .tool .strip .cut:not(:disabled):hover { background: #45453e; } }`;
 
 export function stripHtml(
   scenes: StripScene[],
@@ -101,7 +101,7 @@ export const stripScript = (scenes: StripScene[], stops: number[]) => `
         if (out && at < 0 && stays().length > 1 && notes.length < 30) notes.push({ frame: s.from, point: null, picks: [], text: "Remove this scene", span: { from: s.from, to: s.to }, remove: true });
       }
       if (notes.length === were) return;
-      film.pause(); tab("mine"); draw();
+      film.pause(); draw();
       const left = stays().reduce((sum, s) => sum + s.to - s.from, 0);
       say(left === LAST + 1 ? "" : "Without what you removed, the film is " + secs(left) + ". Play skips it.");
     };

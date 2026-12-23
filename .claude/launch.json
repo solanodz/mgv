@@ -10,6 +10,14 @@
         "dev"
       ],
       "port": 3000
+    },
+    {
+      "name": "workspace-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "design/serve.mjs"
+      ],
+      "port": 4180
     }
   ]
 }
