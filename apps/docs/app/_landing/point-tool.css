@@ -199,7 +199,7 @@
     inset: 0;
     overflow: hidden;
     border-radius: 14px;
-    background: #2d4c60 center / 106% url("/acme/chair.webp");
+    background: #000000;
   }
   & .aim {
     position: absolute;

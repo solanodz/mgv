@@ -1,42 +1,44 @@
+import { MARK, MARK_BOX, MARK_ROUND } from "@repo/tokens";
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
-import { AbsoluteFill, Easing, Img, interpolate, useCurrentFrame } from "remotion";
-import { acme } from "./acme";
-import { asIs, FPS, type Looks, type PieceId, type SceneId, type Timed } from "./point-plan";
+import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from "remotion";
+import { asIs, FPS, H, W, type Looks, type PieceId, type SceneId, type Timed } from "./point-plan";
+import { roomFor, Squares, Thing, Tone } from "./point-thing";
+import { pageWords } from "./product";
 
 /**
  * The film the landing lets people change: a Remotion composition, written as the tool's films
- * are, of a made-up page that sells chairs and chases its invoices. Every thing in it is a
- * `Piece`, so what a note does to one happens in the film itself, at every frame of it.
+ * are, of this very page. It has its words, its type, the hero's things and its button, on its
+ * black and its white. Every thing in it is a `Piece`, so what a note does to one happens in the
+ * film itself, at every frame of it.
  */
 export type FilmProps = { plan: Timed[]; looks: Looks; settling: boolean };
 
-const INK = "#111111";
-const CREAM = "#fff2df";
-const ORANGE = "#f08a3c";
-const NAVY = "#2d4c60";
-const MUSTARD = "#cbb21a";
-const PINK = "#eab4b6";
+const BLACK = "#000000";
+const WHITE = "#ffffff";
+const CARD = "#f2f2f2";
+/** What is left from an edge of the frame to what is in it. */
+const EDGE = 96;
 
 const EXPO = Easing.bezier(0.16, 1, 0.3, 1);
 const MOVE = Easing.bezier(0.77, 0, 0.175, 1);
-const BACK = Easing.bezier(0.34, 1.4, 0.64, 1);
-const SLOW = Easing.bezier(0.33, 1, 0.68, 1);
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 const go = (t: number, from: number, to: number, easing = EXPO) =>
   interpolate(t, [from, to], [0, 1], { ...clamp, easing });
+const even = (t: number, from: number, to: number) => interpolate(t, [from, to], [0, 1], clamp);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 const Change = createContext<{ looks: Looks; settling: boolean }>({ looks: {}, settling: false });
-const Local = createContext({ from: 0, speed: 1 });
+const Local = createContext({ from: 0, speed: 1, enter: 1 });
 /** Seconds into the scene. */
 const useT = () => {
   const { from, speed } = useContext(Local);
   return ((useCurrentFrame() - from) / FPS) * speed;
 };
 
-/** Text that reads on a color. */
-const inkOn = (color: string) =>
-  [INK, NAVY, "#d8432f", "#2f9e5b"].includes(color) ? "#ffffff" : INK;
+const isLight = (hex: string) => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return r * 0.3 + g * 0.59 + b * 0.11 > 140;
+};
 
 /**
  * Something that can be picked. The outer box is where the film puts it, and what the tool
@@ -55,7 +57,8 @@ function Piece({
   children: ReactNode;
 }) {
   const { looks, settling } = useContext(Change);
-  const { dx, dy, size, turn, color, gone } = looks[id] ?? asIs;
+  const around = useContext(Tone);
+  const { dx, dy, size, turn, color, lit, gone } = looks[id] ?? asIs;
   const fill = ground ? (color ?? ground) : undefined;
   return (
     <div data-piece={id} style={{ position: "absolute", ...style }}>
@@ -66,7 +69,11 @@ function Piece({
           borderRadius: "inherit",
           transform: `translate(${String(dx)}px, ${String(dy)}px) rotate(${String(turn)}deg) scale(${String(size)})`,
           opacity: gone ? 0 : 1,
-          ...(fill ? { background: fill, color: inkOn(fill) } : color ? { color } : {}),
+          ...(fill
+            ? { background: fill, color: isLight(fill) ? BLACK : WHITE }
+            : color
+              ? { color }
+              : {}),
           ...(settling
             ? {
                 transition:
@@ -75,31 +82,40 @@ function Piece({
             : {}),
         }}
       >
-        {children}
+        <Tone
+          value={{
+            light: fill ? isLight(fill) : around.light,
+            lit,
+            color: fill ? undefined : color,
+          }}
+        >
+          {children}
+        </Tone>
       </div>
     </div>
   );
 }
 
+/** The page's headings. */
 const display = (size: number): CSSProperties => ({
   fontFamily: "var(--font-display)",
   fontWeight: 700,
   fontSize: size,
-  lineHeight: 1,
-  letterSpacing: "-0.012em",
+  lineHeight: 0.96,
+  letterSpacing: "-0.045em",
   whiteSpace: "nowrap",
 });
 const label = (size: number): CSSProperties => ({
   fontFamily: "var(--font-sans)",
   fontWeight: 500,
   fontSize: size,
-  lineHeight: 1.25,
+  lineHeight: 1.3,
   letterSpacing: "-0.01em",
   whiteSpace: "nowrap",
 });
 
-/** Lines that come up out of themselves, word by word. */
-function Rise({ lines, at }: { lines: string[]; at: number }) {
+/** Lines that come up out of themselves, word by word, as the page's title does. */
+function Rise({ lines, at, apart = 0.08 }: { lines: string[]; at: number; apart?: number }) {
   const t = useT();
   let n = 0;
   return lines.map((line) => (
@@ -107,23 +123,23 @@ function Rise({ lines, at }: { lines: string[]; at: number }) {
       key={line}
       style={{
         overflow: "hidden",
-        padding: "0.06em 0.06em 0.16em",
-        margin: "-0.06em -0.06em -0.12em",
+        padding: "0.06em 0.06em 0.2em",
+        margin: "0 -0.06em -0.26em",
       }}
     >
-      {line.split(" ").map((word) => {
-        const k = go(t, at + n * 0.08, at + n++ * 0.08 + 0.9);
+      {line.split(" ").map((word, i) => {
+        const from = at + n++ * apart;
         return (
           <span
-            key={word}
+            key={`${word}${String(i)}`}
             style={{
               display: "inline-block",
               whiteSpace: "pre",
-              transform: `translateY(${String((1 - k) * 118)}%) rotate(${String((1 - k) * 5)}deg)`,
-              transformOrigin: "0 100%",
+              transform: `translateY(${String((1 - go(t, from, from + 1)) * 122)}%)`,
             }}
           >
-            {word}{" "}
+            {i ? " " : ""}
+            {word}
           </span>
         );
       })}
@@ -131,365 +147,311 @@ function Rise({ lines, at }: { lines: string[]; at: number }) {
   ));
 }
 
-const Tick = ({ size, k = 1 }: { size: number; k?: number }) => (
-  <svg
-    viewBox="0 0 24 24"
-    style={{ width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 3 }}
-  >
-    <path
-      d="M5.5 12.6l4.3 4.3 8.7-9.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      pathLength={1}
-      strokeDasharray="1 1"
-      strokeDashoffset={1 - k}
-    />
-  </svg>
-);
-
-const cover: CSSProperties = {
-  width: "100%",
-  height: "100%",
-  objectFit: "cover",
-  display: "block",
-};
-
-function Sold() {
-  const t = useT();
-  const drop = go(t, 0.75, 1.5, BACK);
+/** What a scene stands on. It comes over the last one in squares, but for those that open. */
+function Scene({ color, children }: { color: string; children: ReactNode }) {
+  const { enter } = useContext(Local);
+  const light = isLight(color);
   return (
-    <AbsoluteFill style={{ background: NAVY }}>
-      <Piece id="chair" style={{ inset: 0, overflow: "hidden" }}>
-        <Img
-          src={acme.photos.chair}
-          style={{
-            ...cover,
-            transform: `scale(${String(mix(1.14, 1.02, go(t, 0, 3.6, SLOW)))})`,
-            transformOrigin: "68% 55%",
-          }}
+    <Tone value={{ light }}>
+      <AbsoluteFill style={{ color: light ? BLACK : WHITE }}>
+        <Squares color={color} k={enter} />
+        {children}
+      </AbsoluteFill>
+    </Tone>
+  );
+}
+
+// ── Your page goes in.
+const BAR = roomFor("address", 11);
+const bar = { left: W - EDGE - BAR.width, top: H - EDGE - BAR.height };
+function Page() {
+  const t = useT();
+  return (
+    <Scene color={BLACK}>
+      <Piece id="address" style={{ ...bar, ...BAR }}>
+        <Thing
+          make="address"
+          cell={11}
+          // The address is typed, and has loaded when the next scene opens out of it.
+          t={Math.min(5, t * 1.45)}
+          come={0.3 + 0.7 * even(t, 0, 0.9)}
+          sweep={t - 1.9}
         />
       </Piece>
-      <Piece id="sold" style={{ left: 110, top: 600, color: "#ffffff", ...display(186) }}>
-        <Rise lines={["You sold", "the chair."]} at={0.35} />
+      <Piece id="goes" style={{ left: EDGE, top: 88, ...display(256) }}>
+        {/* There from the first frame, which is what is seen until it plays. */}
+        <Rise lines={["Your page", "goes in."]} at={-2} />
       </Piece>
-      <Piece
-        id="tag"
-        ground="#ffffff"
-        style={{
-          left: 1500,
-          top: 216,
-          width: 318,
-          height: 132,
-          borderRadius: 66,
-          transformOrigin: "20% 0",
-          transform: `translateY(${String((1 - drop) * -120)}px) scale(${String(drop)}) rotate(${String(Math.sin(t * 2.6) * 5 * Math.exp(-t * 0.35) + 4)}deg)`,
-        }}
-      >
-        <div style={{ ...display(84), lineHeight: "128px", textAlign: "center" }}>$4,200</div>
-      </Piece>
-    </AbsoluteFill>
+    </Scene>
   );
 }
 
-function Unpaid() {
-  const t = useT();
-  const up = go(t, 0.25, 1.25);
-  const days = Math.round(31 * go(t, 0.9, 2.5, MOVE));
-  const late = go(t, 0.8, 1.5);
-  return (
-    <AbsoluteFill style={{ background: ORANGE, color: INK }}>
-      <Piece id="nobody" style={{ left: 110, top: 130, ...display(196) }}>
-        <Rise lines={["Nobody", "paid."]} at={0.3} />
-      </Piece>
-      <Piece
-        id="late"
-        style={{
-          left: 110,
-          top: 850,
-          ...display(112),
-          opacity: late,
-          transform: `translateY(${String((1 - late) * 60)}px)`,
-        }}
-      >
-        <span style={{ fontVariantNumeric: "tabular-nums" }}>{days}</span>
-        {days === 1 ? " day late" : " days late"}
-      </Piece>
-      <Piece
-        id="invoice"
-        ground="#ffffff"
-        style={{
-          left: 1064,
-          top: 118,
-          width: 720,
-          height: 844,
-          borderRadius: 48,
-          transform: `translateY(${String((1 - up) * 1100)}px) rotate(${String(mix(16, -3, up) + Math.sin(t * 1.4) * 0.5)}deg)`,
-        }}
-      >
-        <div style={{ padding: 40 }}>
-          <div style={{ height: 390, borderRadius: 24, overflow: "hidden" }}>
-            <Img
-              src={acme.photos.chair}
-              style={{ ...cover, objectPosition: "74% 30%", transform: "scale(1.02)" }}
-            />
-          </div>
-          <div
-            style={{
-              ...label(44),
-              display: "flex",
-              justifyContent: "space-between",
-              marginTop: 40,
-            }}
-          >
-            {acme.card.name}
-            <span style={{ color: "#d8432f" }}>Due</span>
-          </div>
-          <div style={{ ...label(38), opacity: 0.55, marginTop: 6 }}>Side chair × 6</div>
-        </div>
-        <Piece id="amount" style={{ left: 40, bottom: 44, ...display(178) }}>
-          $4,200
-        </Piece>
-      </Piece>
-    </AbsoluteFill>
-  );
-}
-
-const mails = [
-  {
-    id: "mail1",
-    day: "Day 1",
-    says: "Your invoice is ready.",
-    ground: NAVY,
-    x: 110,
-    y: 512,
-    w: 800,
-  },
-  {
-    id: "mail2",
-    day: "Day 8",
-    says: "A small reminder: $4,200.",
-    ground: PINK,
-    x: 480,
-    y: 688,
-    w: 920,
-  },
-  {
-    id: "mail3",
-    day: "Day 31",
-    says: "Still $4,200. Still polite.",
-    ground: ORANGE,
-    x: 890,
-    y: 864,
-    w: 920,
-  },
-] as const;
-function Chase() {
-  const t = useT();
-  return (
-    <AbsoluteFill style={{ background: CREAM, color: INK }}>
-      <Piece id="asks" style={{ left: 110, top: 92, ...display(160) }}>
-        <Rise lines={["So the invoice", "asks again."]} at={0.35} />
-      </Piece>
-      {mails.map(({ id, day, says, ground, x, y, w }, i) => {
-        const k = go(t, 0.9 + i * 0.5, 1.7 + i * 0.5);
-        return (
-          <Piece
-            key={id}
-            id={id}
-            ground={ground}
-            style={{
-              left: x,
-              top: y,
-              width: w,
-              height: 154,
-              borderRadius: "77px 77px 77px 20px",
-              opacity: go(t, 0.9 + i * 0.5, 1.1 + i * 0.5),
-              transformOrigin: "0 100%",
-              transform: `translateY(${String((1 - k) * 130)}px) scale(${String(mix(0.72, 1, k))}) rotate(${String((1 - k) * -7)}deg)`,
-            }}
-          >
-            <div
-              style={{
-                ...label(54),
-                height: "100%",
-                padding: "0 56px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              {says}
-              <span style={{ fontSize: 34, opacity: 0.7 }}>{day}</span>
-            </div>
-          </Piece>
-        );
-      })}
-    </AbsoluteFill>
-  );
-}
-
-function Paid() {
-  const t = useT();
-  const pop = go(t, 0.75, 1.35, BACK);
-  return (
-    <AbsoluteFill style={{ background: MUSTARD, color: INK }}>
-      <Piece id="lamp" style={{ left: 1100, top: 0, width: 820, height: 1080, overflow: "hidden" }}>
-        <Img
-          src={acme.photos.lamp}
-          style={{
-            ...cover,
-            transform: `scale(${String(mix(1.2, 1.02, go(t, 0, 3, SLOW)))})`,
-          }}
-        />
-      </Piece>
-      <Piece id="paid" style={{ left: 92, top: 380, ...display(410) }}>
-        <Rise lines={["Paid."]} at={0.25} />
-      </Piece>
-      <Piece
-        id="tick"
-        ground={INK}
-        style={{
-          left: 110,
-          top: 120,
-          width: 210,
-          height: 210,
-          borderRadius: 105,
-          transform: `scale(${String(pop)})`,
-        }}
-      >
-        <div style={{ height: "100%", display: "grid", placeItems: "center" }}>
-          <Tick size={130} k={go(t, 1, 1.5)} />
-        </div>
-      </Piece>
-    </AbsoluteFill>
-  );
-}
-
+// ── Its words, its type, its colors and a component of it, and nothing else.
+const TILE = 408;
+const GAP = 24;
 const cards = [
-  { id: "card1", src: acme.photos.chair, at: "76% 40%", name: "Invoice 0142", sum: "$4,200" },
-  { id: "card2", src: acme.photos.lamp, at: "50% 50%", name: "Invoice 0143", sum: "$890" },
-  { id: "card3", src: acme.photos.vase, at: "50% 50%", name: "Invoice 0144", sum: "$260" },
+  { id: "words", make: "words", cell: 4, from: 1.5 },
+  { id: "type", make: "ampersand", cell: 5, from: 0 },
+  { id: "colors", make: "swatches", cell: 4, from: 0 },
+  { id: "parts", make: "toggle", cell: 5, from: 0 },
 ] as const;
-function Everyone() {
+function Pieces() {
   const t = useT();
   return (
-    <AbsoluteFill style={{ background: PINK, color: INK }}>
-      <Piece id="every" style={{ left: 110, top: 96, ...display(176) }}>
-        <Rise lines={["Every one of them."]} at={0.3} />
+    <Scene color={WHITE}>
+      <Piece id="its" style={{ left: EDGE, top: 112, ...display(172) }}>
+        <Rise lines={["Its words.", "Its type.", "Its colors."]} at={0.35} apart={0.12} />
       </Piece>
-      {cards.map(({ id, src, at, name, sum }, i) => {
-        const k = go(t, 0.4 + i * 0.12, 1.4 + i * 0.12);
-        const paid = go(t, 1.3 + i * 0.22, 1.75 + i * 0.22, BACK);
+      <Piece id="nothing" style={{ left: EDGE, bottom: 116, color: "#525252", ...display(84) }}>
+        <Rise lines={["Nothing else."]} at={1.7} />
+      </Piece>
+      {cards.map(({ id, make, cell, from }, i) => {
+        const at = 0.4 + i * 0.16;
+        const k = go(t, at, at + 1);
+        const room = roomFor(make, cell);
         return (
           <Piece
             key={id}
             id={id}
-            ground="#ffffff"
+            ground={CARD}
             style={{
-              left: 110 + i * 580,
-              top: 356,
-              width: 540,
-              height: 610,
-              borderRadius: 40,
-              transform: `translateY(${String((1 - k) * (760 + i * 120))}px) rotate(${String((1 - k) * (8 - i * 8))}deg)`,
+              left: W - EDGE - TILE * 2 - GAP + (i % 2) * (TILE + GAP),
+              top: (H - TILE * 2 - GAP) / 2 + Math.floor(i / 2) * (TILE + GAP),
+              width: TILE,
+              height: TILE,
+              borderRadius: 44,
+              transform: `translateY(${String((1 - k) * 1000)}px)`,
             }}
           >
-            <div style={{ padding: 24 }}>
-              <div style={{ height: 400, borderRadius: 22, overflow: "hidden" }}>
-                <Img src={src} style={{ ...cover, objectPosition: at }} />
-              </div>
-            </div>
-            <div style={{ position: "absolute", left: 34, bottom: 30 }}>
-              <div style={{ ...label(32), opacity: 0.6 }}>{name}</div>
-              <div style={{ ...display(84), marginTop: 4 }}>{sum}</div>
-            </div>
             <div
               style={{
                 position: "absolute",
-                right: 32,
-                bottom: 38,
-                width: 80,
-                height: 80,
-                borderRadius: 40,
-                display: "grid",
-                placeItems: "center",
-                background: "#2f9e5b",
-                color: "#ffffff",
-                transform: `scale(${String(paid)})`,
+                left: Math.round((TILE - room.width) / 2),
+                top: Math.round((TILE - room.height) / 2),
+                ...room,
               }}
             >
-              <Tick size={50} />
+              <Thing
+                make={make}
+                cell={cell}
+                t={from + t}
+                come={even(t, at + 0.15, at + 0.95)}
+                sweep={t - 1.5 - i * 0.3}
+              />
             </div>
           </Piece>
         );
       })}
-    </AbsoluteFill>
+    </Scene>
   );
 }
 
-function Ending() {
+// ── You direct it.
+const floats = [
+  { id: "curve", make: "curve", cell: 5, x: EDGE, y: 84 },
+  { id: "bubble", make: "bubble", cell: 5, x: W - EDGE - 380, y: 92 },
+  { id: "sketches", make: "sketches", cell: 4, x: EDGE, y: 744 },
+  { id: "dial", make: "dial", cell: 5, x: W - EDGE - 320, y: 684 },
+] as const;
+function Direct() {
   const t = useT();
-  const bar = go(t, 1.1, 1.8, MOVE);
-  const button = go(t, 1.6, 2.4);
   return (
-    <AbsoluteFill style={{ background: INK, color: "#ffffff" }}>
-      <Piece id="themselves" style={{ left: 110, top: 200, ...display(200) }}>
-        <Rise lines={["Invoices", "that chase"]} at={0.35} />
-        <div style={{ position: "relative", width: "fit-content", marginTop: 14 }}>
-          <div
-            style={{
-              position: "absolute",
-              inset: "4px -28px -24px",
-              borderRadius: 28,
-              background: ORANGE,
-              transformOrigin: "0 50%",
-              transform: `scaleX(${String(bar)})`,
-            }}
+    <Scene color={BLACK}>
+      {floats.map(({ id, make, cell, x, y }, i) => (
+        <Piece
+          key={id}
+          id={id}
+          style={{
+            left: x,
+            top: y + Math.round(Math.sin(t * 1.3 + i * 2.1) * 9),
+            ...roomFor(make, cell),
+          }}
+        >
+          <Thing
+            make={make}
+            cell={cell}
+            t={t}
+            come={even(t, 0.35 + i * 0.12, 1.35 + i * 0.12)}
+            sweep={t - 1.4 - i * 0.4}
           />
-          <div style={{ position: "relative", color: bar > 0.5 ? INK : undefined }}>
-            <Rise lines={["themselves."]} at={0.55} />
-          </div>
-        </div>
+        </Piece>
+      ))}
+      <Piece
+        id="direct"
+        style={{ left: W / 2, top: 262, translate: "-50% 0", textAlign: "center", ...display(264) }}
+      >
+        <Rise lines={["You", "direct it."]} at={0.4} />
+      </Piece>
+    </Scene>
+  );
+}
+
+// ── Your agent builds it.
+function Build() {
+  const t = useT();
+  const said = go(t, 1.4, 2.2);
+  const room = roomFor("terminal", 9);
+  return (
+    <Scene color={WHITE}>
+      <Piece id="builds" style={{ left: EDGE, top: 112, ...display(196) }}>
+        <Rise lines={["Your", "agent", "builds it."]} at={0.4} />
       </Piece>
       <Piece
-        id="link"
-        ground="#ffffff"
+        id="measured"
         style={{
-          left: 1420,
-          top: 800,
-          width: 390,
-          height: 136,
-          borderRadius: 68,
-          opacity: button,
-          transform: `translateY(${String((1 - button) * 80)}px)`,
+          left: EDGE,
+          bottom: 116,
+          color: "#424242",
+          ...label(54),
+          opacity: said,
+          transform: `translateY(${String((1 - said) * 40)}px)`,
         }}
       >
-        <div style={{ ...label(58), lineHeight: "134px", textAlign: "center" }}>acme.dev</div>
+        In code, with every
+        <br />
+        frame measured.
       </Piece>
-    </AbsoluteFill>
+      <Piece
+        id="terminal"
+        style={{ left: W - EDGE - room.width, top: Math.round((H - room.height) / 2), ...room }}
+      >
+        <Thing
+          make="terminal"
+          cell={9}
+          t={Math.min(6.5, t * 1.9)}
+          come={even(t, 0.35, 1.3)}
+          sweep={t - 1.7}
+        />
+      </Piece>
+    </Scene>
   );
 }
 
+// ── A film that moves.
+function Film() {
+  const t = useT();
+  const room = roomFor("strip", 10, 2.3);
+  return (
+    <Scene color={BLACK}>
+      <Piece id="strip" style={{ left: Math.round((W - room.width) / 2), top: 396, ...room }}>
+        <Thing make="strip" cell={10} detail={2.3} t={t} come={even(t, 0.2, 1.1)} sweep={t - 1.2} />
+      </Piece>
+      <Piece id="moves" style={{ left: W / 2, top: 100, translate: "-50% 0", ...display(212) }}>
+        <Rise lines={["A film that moves."]} at={0.35} />
+      </Piece>
+    </Scene>
+  );
+}
+
+// ── The page's title and its button.
+const [markX, markY, markW, markH] = MARK_BOX;
+function Ending() {
+  const t = useT();
+  const button = go(t, 1.35, 2.15);
+  return (
+    <Scene color={WHITE}>
+      <Piece
+        id="mark"
+        style={{ left: (W - 187) / 2, top: 150, width: 187, height: 120, color: BLACK }}
+      >
+        <svg
+          viewBox={[markX, markY, markW, markH].map(String).join(" ")}
+          // The tool's own icons are drawn as lines, and its styles reach in here.
+          style={{
+            display: "block",
+            width: "100%",
+            height: "100%",
+            overflow: "visible",
+            fill: "currentColor",
+            stroke: "currentColor",
+            strokeWidth: MARK_ROUND * 2,
+            strokeLinejoin: "round",
+          }}
+        >
+          {MARK.map((piece, i) => {
+            const k = go(t, 0.35 + i * 0.07, 1.15 + i * 0.07);
+            return (
+              <polygon
+                key={i}
+                points={piece.points.map((p) => p.join(",")).join(" ")}
+                transform={`translate(${String((1 - k) * -60)} 0)`}
+                opacity={Math.min(1, k * 1.6)}
+              />
+            );
+          })}
+        </svg>
+      </Piece>
+      <Piece
+        id="title"
+        style={{ left: W / 2, top: 372, translate: "-50% 0", textAlign: "center", ...display(188) }}
+      >
+        <Rise lines={titleLines} at={0.55} />
+      </Piece>
+      <Piece
+        id="button"
+        ground={BLACK}
+        style={{
+          left: (W - 640) / 2,
+          top: 826,
+          width: 640,
+          height: 128,
+          borderRadius: 64,
+          opacity: Math.min(1, button * 2),
+          transform: `translateY(${String((1 - button) * 70)}px)`,
+        }}
+      >
+        <div
+          style={{
+            ...label(48),
+            height: "100%",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 24,
+          }}
+        >
+          {pageWords.action}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{
+              width: 44,
+              height: 44,
+              transform: `translateX(${String((1 - go(t, 1.7, 2.5)) * -30)}px)`,
+            }}
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </div>
+      </Piece>
+    </Scene>
+  );
+}
+/** The title as the page breaks it. */
+const titleLines = pageWords.title.replace(" from", "\nfrom").split("\n");
+
 const drawn: Record<SceneId, () => ReactNode> = {
-  sold: Sold,
-  unpaid: Unpaid,
-  chase: Chase,
-  paid: Paid,
-  everyone: Everyone,
+  page: Page,
+  pieces: Pieces,
+  direct: Direct,
+  build: Build,
+  film: Film,
   ending: Ending,
 };
-/** How each comes in over the one before it: no cuts. `k` goes from 0 to 1. */
-const comes: Record<SceneId, (k: number) => CSSProperties> = {
-  sold: (k) => ({ transform: `translateY(${String((1 - k) * 100)}%)` }),
-  // Out of the price tag.
-  unpaid: (k) => ({ clipPath: `circle(${String(k * 1700)}px at 1660px 282px)` }),
-  chase: (k) => ({ transform: `translateY(${String((1 - k) * 100)}%)` }),
-  // Out of the last message.
-  paid: (k) => ({
-    clipPath: `inset(${String(mix(864, 0, k))}px ${String(mix(110, 0, k))}px ${String(mix(62, 0, k))}px ${String(mix(890, 0, k))}px round ${String(mix(77, 0, k))}px)`,
+/** Those that open out of something, instead of coming in squares. `k` goes from 0 to 1. */
+const opens: Partial<Record<SceneId, (k: number) => CSSProperties>> = {
+  // Out of the address.
+  pieces: (k) => ({
+    clipPath: `inset(${String(mix(bar.top, 0, k))}px ${String(mix(EDGE, 0, k))}px ${String(mix(EDGE, 0, k))}px ${String(mix(bar.left, 0, k))}px round ${String(mix(90, 0, k))}px)`,
   }),
-  everyone: (k) => ({ transform: `translateX(${String((1 - k) * 100)}%)` }),
-  ending: (k) => ({ clipPath: `inset(${String((1 - k) * 100)}% 0 0 0)` }),
+  // The white frame the page's own camera flies into.
+  ending: (k) => ({
+    clipPath: `inset(${String(mix(H / 2, 0, k))}px ${String(mix(W / 2, 0, k))}px)`,
+  }),
 };
 const ENTER = 0.7;
 
@@ -498,11 +460,14 @@ function Shot({ scene, first, last }: { scene: Timed; first: boolean; last: bool
   const { id, from, to, speed } = scene;
   // It stays under the next one until that one covers it.
   if (frame < from || (!last && frame >= to + ENTER * FPS)) return null;
-  const k = first ? 1 : go((frame - from) / FPS, 0, ENTER, MOVE);
+  const at = (frame - from) / FPS;
+  const open = first ? undefined : opens[id];
+  const k = open ? go(at, 0, ENTER, MOVE) : 1;
+  const enter = first || open ? 1 : even(at, 0, ENTER * 0.8);
   const Draw = drawn[id];
   return (
-    <Local value={{ from, speed }}>
-      <AbsoluteFill data-scene={id} style={k < 1 ? comes[id](k) : {}}>
+    <Local value={{ from, speed, enter }}>
+      <AbsoluteFill data-scene={id} style={open && k < 1 ? open(k) : {}}>
         <Draw />
       </AbsoluteFill>
     </Local>
@@ -512,7 +477,7 @@ function Shot({ scene, first, last }: { scene: Timed; first: boolean; last: bool
 export function PointFilm({ plan, looks, settling }: FilmProps) {
   return (
     <Change value={{ looks, settling }}>
-      <AbsoluteFill style={{ background: NAVY, overflow: "hidden" }}>
+      <AbsoluteFill style={{ background: BLACK, overflow: "hidden" }}>
         {plan.map((s, i) => (
           <Shot key={s.id} scene={s} first={i === 0} last={i === plan.length - 1} />
         ))}

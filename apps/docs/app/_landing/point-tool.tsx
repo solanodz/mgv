@@ -465,7 +465,7 @@ export function PointTool() {
       open: {
         key: keys.current++,
         frame: at,
-        scene: sceneAt(plan, at)?.id ?? "sold",
+        scene: sceneAt(plan, at)?.id ?? "page",
         pick: null,
         point: null,
         span: false,
@@ -994,21 +994,21 @@ export function PointTool() {
       await wait(500);
       return spot;
     };
-    const unpaid = planOf({}, []).find((s) => s.id === "unpaid");
-    if (!unpaid) return;
+    const stop = planOf({}, []).find((s) => s.id === "pieces");
+    if (!stop) return;
     player.seekTo(0);
     player.play();
     await wait(1600);
     cursor.style.opacity = "1";
     await inFilm(700, 700, 1100);
-    while (player.getCurrentFrame() < unpaid.from + 2.6 * FPS) await wait(30);
+    while (player.getCurrentFrame() < stop.from + 2.6 * FPS) await wait(30);
     await tap();
     player.pause();
-    act.current.seek(unpaid.from + Math.round(2.6 * FPS));
+    act.current.seek(stop.from + Math.round(2.6 * FPS));
     await wait(700);
 
     // Pulls the headline's corner.
-    const line = await pick("nobody", 0.5, 0.55);
+    const line = await pick("its", 0.4, 0.5);
     if (line) {
       const corner = { x: line.cx + line.w / 2, y: line.cy + line.h / 2 };
       await inFilm(corner.x + 8, corner.y + 8, 550);
@@ -1030,7 +1030,7 @@ export function PointTool() {
       cursor.classList.remove("down");
       setHolding(false);
       await wait(500);
-      await type("Make it white");
+      await type("Make it red");
       await wait(350);
       await to(box.querySelector(".keep"), 0.5, 0.55);
       await tap("keep");
@@ -1038,8 +1038,8 @@ export function PointTool() {
       await wait(700);
     }
     // Asks for another thing in words.
-    if (await pick("invoice", 0.72, 0.6)) {
-      await type("Make it black");
+    if (await pick("type", 0.72, 0.72)) {
+      await type("Black, with its colors");
       await wait(350);
       await to(box.querySelector(".keep"), 0.5, 0.55);
       await tap("keep");
@@ -1055,7 +1055,7 @@ export function PointTool() {
     await sent;
     await wait(900);
     // The new draft, from the scene they changed.
-    player.seekTo(unpaid.from);
+    player.seekTo(stop.from);
     player.play();
   }, [player, set]);
   const show = useCallback(() => {
@@ -1153,7 +1153,7 @@ export function PointTool() {
         }}
       >
         <header className="bar">
-          <b>acme</b>
+          <b>mgv</b>
           <span>
             Draft{draft.n > 1 ? ` ${String(draft.n)}` : ""}, {secs(last + 1)}
           </span>
@@ -1494,7 +1494,7 @@ export function PointTool() {
                                 seek(a.frame);
                                 begin({
                                   frame: a.frame,
-                                  scene: sceneAt(plan, a.frame)?.id ?? "sold",
+                                  scene: sceneAt(plan, a.frame)?.id ?? "page",
                                   mine: true,
                                 });
                                 focus();

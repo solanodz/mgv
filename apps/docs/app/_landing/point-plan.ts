@@ -6,14 +6,14 @@ export const FPS = 60;
 export const W = 1920;
 export const H = 1080;
 
-export type SceneId = "sold" | "unpaid" | "chase" | "paid" | "everyone" | "ending";
+export type SceneId = "page" | "pieces" | "direct" | "build" | "film" | "ending";
 export const scenes: { id: SceneId; secs: number }[] = [
-  { id: "sold", secs: 3 },
-  { id: "unpaid", secs: 3.4 },
-  { id: "chase", secs: 3.8 },
-  { id: "paid", secs: 2.8 },
-  { id: "everyone", secs: 3.2 },
-  { id: "ending", secs: 3.6 },
+  { id: "page", secs: 3.4 },
+  { id: "pieces", secs: 3.6 },
+  { id: "direct", secs: 3.6 },
+  { id: "build", secs: 3.6 },
+  { id: "film", secs: 3 },
+  { id: "ending", secs: 3.8 },
 ];
 
 export type Timed = { id: SceneId; from: number; to: number; speed: number };
@@ -39,6 +39,8 @@ export type Look = {
   size: number;
   turn: number;
   color?: string;
+  /** In its own colors, for what is gray. */
+  lit?: boolean;
   gone?: boolean;
 };
 export const asIs: Look = { dx: 0, dy: 0, size: 1, turn: 0 };
@@ -56,45 +58,47 @@ export const changed = (l: Look) => l.dx !== 0 || l.dy !== 0 || l.size !== 1 || 
 export type Kind = "words" | "Picture" | "shape";
 /** Each thing as the tool names it, with a note to start from. */
 export const pieces = {
-  chair: { name: "Picture", kind: "Picture", ask: "Closer. Bigger in the frame." },
-  sold: { name: "“You sold the chair.”", kind: "words", ask: "Bigger. I want this read first." },
-  tag: { name: "“$4,200”", kind: "shape", ask: "Make it orange" },
-  nobody: { name: "“Nobody paid.”", kind: "words", ask: "Make it white" },
-  invoice: { name: "Invoice", kind: "shape", ask: "Make it black" },
-  amount: { name: "“$4,200”", kind: "words", ask: "Bigger. It is what they owe." },
-  late: { name: "“31 days late”", kind: "words", ask: "Make it pink" },
-  asks: { name: "“So the invoice asks again.”", kind: "words", ask: "Make it blue" },
-  mail1: { name: "Message", kind: "shape", ask: "Make it black" },
-  mail2: { name: "Message", kind: "shape", ask: "Smaller" },
-  mail3: { name: "Message", kind: "shape", ask: "Bigger. This is the last one." },
-  lamp: { name: "Picture", kind: "Picture", ask: "Bigger" },
-  paid: { name: "“Paid.”", kind: "words", ask: "Make it white" },
-  tick: { name: "Shape", kind: "shape", ask: "Make it orange" },
-  every: { name: "“Every one of them.”", kind: "words", ask: "Smaller" },
-  card1: { name: "Card", kind: "shape", ask: "Bigger" },
-  card2: { name: "Card", kind: "shape", ask: "Make it yellow" },
-  card3: { name: "Card", kind: "shape", ask: "Make it black" },
-  themselves: { name: "“Invoices that chase themselves.”", kind: "words", ask: "Bigger" },
-  link: { name: "Button", kind: "shape", ask: "Make it orange" },
+  goes: { name: "“Your page goes in.”", kind: "words", ask: "Bigger. I want this read first." },
+  address: { name: "Address bar", kind: "Picture", ask: "In its colors" },
+  its: { name: "“Its words. Its type.”", kind: "words", ask: "Bigger" },
+  nothing: { name: "“Nothing else.”", kind: "words", ask: "Make it black" },
+  words: { name: "Card", kind: "shape", ask: "Make it black" },
+  type: { name: "Card", kind: "shape", ask: "Black, with its colors" },
+  colors: { name: "Card", kind: "shape", ask: "In its colors" },
+  parts: { name: "Card", kind: "shape", ask: "Make it black" },
+  direct: { name: "“You direct it.”", kind: "words", ask: "Smaller" },
+  curve: { name: "Curve", kind: "Picture", ask: "In its colors" },
+  bubble: { name: "Message", kind: "Picture", ask: "Bigger" },
+  sketches: { name: "Two sketches", kind: "Picture", ask: "In its colors" },
+  dial: { name: "Dial", kind: "Picture", ask: "In its colors" },
+  builds: { name: "“Your agent builds it.”", kind: "words", ask: "Bigger" },
+  measured: { name: "“Every frame measured.”", kind: "words", ask: "Make it black" },
+  terminal: { name: "Terminal", kind: "Picture", ask: "In its colors" },
+  moves: { name: "“A film that moves.”", kind: "words", ask: "Smaller" },
+  strip: { name: "Film strip", kind: "Picture", ask: "In its colors" },
+  mark: { name: "Logo", kind: "shape", ask: "Bigger" },
+  title: { name: "“Motion graphics…”", kind: "words", ask: "Smaller" },
+  button: { name: "Button", kind: "shape", ask: "Make it red" },
 } satisfies Record<string, { name: string; kind: Kind; ask: string }>;
 export type PieceId = keyof typeof pieces;
 export const isPiece = (id: string): id is PieceId => id in pieces;
 
 export const colors: Record<string, string> = {
-  black: "#111111",
+  black: "#000000",
   white: "#ffffff",
-  orange: "#f08a3c",
-  blue: "#2d4c60",
-  navy: "#2d4c60",
-  yellow: "#d8bf22",
-  pink: "#eab4b6",
-  cream: "#fff2df",
-  red: "#d8432f",
-  green: "#2f9e5b",
+  gray: "#8c8c8c",
+  grey: "#8c8c8c",
+  red: "#ea3a2f",
+  orange: "#ff7a59",
+  yellow: "#ffcf3d",
+  green: "#2fb457",
+  blue: "#2f7bff",
+  purple: "#a35bff",
+  pink: "#ff5f8f",
 };
 
 export type Asked = {
-  look: Partial<Pick<Look, "color" | "gone">> & { size?: number; dx?: number; dy?: number };
+  look: Partial<Pick<Look, "color" | "lit" | "gone">> & { size?: number; dx?: number; dy?: number };
   /** Of the scene. */
   speed?: number;
   out?: boolean;
@@ -120,6 +124,10 @@ export function understood(text: string, on: "piece" | "scene"): Asked | null {
     if (color && colors[color]) {
       look.color = colors[color];
       did.push(`It is ${color} now.`);
+    }
+    if (has(/\bcolou?rs?\b/)) {
+      look.lit = true;
+      did.push("It has its colors now.");
     }
     if (has(/\b(huge|giant|twice|double)\b/)) look.size = 1.6;
     else if (has(/\b(big|bigger|larger|closer)\b/)) look.size = 1.25;
