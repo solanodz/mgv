@@ -19,6 +19,7 @@ import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { RenderInternals } from "@remotion/renderer";
+import { stoppable } from "./cancel.js";
 import { readyModels } from "./models.js";
 
 /** The film's rate: every layer is written at it, so they stay in step. */
@@ -181,7 +182,19 @@ const MP4 = ["-c:v", "libx264", "-preset", "fast", "-crf", "16", "-pix_fmt", "yu
  * A person's own video, as a film can play it: upright, in a film's colors, at its rate and in a
  * format the browser reads, with its sound. Phones record none of the four that way.
  */
-export async function takeVideo(from: string, to: string): Promise<VideoFacts> {
+export function takeVideo(from: string, to: string, signal?: AbortSignal): Promise<VideoFacts> {
+  return stoppable(signal, () => take(from, to, signal));
+}
+
+/** A program stops with what it was started for. */
+const killOn = (child: ChildProcess, signal?: AbortSignal) => {
+  const stop = () => child.kill("SIGKILL");
+  if (signal?.aborted) stop();
+  signal?.addEventListener("abort", stop, { once: true });
+  child.once("close", () => signal?.removeEventListener("abort", stop));
+};
+
+async function take(from: string, to: string, signal?: AbortSignal): Promise<VideoFacts> {
   const facts = await videoFacts(from);
   const size = sizeFor(facts.width, facts.height);
   const child = ff("ffmpeg", [
@@ -213,6 +226,7 @@ export async function takeVideo(from: string, to: string): Promise<VideoFacts> {
     to,
   ]);
   child.stdout.resume();
+  killOn(child, signal);
   await follow(child, "Taking the video in").done;
   return { ...facts, ...size, hdr: false };
 }
@@ -349,10 +363,15 @@ export type CutOptions = {
   /** Things to look for that don't stand out on their own, each inside a box. */
   pointed?: PartBox[];
   onProgress?: (part: number) => void;
+  signal?: AbortSignal | undefined;
 };
 
 /** Takes a video apart into its back and each subject; null when nothing in it stands out. */
-export async function cutVideo(o: CutOptions): Promise<CutVideo | null> {
+export function cutVideo(o: CutOptions): Promise<CutVideo | null> {
+  return stoppable(o.signal, () => cut(o));
+}
+
+async function cut(o: CutOptions): Promise<CutVideo | null> {
   const facts = await videoFacts(o.file);
   if (facts.seconds > LONGEST_VIDEO)
     throw new Error(
@@ -364,6 +383,7 @@ export async function cutVideo(o: CutOptions): Promise<CutVideo | null> {
   const start = (child: ChildProcess, what: string) => {
     const r = follow(child, what);
     running.push(r);
+    killOn(child, o.signal);
     return r;
   };
   const making = `${o.outDir}.making`;

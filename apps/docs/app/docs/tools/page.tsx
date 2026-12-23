@@ -15,7 +15,8 @@ const reading: Tool[] = [
     name: "extract_reference",
     takes: ["name", "url"],
     does: "Takes everything the page is made of. The start of every film.",
-    returns: "The digest, the board to look at, and a guide to reading it.",
+    returns:
+      "The digest, the board to look at, a guide to reading it, and a warning when the page looks like a login or has no words.",
   },
   {
     name: "get_reference",
@@ -46,6 +47,12 @@ const reading: Tool[] = [
     takes: ["reference", "src", "things"],
     does: "Takes a video apart into who is in it and what is behind them. Faster and finer on macOS 14 or later.",
     returns: "Each person and thing, the room it takes up, and a picture of the layers.",
+  },
+  {
+    name: "add_transcript",
+    takes: ["reference", "src", "words"],
+    does: "Takes in what is said in a video, and opens it for you to correct the captions, pick their look and cut.",
+    returns: "The page's address, and the lines as they will be read.",
   },
 ];
 
@@ -86,17 +93,25 @@ const deciding: Tool[] = [
     does: (
       <>
         Waits for you to press Send. <C>step</C> says on which page: <C>angle</C>, <C>material</C>,{" "}
-        <C>story</C> or <C>sketches</C>.
+        <C>story</C>, <C>transcript</C> or <C>sketches</C>. If your agent was started again
+        meanwhile, the page opens again: the one you had can&apos;t send any more.
       </>
     ),
     returns:
       "What you picked, in full. After about ten minutes without an answer it says it is still waiting, and is called again.",
   },
   {
-    name: "choose_angle, choose_material, choose_story, choose_sketches",
+    name: "choose_angle, choose_material, choose_story, choose_sketches, choose_transcript",
     takes: ["reference", "choice"],
     does: "Record what you answered in the chat instead of on the page. Only ever with your answer.",
-    returns: "The same as if you had picked on the page.",
+    returns:
+      "The same as if you had picked on the page, and what it replaces if you had picked something else before.",
+  },
+  {
+    name: "choose_publish",
+    takes: ["name", "apps"],
+    does: "Records where you will publish the film, when you say it in the chat.",
+    returns: "The parts of the frame those apps cover with their own buttons.",
   },
 ];
 
@@ -117,7 +132,8 @@ const filming: Tool[] = [
     name: "render_stills",
     takes: ["name", "answers"],
     does: "Plays the film, measures it and renders the draft. Opens the Look page once it is clean. After you send notes, it takes what was done with each one.",
-    returns: "The findings, the draft, and the film and its handoffs as pictures of their frames.",
+    returns:
+      "The findings, what the film says that the page doesn't, the draft, and the film and its handoffs as pictures of their frames.",
   },
   {
     name: "wait_for_notes",

@@ -2,13 +2,14 @@
 // sketches of a few seconds, each written as a small film.tsx, and two or three endings. One
 // page, one pick per row; the film the agent then writes is those picks, one after another,
 // handed on without a cut.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { compileFilm } from "./code.ts";
 import { Choice } from "./proposal.ts";
 import { seal, sealed } from "./seal.ts";
 import type { Material, Storyboard } from "./story.ts";
+import { DNA_AGAIN, readJson, writeWhole } from "./files.ts";
 
 const id = z
   .string()
@@ -138,7 +139,7 @@ export async function checkSketches(
   const ways: CompiledWay[] = [];
   for (const { w, beat, path } of all) {
     const entry = join(at, "src", `${w.id}.tsx`);
-    writeFileSync(entry, w.code);
+    writeWhole(entry, w.code);
     const r = await compileFilm(entry, dir, reference);
     if (!r.ok) {
       errors.push(
@@ -150,7 +151,7 @@ export async function checkSketches(
       continue;
     }
     const module = join(at, "src", `${w.id}.js`);
-    writeFileSync(module, r.code);
+    writeWhole(module, r.code);
     ways.push({ ...w, beat, module });
   }
   return errors.length ? { ok: false, errors } : { ok: true, sketches: s, ways };
@@ -169,7 +170,7 @@ const wordsOf = (text: string) =>
 
 /** A component's own words, from the extraction. */
 function componentWords(dir: string, name: string): string[] {
-  const dna = JSON.parse(readFileSync(join(dir, "dna.json"), "utf8")) as {
+  const dna = readJson(join(dir, "dna.json"), DNA_AGAIN) as {
     components?: { id: string; kind: string; text?: string }[];
   };
   const c = (dna.components ?? []).find((x) => `${x.kind}-${x.id}` === name);
@@ -237,7 +238,7 @@ export function saveSketches(
       source: `src/${w.id}.tsx`,
     })),
   };
-  writeFileSync(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return saved;
 }
 
@@ -339,6 +340,6 @@ export function saveSketchesChoice(
     ...(by === "page" ? { seal: seal(statement(reference, saved.at, choice)) } : {}),
   };
   const next = { ...saved, chosen };
-  writeFileSync(record(workDir, reference), JSON.stringify(next, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(next, null, 2) + "\n");
   return { ok: true, saved: next };
 }

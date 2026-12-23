@@ -2,9 +2,10 @@
 // videos taken apart into who is in them and what is behind. Both live beside the extraction, in
 // folders of their own: reading the page again keeps them.
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import type { CutVideo, VideoFacts } from "@repo/render";
+import { writeWhole } from "./files.ts";
 
 /** A video of the person's, in the shape of the page's own. */
 export type Footage = {
@@ -76,7 +77,7 @@ export function saveFootage(
   };
   mkdirSync(join(dir, "footage"), { recursive: true });
   const all = [...footageIn(dir).filter((f) => f.file !== one.file), one];
-  writeFileSync(list(dir), JSON.stringify(all, null, 2) + "\n");
+  writeWhole(list(dir), JSON.stringify(all, null, 2) + "\n");
   return one;
 }
 
@@ -100,7 +101,7 @@ export function saveLayers(dir: string, src: string, cut: CutVideo): Layers {
   };
   const all = [...layersIn(dir).filter((v) => v.src !== src), one];
   mkdirSync(join(dir, "layers"), { recursive: true });
-  writeFileSync(record(dir), JSON.stringify(all, null, 2) + "\n");
+  writeWhole(record(dir), JSON.stringify(all, null, 2) + "\n");
   return one;
 }
 

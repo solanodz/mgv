@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -19,6 +19,7 @@ import {
 import { seal, sealed } from "./seal.ts";
 import { placesOf, publishImages } from "./sources.ts";
 import type { Person, ToolContext } from "./tools.ts";
+import { writeWhole } from "./files.ts";
 
 /**
  * From a reference to a brand a person confirms. The agent reads a page (`read_reference`),
@@ -279,14 +280,14 @@ export async function proposeBrand(ctx: ToolContext, name: string, overrides: Br
 
   mkdirSync(p.dir, { recursive: true });
   const draft = JSON.stringify(input, null, 2) + "\n";
-  writeFileSync(p.draft, draft);
-  writeFileSync(
+  writeWhole(p.draft, draft);
+  writeWhole(
     p.card,
     cardHtml(name, ref, input, kit, theme, sources, notes, ctx.command(`confirm-brand ${name}`)),
   );
   await ctx.screenshot(p.card, p.cardPng);
   const proposal: Proposal = { hash: hashOf(draft), at: new Date().toISOString(), from: ref.url };
-  writeFileSync(p.proposal, JSON.stringify(proposal, null, 2) + "\n");
+  writeWhole(p.proposal, JSON.stringify(proposal, null, 2) + "\n");
   return {
     brand: input,
     sources,
@@ -347,10 +348,10 @@ export async function confirmBrand(ctx: ToolContext, name: string, by: string) {
   const saved = { ...input, note: `From ${proposal.from}, confirmed by ${by}.` };
   mkdirSync(ctx.brandsDir, { recursive: true });
   const sealedBrand = { ...saved, seal: seal(brandStatement(name, saved)) };
-  writeFileSync(p.confirmed, JSON.stringify(sealedBrand, null, 2) + "\n");
+  writeWhole(p.confirmed, JSON.stringify(sealedBrand, null, 2) + "\n");
   await ctx.installBrand();
   const confirmation: Confirmation = { hash: proposal.hash, at: new Date().toISOString(), by };
-  writeFileSync(join(p.dir, "confirmation.json"), JSON.stringify(confirmation, null, 2) + "\n");
+  writeWhole(join(p.dir, "confirmation.json"), JSON.stringify(confirmation, null, 2) + "\n");
   return { ok: true, message: `Brand "${name}" confirmed by ${by}. Card: ${p.card}` };
 }
 

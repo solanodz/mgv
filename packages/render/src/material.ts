@@ -4,6 +4,9 @@
 import { choicePage, pickHtml } from "./choice.js";
 import { esc } from "./page.js";
 
+/** The most a film is made of: past it, no beat has room to show each one. */
+export const MOST_MATERIAL = 12;
+
 export type MaterialShown = {
   /** How the agent names it: a component's name, or the file of a picture or video. */
   id: string;
@@ -66,7 +69,7 @@ export function materialPage(i: MaterialPageInput): string {
     step: "Material",
     meta: `${String(i.items.length)} things on the page`,
     question: "What goes in the film?",
-    help: "<p>Everything the page has that a film can show. The story is told only with what you pick, and the page's own words.</p>",
+    help: `<p>Everything the page has that a film can show. The story is told only with what you pick, and the page's own words. Up to ${String(MOST_MATERIAL)} things.</p>`,
     table: kinds,
     css,
     says: i.angle,
@@ -87,14 +90,18 @@ export function materialPage(i: MaterialPageInput): string {
 
 const script = `
     // In the order they were picked, as they are listed.
-    let order = [];
+    let order = [], full = false;
+    const MOST = ${String(MOST_MATERIAL)};
     const box = (id) => [...form.querySelectorAll('input[name="picked"]')].find((x) => x.value === id);
     const page = {
       sent: "Sent. Your agent tells the story with what you picked.",
-      picked: (x) => { order = order.filter((id) => id !== x.value); if (x.checked) order.push(x.value); },
+      picked: (x) => {
+        if (x.checked && order.length >= MOST) { x.checked = false; full = true; return; }
+        full = false; order = order.filter((id) => id !== x.value); if (x.checked) order.push(x.value);
+      },
       drop: (id) => { const x = box(id); x.checked = false; page.picked(x); },
       picks: () => order.map((id) => { const x = box(id), d = x.dataset; return { id, title: d.label, about: d.about, image: d.image, clip: x.closest(".item").querySelector("video") }; }),
-      state: () => ({ ready: order.length > 0, sum: order.length ? order.length + " picked" : "Pick one or more" }),
+      state: () => ({ ready: order.length > 0, sum: full ? "That is the most: take one out first" : order.length ? order.length + " of " + MOST + " at most" : "Pick one or more" }),
       body: () => { const note = form.elements.note.value.trim(); return { picked: order, ...(note ? { note } : {}) }; },
       words: (b) => "Material: " + b.picked.join(", ") + "." + (b.note ? " " + b.note : ""),
     };`;

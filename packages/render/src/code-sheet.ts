@@ -15,6 +15,7 @@ import {
   strip,
   type HeldFinding,
 } from "./code-play.js";
+import { cancelOf, goOn, stoppable } from "./cancel.js";
 import { lookPage } from "./look.js";
 import {
   inPlace,
@@ -64,10 +65,11 @@ export type CodeSheetOptions = {
   earlier?: AnsweredNote[];
   /** Whether the person can go from it to the captions of its videos. */
   captions?: boolean;
+  signal?: AbortSignal | undefined;
 };
 
 /** What one look at the film showed. */
-export type Look = { frame: number; seen: { words: string; media: string[] } };
+export type Look = { frame: number; seen: { words: string; media: string[]; lines?: string[] } };
 
 export type CodeSheet = {
   html: string;
@@ -132,7 +134,11 @@ export function codeFrames(
     .filter((f, i, all) => i === 0 || f.frame !== all[i - 1]?.frame);
 }
 
-export async function codeSheet({
+export function codeSheet(o: CodeSheetOptions): Promise<CodeSheet> {
+  return stoppable(o.signal, () => sheet(o));
+}
+
+async function sheet({
   serveUrl,
   props,
   name,
@@ -143,6 +149,7 @@ export async function codeSheet({
   told = {},
   earlier = [],
   captions = false,
+  signal,
 }: CodeSheetOptions): Promise<CodeSheet> {
   const started = performance.now();
   rmSync(outDir, { recursive: true, force: true });
@@ -180,7 +187,15 @@ export async function codeSheet({
     const frames = [...new Set([...looksOf(total), ...around.flatMap((a) => a.frames)])].sort(
       (a, b) => a - b,
     );
-    const played = await playCode({ composition, serveUrl, inputProps, browser, frames, dir });
+    const played = await playCode({
+      composition,
+      serveUrl,
+      inputProps,
+      browser,
+      frames,
+      dir,
+      signal,
+    });
     // Judged at an even pace: around a handoff two looks are too near to tell holding from moving.
     const paced = new Set(looksOf(total));
     findings = heldFindings(played.reports.filter((r) => paced.has(r.frame)));
@@ -215,6 +230,7 @@ export async function codeSheet({
       .filter((f, i, all) => i === 0 || f.frame !== all[i - 1]?.frame);
     const outline = findings.map((f) => `${f.rule}:${f.item}`);
     for (const { frame, label, kind } of large) {
+      goOn(signal);
       const seen: { report: InspectReport | null } = { report: null };
       const image = `frame-${String(frame).padStart(4, "0")}.png`;
       await renderStill({
@@ -227,6 +243,7 @@ export async function codeSheet({
         scale: SCALE,
         chromiumOptions,
         puppeteerInstance: browser,
+        ...cancelOf(signal),
         onBrowserLog: (log) => {
           if (log.text.startsWith(INSPECT_LOG))
             seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
@@ -257,6 +274,7 @@ export async function codeSheet({
       composition: "Code",
       out: join(outDir, film),
       draft: true,
+      signal,
       onLog: (text) => {
         readLayers(text, made);
       },
@@ -400,7 +418,19 @@ export type CodeSketchesOptions = {
   message?: string;
   read?: { label: string; text: string }[];
   onProgress?: (done: number, of: number) => void;
+  signal?: AbortSignal | undefined;
 };
+
+/** A sketch whose own code failed as it played, by the name of the way it is. */
+export class SketchError extends Error {
+  override name = "SketchError";
+  constructor(
+    readonly sketch: string,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
 
 export type CodeSketchesMade = Omit<Proposal, "sketches"> & {
   sketches: (Proposal["sketches"][number] & {
@@ -420,6 +450,7 @@ export async function codeStrip({
   out,
   dir,
   count = 18,
+  signal,
 }: {
   serveUrl: string;
   props: CodeSheetOptions["props"];
@@ -427,6 +458,7 @@ export async function codeStrip({
   out: string;
   dir: string;
   count?: number;
+  signal?: AbortSignal | undefined;
 }): Promise<string> {
   const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
   try {
@@ -439,7 +471,15 @@ export async function codeStrip({
       puppeteerInstance: browser,
     });
     const frames = [...new Set(spread(0, composition.durationInFrames, count))];
-    await playCode({ composition, serveUrl, inputProps: props, browser, frames, dir });
+    await playCode({
+      composition,
+      serveUrl,
+      inputProps: props,
+      browser,
+      frames,
+      dir,
+      signal,
+    });
     return await strip([{ title, frames }], { dir, fps: composition.fps, out, columns: 6 });
   } finally {
     await browser.close({ silent: true });
@@ -558,7 +598,11 @@ export async function codeNotes({
  * Renders each sketch's frames, measured, and once none has a finding each sketch as a clip;
  * writes the page the person picks from, one way per beat.
  */
-export async function codeSketches({
+export function codeSketches(o: CodeSketchesOptions): Promise<CodeSketchesMade> {
+  return stoppable(o.signal, () => sketches(o));
+}
+
+async function sketches({
   serveUrl,
   name,
   outDir,
@@ -566,6 +610,7 @@ export async function codeSketches({
   message = "",
   read,
   onProgress,
+  signal,
 }: CodeSketchesOptions): Promise<CodeSketchesMade> {
   const started = performance.now();
   rmSync(outDir, { recursive: true, force: true });
@@ -578,8 +623,11 @@ export async function codeSketches({
   >();
   const sizes = new Map<string, { width: number; height: number; seconds: number }>();
   const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
+  let playing = "";
   try {
     for (const w of ways) {
+      goOn(signal);
+      playing = w.id;
       const inputProps = { ...w.props, inspect: true };
       const composition = await selectComposition({
         port: await freePort(),
@@ -599,7 +647,15 @@ export async function codeSketches({
       );
       const dir = join(outDir, "looks", w.id);
       const frames = looksOf(composition.durationInFrames);
-      const run = await playCode({ composition, serveUrl, inputProps, browser, frames, dir });
+      const run = await playCode({
+        composition,
+        serveUrl,
+        inputProps,
+        browser,
+        frames,
+        dir,
+        signal,
+      });
       const found = heldFindings(run.reports);
       const outline = found.map((f) => `${f.rule}:${f.item}`);
       played.set(w.id, {
@@ -634,6 +690,7 @@ export async function codeSketches({
           scale: SCALE,
           chromiumOptions,
           puppeteerInstance: browser,
+          ...cancelOf(signal),
           onBrowserLog: (log) => {
             if (log.text.startsWith(INSPECT_LOG))
               seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
@@ -652,6 +709,9 @@ export async function codeSketches({
       }
       stills.set(w.id, own);
     }
+  } catch (e) {
+    // Which of them it was: the agent wrote a dozen.
+    throw playing ? new SketchError(playing, e) : e;
   } finally {
     await browser.close({ silent: true });
   }
@@ -668,6 +728,9 @@ export async function codeSketches({
         composition: "Code",
         out: join(outDir, file),
         draft: true,
+        signal,
+      }).catch((e: unknown) => {
+        throw new SketchError(w.id, e);
       });
       clips.set(w.id, file);
       onProgress?.(++done, ways.length);

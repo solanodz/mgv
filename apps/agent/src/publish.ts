@@ -1,11 +1,12 @@
 // Where the person will publish a film: one app, several, or none, which is how every film starts.
 // They choose it on the draft's page, or say it in the chat; it is kept with the film, sealed, and
 // the next draft keeps what must be read out of what those apps cover.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PUBLISH_APP_IDS, knownApps, publishApps, type PublishAppId } from "@repo/tokens";
 import { z } from "zod";
 import { seal, sealed } from "./seal.ts";
+import { writeWhole } from "./files.ts";
 
 export const Apps = z.array(z.enum(PUBLISH_APP_IDS)).max(PUBLISH_APP_IDS.length);
 
@@ -24,7 +25,7 @@ export function saveApps(
 ): PublishAppId[] {
   const kept = { apps: knownApps(apps), at: new Date().toISOString(), by };
   mkdirSync(join(workDir, name), { recursive: true });
-  writeFileSync(
+  writeWhole(
     appsFile(workDir, name),
     JSON.stringify({ ...kept, seal: seal(statement(name, kept)) }, null, 2) + "\n",
   );

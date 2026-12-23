@@ -2,11 +2,13 @@
 // (its components with HTML copies, the graphics and videos it moves, its pictures) is laid out
 // for the person, who picks what the film is made of. The story is told only with what they
 // picked, and the page's own words. The agent never picks it for them.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { MOST_MATERIAL } from "@repo/render";
 import { z } from "zod";
 import { referenceDir, type DnaLike } from "./film.ts";
 import { seal, sealed } from "./seal.ts";
+import { writeWhole } from "./files.ts";
 
 export type MaterialItem = {
   /** How the story names it: a component's name, or the file of a picture or video. */
@@ -74,8 +76,11 @@ export function materialOf(dna: DnaLike): MaterialItem[] {
 export const MaterialChoice = z.strictObject({
   picked: z
     .array(z.string())
-    .min(1)
-    .max(12)
+    .min(1, "Pick at least one thing for the film to be made of.")
+    .max(
+      MOST_MATERIAL,
+      `A film is made of ${String(MOST_MATERIAL)} things at most: with more, none is on screen long enough. Leave some out.`,
+    )
     .describe("What the person picked for the film, by id, as the material page lists it."),
   note: z
     .string()
@@ -122,7 +127,7 @@ export function saveMaterial(workDir: string, reference: string, items: Material
     read: readOf(workDir, reference) ?? "",
     items,
   };
-  writeFileSync(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return saved;
 }
 
@@ -190,7 +195,7 @@ export function saveMaterialChoice(
     by,
     ...(by === "page" ? { seal: seal(statement(reference, saved.at, c)) } : {}),
   };
-  writeFileSync(record(workDir, reference), JSON.stringify({ ...saved, chosen }, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify({ ...saved, chosen }, null, 2) + "\n");
   const now = chosenMaterial(workDir, reference);
   if (!now) throw new Error("The material just picked can't be read back.");
   return { ok: true, picked: now.picked, by: now.by };

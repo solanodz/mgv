@@ -1004,17 +1004,20 @@ export const notesScript = (i: {
       b.onclick = (e) => { e.stopPropagation(); if (busy) return; leave(); go(Number(b.dataset.again)); if (notes.length < 30) start(null); };
     });
 
+    // Whether the agent stopped answering: it isn't waiting then, and the page doesn't say it is.
+    let alone = false;
     const offer = (body) => {
       copy.hidden = false;
       const t = copy.querySelector("textarea");
       const goesTo = body.apps ? (body.apps.length ? "I will publish it on " + goes.getAttribute("aria-label").replace("Publish to ", "") + "." : "It isn't for any app in particular: use the whole frame.") : "";
       t.value = (goesTo && body.notes.length ? goesTo + "\\n" : goesTo) + (goesTo && !body.notes.length ? "" : body.notes.length
-        ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + n.picks.map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (changed(q) ? " (" + saying(q) + ")" : "")).join("") + (n.span ? ", on " + spanName(n.span) + ", from " + stretch(n.span) : "") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
+        ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + (n.picks ?? []).map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (changed(q) ? " (" + saying(q) + ")" : "")).join("") + (n.span ? ", on " + spanName(n.span) + ", from " + stretch(n.span) : "") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
         : "I wouldn't change anything in the draft.");
       copy.querySelector("button").onclick = async () => {
         t.select();
         try { await navigator.clipboard.writeText(t.value); say("Copied. Paste it to your agent in the chat."); } catch { say("Select the text and copy it."); }
       };
+      alone = true; count();
       say("This page can't reach your agent now. Copy your notes and paste them in the chat.");
     };
     const post = async (body) => {
@@ -1023,6 +1026,7 @@ export const notesScript = (i: {
       try {
         const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const answer = await r.json().catch(() => null);
+        alone = false;
         if (r.ok && answer && answer.ok) { copy.hidden = true; sent = new Set(notes.map((n) => JSON.stringify(n))); try { sessionStorage.setItem(key + "-sent", JSON.stringify([...sent])); } catch {} if (body.apps) appsTaken(body.apps); sentAs = asIs(); say(body.notes.length || body.apps ? "Sent. Your agent changes the film and opens a new draft." : "Sent. Tell your agent when you want the final video."); }
         else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
         if (!r.ok) look();
@@ -1081,7 +1085,7 @@ export const notesScript = (i: {
     function count() {
       const n = notes.length, had = sentAs === asIs();
       send.textContent = n ? "Send " + n + (n > 1 ? " notes" : " note") : "Send";
-      tool.querySelector(".doing").textContent = had ? (n ? "has your notes" : "has your answer") : !n && tool.querySelector(".last") ? "made this draft" : "is waiting for your notes";
+      tool.querySelector(".doing").textContent = had ? (n ? "has your notes" : "has your answer") : !n && tool.querySelector(".last") ? "made this draft" : alone ? "can't be reached" : "is waiting for your notes";
       tool.classList.toggle("sent", had);
       tool.querySelector(".foot").classList.toggle("answered", !n && Boolean(tool.querySelector(".last")));
       tool.classList.toggle("none-yet", !notes.length);

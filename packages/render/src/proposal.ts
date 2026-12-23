@@ -12,6 +12,7 @@ import {
 } from "@repo/schema";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { cancelOf, stoppable } from "./cancel.js";
 import { choicePage, pickHtml } from "./choice.js";
 import { copyFaces, esc } from "./page.js";
 import { freePort } from "./port.js";
@@ -72,6 +73,7 @@ export type ProposalOptions = {
   /** More input props for the bundle. */
   extra?: Record<string, unknown>;
   onProgress?: (done: number, of: number) => void;
+  signal?: AbortSignal | undefined;
 };
 
 type Planned = Asked & {
@@ -106,7 +108,11 @@ function plan(a: Asked): Planned {
  * Renders a proposal: each sketch's scenes at rest, measured like a film's, and, once none has
  * a finding, each sketch as a draft clip. Writes the page that shows them.
  */
-export async function proposalSheet({
+export function proposalSheet(o: ProposalOptions): Promise<Proposal> {
+  return stoppable(o.signal, () => make(o));
+}
+
+async function make({
   serveUrl,
   name,
   outDir,
@@ -116,6 +122,7 @@ export async function proposalSheet({
   read,
   extra = {},
   onProgress,
+  signal,
 }: ProposalOptions): Promise<Proposal> {
   const started = performance.now();
   const planned = beats.flatMap((b) => b.ways).map(plan);
@@ -149,6 +156,7 @@ export async function proposalSheet({
           scale: SCALE,
           chromiumOptions,
           puppeteerInstance: browser,
+          ...cancelOf(signal),
           onBrowserLog: (log) => {
             if (log.text.startsWith(INSPECT_LOG)) {
               seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
@@ -177,6 +185,7 @@ export async function proposalSheet({
         out: join(outDir, file),
         extra: { ...extra, sketch: true },
         draft: true,
+        signal,
       });
       clips.set(p.id, file);
       onProgress?.(++done, planned.length);

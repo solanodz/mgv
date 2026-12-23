@@ -10,6 +10,7 @@ import {
 import { isAbsolute, join, relative, sep } from "node:path";
 import { filmTimeline, validateFilm, type Film, type FilmFacts } from "@repo/schema";
 import { LIKE } from "@repo/render";
+import { DNA_AGAIN, readJson } from "./files.ts";
 import { footageIn } from "./footage.ts";
 import { canDo, timelinesOf } from "./can.ts";
 import { feelOf, saysOf } from "./reading.ts";
@@ -25,6 +26,8 @@ export const referenceDir = (workDir: string, name: string) => join(workDir, ".r
 
 export type DnaLike = {
   url: string;
+  /** What may be wrong with the page as it was read: a login, another address, no words. */
+  warnings?: string[];
   title?: string;
   pageHeight?: number;
   libs?: { canvases?: number; videos?: number };
@@ -93,7 +96,7 @@ export type DnaLike = {
 
 /** What was read in the page, with the videos the person added to it. */
 export const readDna = (dir: string): DnaLike => {
-  const dna = JSON.parse(readFileSync(join(dir, "dna.json"), "utf8")) as DnaLike;
+  const dna = readJson(join(dir, "dna.json"), DNA_AGAIN) as DnaLike;
   const own = footageIn(dir);
   return own.length
     ? { ...dna, media: { ...dna.media, videos: [...own, ...dna.media.videos] } }

@@ -72,7 +72,9 @@ tool_timeout_sec = 900`}
               </Block>
               <P>
                 Codex needs the longer timeout: reading a page takes a few minutes, more than it
-                waits for a tool by default.
+                waits for a tool by default. The long tools say how they are getting on every few
+                seconds, and an agent that listens for that keeps waiting by itself. If yours gives
+                up on a call, look for its tool timeout. A call it gives up on stops.
               </P>
             </>
           ),

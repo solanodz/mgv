@@ -2,12 +2,13 @@
 // beats, each beat one thing the viewer watches, made of the page's own material, and the part of
 // the angle it carries. The person picks one and edits it: reorders, deletes, rewrites beats.
 // The film is told from the story they kept, and only the components its beats need are cast.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { normText } from "@repo/schema";
 import { z } from "zod";
 import type { Angle } from "./angles.ts";
 import { seal, sealed } from "./seal.ts";
+import { writeWhole } from "./files.ts";
 
 const line = (min: number, max: number) => z.string().trim().min(min).max(max);
 
@@ -117,6 +118,8 @@ export type SavedStories = {
   reference: string;
   at: string;
   angle: string;
+  /** What else it was told from: the angle's sentence, and what the person had picked. */
+  from?: { message: string; material: string[] };
   stories: Storyboard[];
   chosen?: Picked;
 };
@@ -177,18 +180,12 @@ export function checkStories(
         });
       if (b.handsOn !== undefined) {
         const next = s.beats[j + 1];
-        const holds = (x: Beat | undefined) =>
-          x?.material.some(
-            (m) =>
-              (m.kind === "component" && m.name === b.handsOn) ||
-              (m.kind === "video" && m.src === b.handsOn),
-          ) ?? false;
         if (!next)
           errors.push({
             path: `${p}.handsOn`,
             message: `"${b.id}" is the last beat: there is no next beat to hand ${b.handsOn} on to.`,
           });
-        else if (!holds(b) || !holds(next))
+        else if (!holds(b, b.handsOn) || !holds(next, b.handsOn))
           errors.push({
             path: `${p}.handsOn`,
             message: `"${b.id}" hands on ${b.handsOn}, and it isn't a component or moving graphic of both "${b.id}" and "${next.id}": what carries on is on screen in both beats.`,
@@ -210,7 +207,7 @@ export function checkStories(
         if (id && page.picked && !page.picked.includes(id))
           errors.push({
             path: mp,
-            message: `The person didn't pick "${id}" for the film. It is made of what they picked: ${page.picked.join(", ")}.`,
+            message: `The person didn't pick "${id}" for the film. It is made of ${page.picked.length ? `what they picked: ${page.picked.join(", ")}` : "the page's words alone"}.`,
           });
         if (m.kind === "words" && !text.includes(normText(m.quote)))
           errors.push({
@@ -260,10 +257,17 @@ export function saveStories(
   reference: string,
   angle: string,
   stories: Storyboard[],
+  from?: NonNullable<SavedStories["from"]>,
 ): SavedStories {
   mkdirSync(storyDir(workDir, reference), { recursive: true });
-  const saved: SavedStories = { reference, at: new Date().toISOString(), angle, stories };
-  writeFileSync(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
+  const saved: SavedStories = {
+    reference,
+    at: new Date().toISOString(),
+    angle,
+    ...(from ? { from } : {}),
+    stories,
+  };
+  writeWhole(record(workDir, reference), JSON.stringify(saved, null, 2) + "\n");
   return saved;
 }
 
@@ -351,33 +355,54 @@ export function saveStoryChoice(
     by,
     ...(by === "page" ? { seal: seal(statement(reference, saved.at, c)) } : {}),
   };
-  writeFileSync(record(workDir, reference), JSON.stringify({ ...saved, chosen }, null, 2) + "\n");
+  writeWhole(record(workDir, reference), JSON.stringify({ ...saved, chosen }, null, 2) + "\n");
   const back = chosenStory(workDir, reference);
   if (!back) throw new Error("The story just picked can't be read back.");
   return { ok: true, story: back.story, by: back.by };
 }
 
+const holds = (b: Beat | undefined, what: string) =>
+  b?.material.some(
+    (m) => (m.kind === "component" && m.name === what) || (m.kind === "video" && m.src === what),
+  ) ?? false;
+
 /** A storyboard as the person kept it: their beats, in their order, in their words. */
 function edited(board: Storyboard, c: StoryChoice): Storyboard {
+  const beats = c.beats.flatMap((k) => {
+    const b = board.beats.find((x) => x.id === k.id);
+    return b ? [k.shows ? { ...b, shows: k.shows } : b] : [];
+  });
   return {
     ...board,
-    beats: c.beats.flatMap((k) => {
-      const b = board.beats.find((x) => x.id === k.id);
-      return b ? [k.shows ? { ...b, shows: k.shows } : b] : [];
-    }),
+    // Moved or with a beat gone between, two that carried something on may no longer meet.
+    beats: beats.map(({ handsOn, ...b }, i) =>
+      handsOn && holds(beats[i + 1], handsOn) ? { ...b, handsOn } : b,
+    ),
   };
 }
 
-/** The story the person kept; null if none, or if it was told for another angle. */
+/** Whether the stories proposed are for the angle and the material the person has picked now. */
+export const storiesStand = (saved: SavedStories, now: StoryBasis): boolean =>
+  saved.angle === now.angle.id &&
+  (!saved.from ||
+    (saved.from.message === now.angle.message &&
+      // Nothing picked now is the page read again, not another pick.
+      (now.material === null ||
+        [...saved.from.material].sort().join("\n") === [...now.material].sort().join("\n"))));
+
+/** What a story is told from: the angle as the person left it, and what they picked by id. */
+export type StoryBasis = { angle: Angle; material: string[] | null };
+
+/** The story the person kept; null if none, or if what it was told from changed since. */
 export function chosenStory(
   workDir: string,
   reference: string,
-  angle?: string,
+  now?: StoryBasis,
 ): { story: Storyboard; by: StoryBy } | null {
   const saved = loadStories(workDir, reference);
   const c = saved?.chosen;
   if (!saved || !c) return null;
-  if (angle !== undefined && saved.angle !== angle) return null;
+  if (now && !storiesStand(saved, now)) return null;
   const board = saved.stories.find((s) => s.id === c.story);
   if (!board) return null;
   const by: StoryBy =

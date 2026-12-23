@@ -15,6 +15,7 @@ import {
 } from "@repo/schema";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { cancelOf, stoppable } from "./cancel.js";
 import { lookPage } from "./look.js";
 import { copyFaces } from "./page.js";
 import { freePort } from "./port.js";
@@ -89,6 +90,7 @@ export type SheetOptions = {
   onDraftProgress?: (progress: number) => void;
   /** What was read in the page before the film was written, shown at the top of the page. */
   read?: { label: string; text: string }[];
+  signal?: AbortSignal | undefined;
 };
 
 /** Which composition the input is for, the frames to look at and the lint's findings. */
@@ -126,7 +128,11 @@ function planOf(input: Record<string, unknown>): {
 export const SCALE = 0.5;
 export const chromiumOptions = { gl: "angle" } as const;
 
-export async function contactSheet({
+export function contactSheet(o: SheetOptions): Promise<Sheet> {
+  return stoppable(o.signal, () => make(o));
+}
+
+async function make({
   serveUrl,
   input,
   name,
@@ -135,6 +141,7 @@ export async function contactSheet({
   draft = false,
   onDraftProgress,
   read,
+  signal,
 }: SheetOptions): Promise<Sheet> {
   const started = performance.now();
   const { id, frames, lint: findings, summary, scenes } = planOf(input);
@@ -174,6 +181,7 @@ export async function contactSheet({
         scale: SCALE,
         chromiumOptions,
         puppeteerInstance: browser,
+        ...cancelOf(signal),
         onBrowserLog: (log) => {
           if (log.text.startsWith(INSPECT_LOG)) {
             seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
@@ -203,6 +211,7 @@ export async function contactSheet({
       out: join(outDir, film),
       extra,
       draft: true,
+      signal,
       ...(onDraftProgress && { onProgress: onDraftProgress }),
     });
   }

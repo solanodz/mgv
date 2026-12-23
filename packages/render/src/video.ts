@@ -1,4 +1,5 @@
 import { renderMedia, selectComposition } from "@remotion/renderer";
+import { cancelOf, stoppable } from "./cancel.js";
 import { freePort } from "./port.js";
 import { chromiumOptions } from "./sheet.js";
 
@@ -21,13 +22,18 @@ export type VideoOptions = {
   composition?: string;
   /** What the film's page logs while it renders. */
   onLog?: (text: string) => void;
+  signal?: AbortSignal | undefined;
 };
 
 /** Half the frame each way: a quarter of the pixels to draw and to encode. */
 export const DRAFT_SCALE = 0.5;
 
 /** Renders the scene to an H.264 MP4: in full quality, or as a draft. */
-export async function renderVideo({
+export function renderVideo(o: VideoOptions): Promise<void> {
+  return stoppable(o.signal, () => render(o));
+}
+
+async function render({
   serveUrl,
   input,
   out,
@@ -36,6 +42,7 @@ export async function renderVideo({
   draft = false,
   composition: id_,
   onLog,
+  signal,
 }: VideoOptions): Promise<void> {
   const inputProps = { ...input, ...extra };
   const id = id_ ?? (input.kind === "film" ? "Film" : "Scene");
@@ -49,6 +56,7 @@ export async function renderVideo({
     chromiumOptions,
     codec: "h264",
     outputLocation: out,
+    ...cancelOf(signal),
     ...(onLog && {
       onBrowserLog: (log: { text: string }) => {
         onLog(log.text);

@@ -20,8 +20,8 @@ import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { build } from "esbuild";
 import { runTool } from "./run.ts";
+import { VERSION } from "./version.ts";
 
-const VERSION = "0.4.0";
 const agent = join(dirname(fileURLToPath(import.meta.url)), "..");
 const root = join(agent, "..", "..");
 const studio = join(root, "apps", "studio");

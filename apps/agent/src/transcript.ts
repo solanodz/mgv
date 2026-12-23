@@ -1,12 +1,13 @@
 // What is said in a video, word by word and with its times. The agent transcribes it with what it
 // has, or the person gives a subtitle file: nothing here listens to anything. The person reads it,
 // corrects it and picks how it is written on their film; a film shows it with <Captions>.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Stretch } from "@repo/render";
 import { soundFile, tidyCuts } from "./cuts.ts";
 import { seal, sealed } from "./seal.ts";
+import { writeWhole } from "./files.ts";
 
 export const CAPTION_STYLES = ["plate", "pop", "plain"] as const;
 export type CaptionStyle = (typeof CAPTION_STYLES)[number];
@@ -258,7 +259,7 @@ function write(dir: string, one: Transcript) {
   const all = was.some((t) => t.src === one.src)
     ? was.map((t) => (t.src === one.src ? one : t))
     : [...was, one];
-  writeFileSync(file(dir), JSON.stringify(all, null, 2) + "\n");
+  writeWhole(file(dir), JSON.stringify(all, null, 2) + "\n");
 }
 
 /** Keeps what is said in a video. Given again, it takes the place of what was there, corrections too. */

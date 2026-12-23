@@ -2,11 +2,12 @@
 // maybe a place in the frame, and their words. They send the notes from the draft's page, sealed,
 // for that draft only. Sending them never approves the film. The agent answers each one before
 // the next draft is rendered, and the person reads its answers next to that draft.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { Apps, saveApps } from "./publish.ts";
 import { seal, sealed } from "./seal.ts";
+import { writeWhole } from "./files.ts";
 
 const Sent = z.strictObject({
   /** The draft the notes were written on. */
@@ -300,7 +301,7 @@ export function saveNotes(
       : {}),
     ...(any ? { picked: any } : {}),
   };
-  writeFileSync(notesFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(notesFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
   keepRemoved(workDir, name, parsed.data.stamp, removed);
   if (apps) saveApps(workDir, name, apps, "page");
   return { ok: true };
@@ -330,7 +331,7 @@ function keepRemoved(workDir: string, name: string, stamp: string, beats: string
   ];
   if (before.length === 0 && drafts.length === 0) return;
   const saved: Removed = { drafts, seal: seal(removedStatement(name, drafts)) };
-  writeFileSync(removedFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(removedFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
 }
 
 /** The beats the person took out of this film on any of its drafts: it is whole without them. */
@@ -452,7 +453,7 @@ export function saveAnswers(
     to: sent.seal,
     answers: [...all.values()].sort((a, b) => a.note - b.note),
   };
-  writeFileSync(answersFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
+  writeWhole(answersFile(workDir, name), JSON.stringify(saved, null, 2) + "\n");
   return { ok: true };
 }
 

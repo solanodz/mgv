@@ -75,6 +75,10 @@ export default function Render() {
                 You have 30 minutes, and a no comes back as a question: what should change?
               </P>
               <P>
+                The question lists the figures and lines that aren&apos;t on your page, if there are
+                any: approving says they are right.
+              </P>
+              <P>
                 If your agent has no way to ask, run this after watching. It asks you to type the
                 film&apos;s name back.
               </P>
@@ -82,7 +86,9 @@ export default function Render() {
                 {"npx cutside approve <name>"}
               </Block>
               <Note>
-                You approve a version. If the film changes after your yes, you are asked again.
+                You approve a version. If the film or its music changes after your yes, you are
+                asked again. If you change what the film says, its story or your picks, the film has
+                to be written again first.
               </Note>
             </>
           ),
@@ -100,6 +106,7 @@ export default function Render() {
                 items={[
                   "The film changed since its Look page was made.",
                   "The Look page has findings, or frames that couldn't be measured.",
+                  "You changed what it says, its story or your picks after it was written.",
                   "Nobody approved this version.",
                 ]}
               />

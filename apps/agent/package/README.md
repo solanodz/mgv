@@ -1,7 +1,8 @@
 # Cutside
 
-Motion graphics films made from your own web page, through your agent. Every word, color, face and picture
-in the film comes from the page; rules check every film; and nothing renders until you approve it.
+Motion graphics films made from your own web page, through your agent. Its words, colors, faces and pictures
+come from the page, and what the film says that the page doesn't is pointed out; rules check every
+film; and nothing renders until you approve it.
 
 ## Set it up
 

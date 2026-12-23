@@ -7,7 +7,7 @@
 //   images/ svgs/ videos/  the media it shows
 // The board (board.ts) draws it all on one page.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join, posix } from "node:path";
 import type { ElementHandle, HTTPResponse, Page } from "puppeteer-core";
 import {
@@ -19,11 +19,14 @@ import {
   snapshot,
 } from "./extract-page.js";
 import { groundOf, likeness } from "./fidelity.js";
-import { weightRange } from "./font-axes.js";
+import { goOn } from "./cancel.js";
+import { covered, weightRange } from "./font-axes.js";
+import { PlainError } from "./plain-error.js";
 import { assertPublicUrl, guardPage, publicFetch } from "./public-url.js";
 import { launch, measure } from "./reader.js";
 import { recordLogo } from "./record-logo.js";
 import { recordMoving, type MovingClip } from "./record-moving.js";
+import { readingFolder, takeReading } from "./swap.js";
 
 /** The longest an extraction may take, start to end. */
 const EXTRACT_DEADLINE = 8 * 60_000;
@@ -79,8 +82,19 @@ async function download(
   }
 }
 
+/** An address as the page wrote it, whole; null when it isn't one, and that file is left out. */
+export const addressOf = (raw: string, base: string): string | null => {
+  try {
+    return new URL(raw, base).href;
+  } catch {
+    return null;
+  }
+};
+
 const extOf = (url: string, fallback: string) => {
-  const e = extname(new URL(url).pathname).toLowerCase().replace(".", "");
+  const e = extname(new URL(addressOf(url, "http://x/") ?? "http://x/").pathname)
+    .toLowerCase()
+    .replace(".", "");
   return /^(png|jpe?g|webp|avif|gif|svg|mp4|webm|mov|woff2?|ttf|otf)$/.test(e) ? e : fallback;
 };
 
@@ -148,17 +162,93 @@ function barState(id: string): { text: number; solid: boolean } {
   return { text, solid };
 }
 
+/** In the page: its words, without the ones a cookie notice lays over it. */
+function pageWords(): string {
+  const notices = [
+    ...document.querySelectorAll<HTMLElement>(
+      "[id*=cookie i], [class*=cookie i], [id*=consent i], [class*=consent i], [aria-label*=cookie i], [aria-label*=consent i]",
+    ),
+  ].filter((e) => {
+    // Only what is laid over the page: a section that sells cookies is the page.
+    if (e === document.body || e === document.documentElement || e.innerText.length > 2500)
+      return false;
+    for (let x: Element | null = e; x && x !== document.body; x = x.parentElement)
+      if (/fixed|sticky/.test(getComputedStyle(x).position)) return true;
+    return e.getAttribute("role") === "dialog";
+  });
+  const was = notices.map((e) => e.style.display);
+  for (const e of notices) e.style.setProperty("display", "none", "important");
+  const text = document.body.innerText;
+  notices.forEach((e, i) => {
+    e.style.display = was[i] ?? "";
+  });
+  return text;
+}
+
+/** What may be wrong with a page that opened: it is read all the same, and the person is told. */
+export function doubts(p: {
+  asked: string;
+  landed: string;
+  password: boolean;
+  words: string;
+}): string[] {
+  const place = (u: string) => {
+    const { hostname, pathname, search } = new URL(u);
+    return `${hostname.replace(/^www\./, "")}${pathname.replace(/\/$/, "")}${search}`;
+  };
+  const letters = p.words.replace(/\s+/g, "").length;
+  return [
+    ...(place(p.asked) !== place(p.landed)
+      ? [`It opened ${p.landed}, not the address that was asked for.`]
+      : []),
+    ...(p.password ? ["It asks for a password: this may be a login, not the page."] : []),
+    ...(letters < 80
+      ? [
+          letters === 0
+            ? "It shows no words at all."
+            : `It shows very few words: "${p.words.replace(/\s+/g, " ").trim()}".`,
+        ]
+      : []),
+  ];
+}
+
+export type ExtractOptions = {
+  signal?: AbortSignal | undefined;
+  /** What else is made in the folder before it takes the place of the last reading. */
+  finish?: (dna: Dna, dir: string) => Promise<unknown>;
+};
+
+/**
+ * Reads a page into `dest`. What was read there before stays until the new reading is whole: a
+ * page that doesn't open, or stops halfway, changes nothing.
+ */
 export async function extract(
   url: string,
-  out: string,
+  dest: string,
   log: (line: string) => void = () => undefined,
-) {
-  // A rerun starts clean: names carry sizes, so a stale file would sit beside its replacement.
-  for (const d of ["screens", "components", "fonts", "images", "svgs", "videos"])
-    rmSync(join(out, d), { recursive: true, force: true });
-  for (const d of ["screens", "components", "fonts", "images", "svgs", "videos"])
-    mkdirSync(join(out, d), { recursive: true });
+  { signal, finish }: ExtractOptions = {},
+): Promise<Dna> {
   await assertPublicUrl(url);
+  const out = readingFolder(dest);
+  try {
+    const dna = await readInto(url, out, log, signal);
+    await finish?.(dna, out);
+    goOn(signal);
+    takeReading(out, dest);
+    log(`Wrote ${join(dest, "dna.json")}`);
+    return dna;
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+}
+
+async function readInto(
+  url: string,
+  out: string,
+  log: (line: string) => void,
+  signal?: AbortSignal,
+) {
+  goOn(signal);
   const browser = await launch();
   // A page that never settles (a script in a loop, a request that never answers) can't hold the
   // extraction, nor leave a browser running: past the deadline the browser is closed under it,
@@ -168,9 +258,16 @@ export async function extract(
     deadlineState.late = true;
     browser.process()?.kill("SIGKILL");
   }, EXTRACT_DEADLINE);
+  const stop = () => browser.process()?.kill("SIGKILL");
+  signal?.addEventListener("abort", stop, { once: true });
   try {
+    goOn(signal);
     const page = await browser.newPage();
     await guardPage(page);
+    // An alert() holds the page until someone answers it, and no one is there to.
+    page.on("dialog", (d) => {
+      void d.dismiss().catch(() => undefined);
+    });
     await page.setUserAgent({ userAgent: UA });
     await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 });
     const css: { url: string; text: string }[] = [];
@@ -182,12 +279,30 @@ export async function extract(
     });
 
     log(`Opening ${url}`);
-    const response = await page.goto(url, { waitUntil: "load", timeout: 60_000 });
+    // What the address itself answers with: a PDF never becomes a page, and only fails to open.
+    const answered = { type: "" };
+    page.on("response", (r: HTTPResponse) => {
+      if (r.request().isNavigationRequest() && r.frame() === page.mainFrame())
+        answered.type = (r.headers()["content-type"] ?? "").split(";")[0]?.trim() ?? "";
+    });
+    const refuseType = () => {
+      if (answered.type && !/^(text\/html|application\/xhtml\+xml)$/i.test(answered.type))
+        throw new PlainError(
+          `${url} is not a web page: it answered with ${answered.type}. Ask the person for the address of the page itself.`,
+        );
+    };
+    const response = await page
+      .goto(url, { waitUntil: "load", timeout: 60_000 })
+      .catch((e: unknown) => {
+        refuseType();
+        throw e;
+      });
     // An error page reads like any other: refuse it rather than make a film of a 404.
     const status = response?.status() ?? 200;
     if (status >= 400) {
-      throw new Error(`${url} answered ${String(status)}: there is no page there to extract.`);
+      throw new PlainError(`${url} answered ${String(status)}: there is no page there to extract.`);
     }
+    refuseType();
     // Entrance animations run now: catch them before they end.
     const anims: Anim[] = [...(await page.evaluate(runningAnimations))];
     await page.waitForNetworkIdle({ idleTime: 500, timeout: 8000 }).catch(() => undefined);
@@ -212,8 +327,19 @@ export async function extract(
     // Which ink the page sets on which ground, read from what is under each text.
     const inks = await page.evaluate(inkOnGrounds);
     // Every word the page shows, after its reveals: what a film may say.
-    const words = await page.evaluate(() => document.body.innerText);
+    const words = await page.evaluate(pageWords);
     writeFileSync(join(out, "text.txt"), words);
+    const warnings = doubts({
+      asked: url,
+      landed: page.url(),
+      password: await page.evaluate(() =>
+        [...document.querySelectorAll("input[type=password]")].some(
+          (e) => e.getBoundingClientRect().width > 0,
+        ),
+      ),
+      words,
+    });
+    for (const w of warnings) log(w);
     const styleTags = await page.evaluate(() =>
       [...document.querySelectorAll("style")].map((s) => s.textContent),
     );
@@ -296,27 +422,37 @@ export async function extract(
       return [...out];
     }))
       used.add(f);
-    const faces: { family: string; weight: string; style: string; file: string; source: string }[] =
-      [];
+    const faces: {
+      family: string;
+      weight: string;
+      style: string;
+      file: string;
+      source: string;
+      unicodeRange?: string;
+    }[] = [];
+    // What the page writes with: a family split by script ships one file per subset, and only the
+    // ones with letters of this page matter. Latin always comes: the film's own marks are in it.
+    const letters = new Set(
+      Array.from(words, (c) => c.codePointAt(0) ?? 0).filter((c) => c > 0x20),
+    );
+    const found: {
+      family: string;
+      weight: string;
+      style: string;
+      source: string;
+      range?: string;
+      latin: boolean;
+      uses: number;
+    }[] = [];
     for (const c of css) {
       for (const b of blocks(c.text, /@font-face/g)) {
         const family = /font-family:\s*["']?([^"';]+)["']?/.exec(b.body)?.[1]?.trim();
         if (!family || !used.has(family)) continue;
-        // A family split by script ships one file per subset: only the one with Latin text
-        // matters, and the others would overwrite it under the same name.
-        const range = /unicode-range:\s*([^;]+)/.exec(b.body)?.[1];
-        if (
-          range &&
-          !range.split(",").some((r) => {
-            const [lo = 0, hi = lo] = r
-              .trim()
-              .replace(/^U\+/i, "")
-              .split("-")
-              .map((h) => parseInt(h.replace(/\?/g, "0"), 16));
-            return lo <= 0x61 && 0x61 <= (r.includes("?") ? lo + 0xff : hi);
-          })
-        )
-          continue;
+        const said = /unicode-range:\s*([^;]+)/.exec(b.body)?.[1]?.trim();
+        const range = said && /^[u+0-9a-f?,\s-]+$/i.test(said) ? said : undefined;
+        const latin = !range || covered(range, [0x61]) > 0;
+        const uses = range ? covered(range, letters) : letters.size;
+        if (!latin && uses === 0) continue;
         const weight = /font-weight:\s*([^;]+)/.exec(b.body)?.[1]?.trim() ?? "400";
         const style = /font-style:\s*([^;]+)/.exec(b.body)?.[1]?.trim() ?? "normal";
         const src = [
@@ -327,29 +463,51 @@ export async function extract(
         const best = src.find((s) => s[2] === "woff2") ?? src[0] ?? null;
         const raw = best?.[1] ?? /url\(["']?([^"')]+)["']?\)/.exec(b.body)?.[1];
         if (!raw || raw.startsWith("data:")) continue;
-        const abs = new URL(raw, c.url).href;
-        if (faces.some((f) => f.source === abs) || faces.length >= 24) continue;
-        const file = join(
-          "fonts",
-          `${slug(family)}-${slug(weight)}-${style}.${extOf(abs, "woff2")}`,
-        );
-        if (await download(abs, join(out, file), url)) {
-          // A variable file covers every weight on its axis, whatever the page declared.
-          const axis = weightRange(readFileSync(join(out, file)));
-          faces.push({
-            family,
-            weight: axis ? `${String(axis[0])} ${String(axis[1])}` : weight,
-            style,
-            file,
-            source: abs,
-          });
-        }
+        // Written wrong in the page's own styles, the browser doesn't load it either.
+        const abs = addressOf(raw, c.url);
+        if (!abs || found.some((f) => f.source === abs)) continue;
+        found.push({
+          family,
+          weight,
+          style,
+          source: abs,
+          latin,
+          uses,
+          ...(range ? { range } : {}),
+        });
       }
+    }
+    // A script of thousands of letters comes in a hundred files: the ones this page uses most.
+    const wanted = [
+      ...found.filter((f) => f.latin).slice(0, 24),
+      ...found
+        .filter((f) => !f.latin)
+        .sort((a, b) => b.uses - a.uses)
+        .slice(0, 40),
+    ];
+    for (const f of wanted) {
+      // Its subset is in its name, or the files of one family would write over each other.
+      const subset = f.range && !f.latin ? `-${hash(f.range).slice(0, 6)}` : "";
+      const file = posix.join(
+        "fonts",
+        `${slug(f.family) || hash(f.family)}-${slug(f.weight)}-${slug(f.style)}${subset}.${extOf(f.source, "woff2")}`,
+      );
+      if (!(await download(f.source, join(out, file), url))) continue;
+      // A variable file covers every weight on its axis, whatever the page declared.
+      const axis = weightRange(readFileSync(join(out, file)));
+      faces.push({
+        family: f.family,
+        weight: axis ? `${String(axis[0])} ${String(axis[1])}` : f.weight,
+        style: f.style,
+        file,
+        source: f.source,
+        ...(f.range ? { unicodeRange: f.range } : {}),
+      });
     }
     const fontCss = faces
       .map(
         (f) =>
-          `@font-face{font-family:"${f.family}";font-weight:${f.weight};font-style:${f.style};src:url("../${f.file}");font-display:block}`,
+          `@font-face{font-family:"${f.family}";font-weight:${f.weight};font-style:${f.style};${f.unicodeRange ? `unicode-range:${f.unicodeRange};` : ""}src:url("../${f.file}");font-display:block}`,
       )
       .join("\n");
 
@@ -385,7 +543,8 @@ export async function extract(
       for (const m of markup.matchAll(/<use[^>]*?href="([^"#]+)#([^"]+)"[^>]*>(?:<\/use>)?/g)) {
         const [tag, file, id] = m;
         if (!file || !id) continue;
-        const abs = new URL(file, url).href;
+        const abs = addressOf(file, url);
+        if (!abs) continue;
         let sprite = sprites.get(abs);
         if (sprite === undefined) {
           const get = () =>
@@ -395,9 +554,9 @@ export async function extract(
           sprite = (await get()) || (await get());
           sprites.set(abs, sprite);
         }
-        const symbol = new RegExp(`<symbol([^>]*id="${id}"[^>]*)>([\\s\\S]*?)</symbol>`).exec(
-          sprite,
-        );
+        const symbol = new RegExp(
+          `<symbol([^>]*id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*)>([\\s\\S]*?)</symbol>`,
+        ).exec(sprite);
         // The symbol takes the <use>'s place inside a group that keeps its paint (a stroke-only
         // icon would turn into a black fill otherwise).
         const keep = tag
@@ -582,7 +741,8 @@ export async function extract(
     const backgrounds = [];
     for (const src of inv.media.backgroundImages.slice(0, 20)) {
       if (src.startsWith("data:")) continue;
-      const abs = new URL(src, url).href;
+      const abs = addressOf(src, url);
+      if (!abs) continue;
       const file = posix.join("images", `bg-${hash(abs)}.${extOf(abs, "png")}`);
       if (await download(abs, join(out, file), url)) backgrounds.push({ src: abs, file });
     }
@@ -691,6 +851,8 @@ export async function extract(
     const dna = {
       url,
       read: new Date().toISOString(),
+      /** What may be wrong with the page: a login, another address, hardly any words. */
+      warnings,
       title: inv.title,
       lang: inv.lang,
       content: measured.content,
@@ -720,19 +882,20 @@ export async function extract(
       pageHeight: inv.pageHeight,
     };
     writeFileSync(join(out, "dna.json"), JSON.stringify(dna, null, 2) + "\n");
-    log(`Wrote ${join(out, "dna.json")}`);
     return dna;
   } catch (e) {
+    goOn(signal);
     if (deadlineState.late)
-      throw new Error(
+      throw new PlainError(
         `The page took longer than ${String(EXTRACT_DEADLINE / 60_000)} minutes to read, and was stopped. Try again; if it happens again, the page may not suit an extraction.`,
         { cause: e },
       );
     throw e;
   } finally {
     clearTimeout(deadline);
+    signal?.removeEventListener("abort", stop);
     await browser.close().catch(() => undefined);
   }
 }
 
-export type Dna = Awaited<ReturnType<typeof extract>>;
+export type Dna = Awaited<ReturnType<typeof readInto>>;

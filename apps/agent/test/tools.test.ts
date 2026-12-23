@@ -57,6 +57,7 @@ import { saveAngleChoice } from "../src/angles.ts";
 import { saveMaterialChoice } from "../src/material.ts";
 import { chosenEnding, checkEndings } from "../src/ending.ts";
 import { saveEndingChoice } from "../src/ending.ts";
+import { saveStories, saveStoryChoice } from "../src/story.ts";
 import { lastOptions, remember } from "../src/variety.ts";
 
 const promo = JSON.parse(
@@ -1508,6 +1509,103 @@ describe("the story", () => {
     expect((await tried(inOrder(product))).proposed).toBe(true);
   });
 
+  it("sent again as it was, keeps what was sketched for it; changed, says it is gone", async () => {
+    await briefed();
+    await keepStory();
+    const pick = (ids: string[]) =>
+      chooseStory(ctx, "example", {
+        story: "headline-first",
+        beats: ids.map((id) => ({ id })),
+      }) as Record<string, unknown>;
+    expect(await propose(ctx, "example", proposal())).toMatchObject({ proposed: true });
+    expect(pick(["headline", "product", "build"])).not.toHaveProperty("lost");
+    const changed = pick(["product", "headline", "build"]);
+    expect(changed).toHaveProperty("lost");
+    expect(changed.replaced).toContain("what the person picked before");
+    expect(pick(["product", "headline", "build"])).not.toHaveProperty("replaced");
+  });
+
+  it("no longer stands once what it was told from changes", async () => {
+    await briefed();
+    await keepStory();
+    chooseAngle(ctx, "example", {
+      angle: "years-built-in",
+      message: "Start from everything we already know.",
+    });
+    expect(
+      recordStory(
+        ctx.workDir,
+        "example",
+        {
+          story: "headline-first",
+          beats: [{ id: "headline" }, { id: "product" }, { id: "build" }],
+        },
+        "page",
+      ),
+    ).toMatchObject({ ok: false });
+    expect(await waitForChoice(ctx, "example", { step: "story", within: 0 })).toMatchObject({
+      error: expect.stringContaining("before the person changed") as string,
+    });
+  });
+
+  it("is told with the page's words alone when it has nothing else to show", async () => {
+    const c = {
+      ...ctx,
+      extract: async (_: string, dir: string) => {
+        await extractCards(dir);
+        const dna = JSON.parse(readFileSync(join(dir, "dna.json"), "utf8")) as typeof DNA;
+        writeFileSync(
+          join(dir, "dna.json"),
+          JSON.stringify({ ...dna, components: [], media: { images: [], svgs: [], videos: [] } }),
+        );
+      },
+    };
+    await briefed(c);
+    expect(await showMaterial(c, "example")).toMatchObject({ shown: false, wordsOnly: true });
+    const words = stories().map((s) => ({
+      ...s,
+      beats: s.beats.map((b) => ({
+        ...b,
+        material: b.material.map((m) =>
+          m.kind === "image" ? { kind: "words", quote: "Start building" } : m,
+        ),
+      })),
+    }));
+    expect(await proposeStory(c, "example", words)).toMatchObject({ proposed: true });
+  });
+
+  it("drops what two beats carried between them once they no longer meet", () => {
+    const beat = (id: string, name: string, handsOn?: string) => ({
+      id,
+      role: "proof",
+      shows: `The ${id} does its work`,
+      carries: id === "bb" ? "remember" : "message",
+      material: [{ kind: "component", name }],
+      ...(handsOn ? { handsOn } : {}),
+    });
+    const board = (id: string) => ({
+      id,
+      title: `Told as ${id}`,
+      beats: [
+        beat("aa", "card", "card"),
+        beat("bb", "card"),
+        beat("cc", "table"),
+        beat("dd", "end"),
+      ],
+    });
+    saveStories(ctx.workDir, "example", "x", [board("one-way"), board("two-way")] as never);
+    const kept = (ids: string[]) => {
+      const r = saveStoryChoice(ctx.workDir, "example", {
+        story: "one-way",
+        beats: ids.map((id) => ({ id })),
+      });
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      return r.story.beats.find((b) => b.id === "aa")?.handsOn;
+    };
+    expect(kept(["aa", "bb", "cc"])).toBe("card");
+    expect(kept(["aa", "cc", "bb"])).toBeUndefined();
+  });
+
   it("is picked on its page, and comes back to the agent sealed", async () => {
     let receive: (key: string, body: unknown) => Received;
     const pages = choicePages((key, body) => receive(key, body));
@@ -2702,5 +2800,79 @@ describe("security", () => {
 
   it("get_reference refuses a name that is a path", () => {
     expect(getReference(ctx, "../..")).toHaveProperty("error");
+  });
+});
+
+describe("one name", () => {
+  it("is one page: another address asks for another name, and nothing is read", async () => {
+    let reads = 0;
+    const c = {
+      ...ctx,
+      extract: (_: string, dir: string) => {
+        reads++;
+        return extractCards(dir);
+      },
+    };
+    await extractReference(c, "example", "https://example.com");
+    expect(await extractReference(c, "example", "https://www.example.com/")).toHaveProperty(
+      "reference",
+    );
+    expect(await extractReference(c, "example", "https://example.com/pricing")).toMatchObject({
+      error: expect.stringContaining("another name") as string,
+    });
+    expect(await extractReference(c, "example", "not an address")).toHaveProperty("error");
+    expect(reads).toBe(2);
+  });
+
+  it("says what may be wrong with the page it read", async () => {
+    const c = {
+      ...ctx,
+      extract: async (_: string, dir: string) => {
+        await extractCards(dir);
+        const file = join(dir, "dna.json");
+        const dna = JSON.parse(readFileSync(file, "utf8")) as object;
+        writeFileSync(file, JSON.stringify({ ...dna, warnings: ["It asks for a password."] }));
+      },
+    };
+    expect(await extractReference(c, "example", "https://example.com")).toMatchObject({
+      warnings: ["It asks for a password."],
+    });
+  });
+});
+
+describe("a page the person has open", () => {
+  it("is served and opened again when the agent was started again", async () => {
+    await extractReference(ctx, "example", "https://example.com");
+    // Proposed by a process that is gone: this one never gave the address.
+    await proposeAngles(ctx, "example", angles());
+    const opened: string[] = [];
+    const told: string[] = [];
+    const again = {
+      ...ctx,
+      open: (f: string) => opened.push(f),
+      servePage: () => Promise.resolve("http://127.0.0.1:4999/fresh/"),
+    };
+    const r = await waitForChoice(again, "example", {
+      step: "angle",
+      within: 30,
+      every: 10,
+      onWait: (_, page) => told.push(page),
+    });
+    expect(r).toMatchObject({ waiting: true, page: "http://127.0.0.1:4999/fresh/" });
+    expect(opened).toEqual(["http://127.0.0.1:4999/fresh/"]);
+    expect(told).toEqual(opened);
+    await waitForChoice(again, "example", { step: "angle", within: 0 });
+    expect(opened).toHaveLength(1);
+  });
+
+  it("can be answered over in the chat, saying what that replaces", async () => {
+    await extractReference(ctx, "example", "https://example.com");
+    await proposeAngles(ctx, "example", angles());
+    saveAngleChoice(ctx.workDir, "example", { angle: "planet-scale" }, "page");
+    expect(chooseAngle(ctx, "example", { angle: "planet-scale" })).not.toHaveProperty("replaced");
+    saveAngleChoice(ctx.workDir, "example", { angle: "planet-scale" }, "page");
+    expect(chooseAngle(ctx, "example", { angle: "years-built-in" })).toMatchObject({
+      replaced: expect.stringContaining("on the page") as string,
+    });
   });
 });

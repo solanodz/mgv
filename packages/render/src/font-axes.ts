@@ -168,3 +168,14 @@ function woff2(file: Buffer): Table[] {
     return { tag: t.tag, data: () => data().subarray(at, at + t.length) };
   });
 }
+
+/** How many of `points` a face's unicode-range has: "U+0400-045F, U+4??". */
+export function covered(range: string, points: Iterable<number>): number {
+  const spans = range.split(",").map((r) => {
+    const [from = "", to = from] = r.trim().replace(/^u\+/i, "").split("-");
+    return [parseInt(from.replace(/\?/g, "0"), 16), parseInt(to.replace(/\?/g, "f"), 16)] as const;
+  });
+  let n = 0;
+  for (const p of points) if (spans.some(([lo, hi]) => p >= lo && p <= hi)) n++;
+  return n;
+}

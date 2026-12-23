@@ -21,9 +21,25 @@ describe("extraction only visits the public web", () => {
       "fd00::1",
       "fe80::1",
       "::ffff:127.0.0.1",
+      // As a URL writes them.
+      "::ffff:7f00:1",
+      "::7f00:1",
+      "::ffff:a9fe:a9fe",
+      "64:ff9b::7f00:1",
+      "64:ff9b::a9fe:a9fe",
+      "2002:7f00:1::",
+      "0:0:0:0:0:0:0:1",
+      "::",
+      "ff02::1",
     ])
       expect(isPrivateIp(ip), ip).toBe(true);
-    for (const ip of ["93.184.216.34", "1.1.1.1", "2606:4700:4700::1111"])
+    for (const ip of [
+      "93.184.216.34",
+      "1.1.1.1",
+      "2606:4700:4700::1111",
+      "::ffff:101:101",
+      "64:ff9b::101:101",
+    ])
       expect(isPrivateIp(ip), ip).toBe(false);
   });
 
@@ -35,9 +51,14 @@ describe("extraction only visits the public web", () => {
       "http://127.0.0.1/",
       "http://169.254.169.254/latest/meta-data",
       "http://[::1]/",
+      "http://[::ffff:127.0.0.1]:3000/",
       "http://printer.local/",
     ])
       expect(await refusePublicUrl(url), url).not.toBeNull();
+  });
+
+  it("tells how a person allows their own site", async () => {
+    expect(await refusePublicUrl("http://localhost:3000")).toContain("CUTSIDE_ALLOW_LOCAL=1");
   });
 
   it("lets a person allow local addresses for their own site", async () => {
