@@ -478,7 +478,7 @@ export function hasVision(platform = process.platform, version = release()): boo
 }
 
 /** Set to "models", a Mac uses what Windows and Linux do: to try it, or if its own falls short. */
-const wantsModels = () => process.env.MGV_CUTTER === "models";
+const wantsModels = () => (process.env.CUTSIDE_CUTTER ?? process.env.MGV_CUTTER) === "models";
 
 /** The cutter for any machine: a program for Node with models of its own, downloaded once. */
 export async function portableCutter(
@@ -488,7 +488,7 @@ export async function portableCutter(
   // Next to this file here, and next to cli.js in the package.
   const program = fileURLToPath(new URL("./cutter.js", import.meta.url));
   if (!existsSync(program))
-    throw new Error("This build of mgv came without the program that takes videos apart.");
+    throw new Error("This build of Cutside came without the program that takes videos apart.");
   return { command: process.execPath, args: [program, await readyModels(models, log)] };
 }
 

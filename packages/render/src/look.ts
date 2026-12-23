@@ -4,6 +4,7 @@ import type { LintFinding, SceneTold } from "@repo/schema";
 import { fitsApps } from "@repo/tokens";
 import type { Layers } from "./layers.js";
 import { answeredHtml, notesCss, notesScript, toolHtml, type AnsweredNote } from "./notes.js";
+import { stepsCss } from "./choice.js";
 import { baseCss, esc, readBlock } from "./page.js";
 import { stripCss, stripHtml, stripScenes } from "./scenes-strip.js";
 import type { Still } from "./sheet.js";
@@ -201,7 +202,7 @@ export function lookPage(i: LookInput): string {
     .scene { grid-template-columns: minmax(0, 1fr); gap: 20px; }${tall ? " .scene .clip { max-width: 240px; }" : ""}
     .handoff { grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 16px; padding-left: 0; }
   }
-  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${stripCss}${publish ? publishCss : ""}` : ""}
+  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${stepsCss}${stripCss}${publish ? publishCss : ""}` : ""}
 </style></head><body>${tool}<main${stamp ? ' class="rest" hidden' : ""}>
   <header>
     <h1>${esc(i.name)}</h1>

@@ -3,8 +3,10 @@
 // words are how they cut the video: what they strike leaves it, and it plays here without it.
 import { captionsPlace } from "@repo/video";
 import { safeAreaFor } from "@repo/tokens";
+import { choiceCss, CROSS, stepsCss, stepsHtml } from "./choice.js";
 import { stretches, type Stretch } from "./cuts.js";
 import { baseCss, esc } from "./page.js";
+import { toolCss } from "./tool-css.js";
 
 type Word = { text: string; from: number; to: number; sure?: number | undefined };
 export type TranscriptPageInput = {
@@ -81,7 +83,7 @@ function cutList(i: TranscriptPageInput): string {
           return `${at === 0 ? pause(0) : ""} ${word}${pause(at + 1)}`;
         })
         .join("");
-      return `<li data-k="${String(k)}"><button type="button" class="at" aria-label="Play from ${clock(from)}">${clock(from)}</button><p class="words">${words}</p><button type="button" class="whole">Cut line</button></li>`;
+      return `<li data-k="${String(k)}"><button type="button" class="at" aria-label="Play from ${clock(from)}">${clock(from)}</button><p class="words">${words}</p><button type="button" class="key small whole">Cut line</button></li>`;
     })
     .join("");
 }
@@ -92,7 +94,7 @@ const KINDS = {
   repeat: ["Said twice", "Said twice"],
 } as const;
 
-/** What mgv found that could go. Nothing is cut until they take it. */
+/** What Cutside found that could go. Nothing is cut until they take it. */
 function ideas(i: TranscriptPageInput): string {
   const all = i.lines.flat();
   const list = i.proposals ?? [];
@@ -115,13 +117,13 @@ function ideas(i: TranscriptPageInput): string {
         kind === "pause"
           ? `${secs(long)}${first > 0 ? `, after “${text(first - 2, first)}”` : ", before the first word"}`
           : `${text(first - 2, first)} <s>${text(first, last + 1)}</s> ${text(last + 1, last + (kind === "repeat" ? p.words.length + 2 : 3))}`;
-      return `<li><button type="button" class="hear" data-i="${String(k)}" aria-label="Play it"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6l7.5-4.8z"/></svg></button><p>${what}</p><button type="button" class="take" data-i="${String(k)}" aria-pressed="false">Cut</button></li>`;
+      return `<li><button type="button" class="key small only bare hear" data-i="${String(k)}" aria-label="Play it"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6l7.5-4.8z"/></svg></button><p>${what}</p><button type="button" class="key small take" data-i="${String(k)}" aria-pressed="false">Cut</button></li>`;
     });
     return [
-      `<details${list.length <= 6 ? " open" : ""}><summary><b>${KINDS[kind][of.length > 1 ? 0 : 1]}</b>${of.length > 1 ? `<span>${String(of.length)}</span>` : ""}</summary>${of.length > 1 ? `<button type="button" class="all" data-kind="${kind}">Cut all</button>` : ""}<ul>${items.join("")}</ul></details>`,
+      `<details${list.length <= 6 ? " open" : ""}><summary><b>${KINDS[kind][of.length > 1 ? 0 : 1]}</b>${of.length > 1 ? `<span>${String(of.length)}</span>` : ""}</summary>${of.length > 1 ? `<button type="button" class="key small bare all" data-kind="${kind}">Cut all</button>` : ""}<ul>${items.join("")}</ul></details>`,
     ];
   });
-  return `<section class="ideas" aria-label="What you could cut"><h2>You could cut these</h2><p>Nothing goes unless you say so.</p>${groups.join("")}</section>`;
+  return `<section class="ideas card" aria-label="What you could cut"><h2>You could cut these</h2><p>Nothing goes unless you say so.</p>${groups.join("")}</section>`;
 }
 
 export function transcriptPage(i: TranscriptPageInput): string {
@@ -135,7 +137,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
     .join("");
   const styles = STYLES.map(
     (s) =>
-      `<label><input type="radio" name="style" value="${s.id}" ${s.id === i.style ? "checked" : ""}><span class="sample"><span class="cap ${s.id}"><span class="lit">Aa</span> Bb</span></span><b>${s.name}</b><i>${s.says}</i></label>`,
+      `<label class="look"><input type="radio" name="style" value="${s.id}" ${s.id === i.style ? "checked" : ""}><span class="sample"><span class="cap ${s.id}"><span class="lit">Aa</span> Bb</span></span><span><b>${s.name}</b><i>${s.says}</i></span></label>`,
   ).join("");
   const unsure = i.lines.flat().filter((w) => (w.sure ?? 1) < UNSURE).length;
   return `<!doctype html>
@@ -143,12 +145,12 @@ export function transcriptPage(i: TranscriptPageInput): string {
 <title>${esc(i.name)}: captions</title>
 <style>
   ${baseCss(i.faces)}
-  main { max-width: 1180px; padding-top: 40px; padding-bottom: 40px; }
-  h1 { font-size: 36px; } .concept { font-size: 17px; max-width: 62ch; }
-  header a { color: var(--text); } .back { display: inline-flex; align-items: center; min-height: 36px; margin-bottom: 16px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; font-size: 14px; text-decoration: none; } .back[hidden] { display: none; } .back:hover { border-color: var(--muted); }
-  .both { margin-top: 24px; display: grid; grid-template-columns: minmax(0, var(--wide)) minmax(0, 1fr); gap: 40px; align-items: start; }
-  .watch { position: sticky; top: 24px; }
-  .screen { width: min(100%, calc((100svh - 390px) * ${(i.width / i.height).toFixed(4)})); min-width: 160px; margin: 0 auto; position: relative; overflow: hidden; border-radius: 14px; background: #000; container-type: inline-size; aspect-ratio: ${String(i.width)} / ${String(i.height)}; }
+  .tool main { max-width: none; } ${toolCss}${stepsCss}${choiceCss}
+  .bar .steps + .back { margin-left: 4px; } .others { padding: 0 4px 16px; font-size: 13px; color: var(--muted); } .others a { color: var(--text); }
+  .question { padding-bottom: 16px; }
+  .both { display: grid; grid-template-columns: minmax(0, ${i.height > i.width ? "300px" : "1fr"}) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .watch { position: sticky; top: 1px; padding: 1px; }
+  .screen { width: min(100%, calc((100dvh - 80px) * ${(i.width / i.height).toFixed(4)})); min-width: 160px; margin: 0 auto; position: relative; overflow: hidden; border-radius: 14px; background: #000; container-type: inline-size; aspect-ratio: ${String(i.width)} / ${String(i.height)}; }
   .screen video { display: block; width: 100%; height: 100%; }
   .over { position: absolute; ${placeCss(i)} text-align: center; pointer-events: none; font-size: ${i.height > i.width ? "5.6cqw" : `${((5.6 * i.height) / i.width).toFixed(2)}cqw`}; }
   .cap { display: inline-block; font-family: var(--sans); font-weight: 700; line-height: 1.18; color: #fff; text-wrap: balance; } .cap:empty { display: none; }
@@ -156,60 +158,63 @@ export function transcriptPage(i: TranscriptPageInput): string {
   .cap.pop { font-size: 1.3em; text-transform: uppercase; -webkit-text-stroke: 0.16em #0a0c14; paint-order: stroke fill; }
   .cap.plain { text-shadow: 0 0.04em 0.1em rgb(0 0 0 / 0.75), 0 0 0.7em rgb(0 0 0 / 0.7); }
   .cap:not(.plain) .lit { color: ${esc(i.accent)}; } .cap .later { opacity: 0; }
-  fieldset { margin: 16px 0 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } legend { padding: 0; margin-bottom: 10px; font-weight: 500; }
-  fieldset label { position: relative; display: grid; gap: 2px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
-  fieldset label:has(input:checked) { border-color: var(--text); background: var(--surface); } fieldset label:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
-  fieldset input { position: absolute; opacity: 0; } fieldset b { margin-top: 6px; font-weight: 500; font-size: 14px; } fieldset i { font-style: normal; font-size: 12px; line-height: 1.35; color: var(--muted); }
-  .sample { display: grid; place-items: center; height: 56px; border-radius: 7px; background: linear-gradient(135deg, #59606b, #2f3a4c); font-size: 19px; }
-  ol { list-style: none; margin: 0; padding: 0; }
-  li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; align-items: start; padding: 3px 6px; border-radius: 10px; } li.now { background: var(--surface); }
-  .at { min-height: 40px; padding: 0; border: 0; background: none; color: var(--muted); font: 400 12px/1 var(--mono); cursor: pointer; } .at:hover { color: var(--text); }
-  li input { width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); font: 400 16px/1.4 var(--sans); }
-  li input:hover { border-color: var(--border); } li input:focus { outline: 0; border-color: var(--text); background: var(--bg); } li.changed input { border-color: #55554d; }
-  .doubt { padding: 0 11px 6px; font-size: 13px; color: #f0b85a; } li.changed .doubt { display: none; }
-  li .gone { padding: 0 11px 6px; font-size: 13px; color: var(--muted); } .gone button, .whole, .all, .take { min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text); font: 500 13px/1 var(--sans); white-space: nowrap; cursor: pointer; } .gone button { margin-left: 6px; } :is(.gone button, .whole, .all, .take):hover { border-color: var(--muted); }
-  li.out input { text-decoration: line-through; color: var(--muted); }
+
   /* What is written, or what is said: two things to change, never mixed. */
-  .switch { max-width: 460px; margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface); } .switch button { min-height: 40px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 500 15px/1 var(--sans); cursor: pointer; } .switch button[aria-selected="true"] { background: #34342f; color: var(--text); } .switch span { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .means { margin: 0 6px 14px; font-size: 14px; color: var(--muted); } [role="tabpanel"][hidden] { display: none; }
-  #cut ol li { grid-template-columns: 62px minmax(0, 1fr) auto; padding: 3px 6px; } #cut .at { min-height: 36px; } #cut ol :is(.at, .whole) { translate: 0 2px; } .words { padding: 4px 0; font-size: 16px; line-height: 1.75; } .whole { margin-top: 2px; border-color: transparent; color: var(--muted); } li.out .whole { color: var(--text); }
-  #cut ol { user-select: none; -webkit-user-select: none; } .w { padding: 3px 1px; border: 0; border-radius: 5px; background: none; color: var(--text); font: inherit; } button.w { cursor: pointer; user-select: none; -webkit-user-select: none; } button.w:hover { background: #34342f; }
-  .p { min-height: 26px; padding: 0 9px; border: 1px dashed #55554d; border-radius: 999px; background: none; color: var(--muted); font: 400 12px/1 var(--mono); cursor: pointer; user-select: none; -webkit-user-select: none; } .p:hover { color: var(--text); border-color: var(--muted); }
-  .w.idea { box-shadow: inset 0 -2px #f0b85a; } .p.idea { border-color: #f0b85a; } .w.struck, .p.struck { color: #8a8981; text-decoration: line-through; text-decoration-color: var(--danger); text-decoration-thickness: 2px; box-shadow: none; } .p.struck { border-color: var(--danger); }
-  .ideas { margin: 0 0 18px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; } .ideas h2 { font: 500 16px/1.3 var(--sans); letter-spacing: 0; } .ideas > p { margin-top: 2px; font-size: 14px; color: var(--muted); }
-  .ideas details { position: relative; margin: 12px 0 0; } .ideas summary { display: flex; align-items: center; gap: 6px; min-height: 36px; width: auto; padding-right: 110px; font: 400 14px/1 var(--sans); color: var(--text); } .ideas summary::before { content: ""; width: 6px; height: 6px; margin: 0 4px 0 2px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; rotate: -45deg; } .ideas details[open] summary::before { rotate: 45deg; } .ideas summary::-webkit-details-marker { display: none; } .ideas summary b { font-weight: 500; } .ideas summary span { color: var(--muted); }
-  .all { position: absolute; right: 0; top: 2px; } .ideas details:not([open]) .all { display: inline-block; } .ideas ul { list-style: none; margin: 0; padding: 0; } .ideas li { grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; padding: 4px 0; font-size: 15px; } .ideas li p { overflow-wrap: anywhere; color: #c9c8c1; } .ideas s { color: var(--text); text-decoration-color: #f0b85a; text-decoration-thickness: 2px; } .ideas li.taken s { text-decoration-color: var(--danger); } .take { min-width: 76px; } .take[aria-pressed="true"] { color: var(--muted); }
-  .hear { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer; } .hear svg { width: 14px; height: 14px; fill: currentColor; } .hear:hover { background: #34342f; }
-  .cutting fieldset { display: none; } @media (hover: none) { .mouse { display: none; } }
-  .bar { position: sticky; bottom: 16px; z-index: 2; margin-top: 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 12px 12px 12px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.45); }
-  .bar p { font-size: 14px; color: var(--muted); } .bar p.bad { color: var(--danger); }
-  .bar button, .copy button { flex: none; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--text); color: var(--bg); font: 500 15px/1 var(--sans); cursor: pointer; } .bar button:disabled { opacity: 0.4; cursor: default; }
-  button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-  .copy { margin-top: 16px; display: grid; gap: 10px; justify-items: start; } .copy[hidden] { display: none; } .copy textarea { width: 100%; min-height: 120px; padding: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: 400 13px/1.5 var(--mono); }
-  @media (max-width: 820px) { main { padding: 24px 16px 32px; } .both { grid-template-columns: minmax(0, 1fr); gap: 24px; } .watch { position: static; } .screen { width: min(100%, calc(62svh * ${(i.width / i.height).toFixed(4)})); } h1 { font-size: 30px; }
-    .cutting .watch { position: sticky; top: 0; z-index: 3; margin: 0 -16px; padding: 8px 16px; background: var(--bg); } .cutting .screen { min-width: 0; width: min(100%, calc(28svh * ${(i.width / i.height).toFixed(4)})); } .switch { max-width: none; }
-    #cut ol li { grid-template-columns: 44px minmax(0, 1fr) auto; } #cut .at { min-height: 40px; } .whole { margin: 0; } .words { padding: 2px 0; line-height: 2.2; } .w { padding: 6px 2px; } .p { min-height: 34px; } :is(.gone button, .whole, .all, .take) { min-height: 40px; } .hear { width: 40px; height: 40px; } .ideas li { grid-template-columns: 40px minmax(0, 1fr) auto; } .switch button { min-height: 44px; } .bar { gap: 10px 12px; padding-left: 14px; } .bar button { padding: 0 16px; } }
-  /* In a sheet over the draft, which has its name and its way back. */
-  .in-sheet :is(h1, .back) { display: none; } .in-sheet main { padding: 20px 24px 24px; } .in-sheet .concept { margin-top: 0; font-size: 15px; } .in-sheet .switch { margin-top: 16px; } .in-sheet .both { margin-top: 20px; gap: 28px; } .in-sheet main { --wide: ${i.height > i.width ? "300px" : "420px"} !important; }
-  @media (max-width: 820px) { .in-sheet main { padding: 16px; } }
-</style><script>if (parent !== window) document.documentElement.classList.add("in-sheet");</script></head><body><main style="--wide: ${i.height > i.width ? "340px" : "560px"}">
-  <form id="choice" novalidate>
-  <header><a class="back" hidden>Back to the film</a><h1>Check the captions</h1><p class="concept">This is what is said in your video. Correct how it is written, or cut what you don't want in the video.${unsure ? ` ${unsure === 1 ? "One word was" : `${String(unsure)} words were`} hard to hear: look at the lines that say so.` : ""}</p>${i.others?.length ? `<p class="note">Other videos: ${i.others.map((o) => `<a href="${esc(o.href)}">${esc(o.label)}</a>`).join(", ")}</p>` : ""}</header>
+  .switch { display: inline-flex; gap: 2px; margin: 0 4px 12px; padding: 3px; border-radius: 9px; background: var(--well); } .tool .switch button { min-height: 32px; padding: 0 14px; border-radius: 7px; color: var(--muted); } .tool .switch button[aria-selected="true"] { background: var(--key); color: var(--text); } .switch span { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .means { padding: 4px 6px 10px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .lines ol { list-style: none; margin: 0; padding: 0; }
+  .lines ol li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px; align-items: start; padding: 2px; border-radius: 9px; } .lines li.now { background: var(--well); }
+  .tool .at { min-height: 36px; padding: 0; color: var(--muted); font: 400 13px/1 var(--sans); font-variant-numeric: tabular-nums; }
+  .lines li input { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--text); font: 400 15px/1.45 var(--sans); }
+  .lines li input:hover { background: var(--well); } .tool .lines li input:focus { outline: 0; border-color: var(--you); background: var(--well); } .lines li.changed .at { color: var(--you); }
+  .doubt { padding: 0 11px 6px; font-size: 13px; color: #bdbcb4; } li.changed .doubt { display: none; }
+  .lines li .gone { padding: 0 11px 6px; font-size: 13px; color: var(--muted); } .gone .key { margin-left: 6px; }
+  .lines li.out input { text-decoration: line-through; color: var(--muted); }
+  #cut ol li { grid-template-columns: 48px minmax(0, 1fr) auto; } #cut ol { user-select: none; -webkit-user-select: none; } .words { padding: 4px 0; font-size: 15px; line-height: 1.85; } .tool .whole { margin: 4px 4px 0 0; } .tool .whole:not(:hover) { background: none; color: var(--muted); } .lines li.out .whole { color: var(--text); }
+  .tool .w { padding: 2px 1px; border-radius: 5px; font: inherit; } .tool button.w { user-select: none; -webkit-user-select: none; } .tool button.w:hover { background: var(--key); }
+  .tool .p { min-height: 24px; padding: 0 8px; border-radius: 7px; background: var(--well); color: var(--muted); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; } .tool .p:hover { background: var(--key); color: var(--text); }
+  /* What could go is only underlined. What they strike is theirs, so it has their color. */
+  .tool .w.idea { border-radius: 0; box-shadow: inset 0 -1.5px #94938b; } .p.idea { box-shadow: 0 0 0 1px #94938b; } .tool :is(.w, .p).struck { color: #94938b; text-decoration: line-through; text-decoration-color: var(--you); text-decoration-thickness: 2px; box-shadow: none; }
+
+  .tool .ideas { margin-bottom: 12px; } .ideas h2 { padding: 2px 6px 0; font: 500 14px/1.4 var(--sans); letter-spacing: 0; } .ideas > p { padding: 0 6px; font-size: 13px; color: var(--muted); }
+  .ideas details { position: relative; margin: 8px 0 0; } .ideas summary { display: flex; align-items: center; gap: 6px; min-height: 32px; width: auto; padding: 0 100px 0 6px; font: 400 13px/1 var(--sans); color: var(--text); } .ideas summary::before { content: ""; width: 5px; height: 5px; margin: 0 4px 0 2px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; rotate: -45deg; } .ideas details[open] summary::before { rotate: 45deg; } .ideas summary::-webkit-details-marker { display: none; } .ideas summary b { font-weight: 500; } .ideas summary span { color: var(--muted); }
+  .tool .all { position: absolute; right: 6px; top: 2px; } .ideas ul { list-style: none; margin: 0; padding: 0 6px 0 2px; border-radius: 9px; background: var(--well); } .ideas li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 5px 0 5px 4px; font-size: 14px; line-height: 1.45; } .ideas li p { overflow-wrap: anywhere; color: #bdbcb4; } .ideas s { color: var(--text); text-decoration-color: #94938b; text-decoration-thickness: 2px; } .ideas li.taken s { text-decoration-color: var(--you); } .take { min-width: 72px; } .tool .take[aria-pressed="true"] { background: none; color: var(--muted); } .hear svg { fill: currentColor; stroke: none; }
+
+  /* The side: how they look while they are read, and what is gone while it is cut. */
+  .tool fieldset { margin: 0; min-width: 0; border: 0; display: grid; gap: 6px; } fieldset h2 { padding: 2px 2px 4px; font: 500 14px/1.4 var(--sans); letter-spacing: 0; }
+  .look { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px; border-radius: 9px; background: var(--well); cursor: pointer; transition: box-shadow 140ms var(--out), background-color 140ms ease; }
+  .look:has(input:checked) { background: #1b2130; box-shadow: 0 0 0 2px var(--pick); } .look:has(input:focus-visible) { outline: 2px solid #6ea2ff; outline-offset: 3px; }
+  .look input { position: absolute; opacity: 0; } .look b { display: block; font-weight: 500; font-size: 14px; line-height: 1.35; } .look i { font-style: normal; font-size: 13px; line-height: 1.35; color: var(--muted); }
+  .sample { display: grid; place-items: center; height: 52px; border-radius: 6px; background: linear-gradient(135deg, #59606b, #2f3a4c); font-size: 18px; }
+  .tool.cutting fieldset, .tool:not(.cutting) :is(.mine, .blank) { display: none; }
+  .tool .screen + p { margin-top: 8px; }
+  @media (hover: none) { .mouse { display: none; } } @media (hover: hover) { .look:not(:has(input:checked)):hover { background: var(--key); } }
+  @media (max-width: 1240px) { .both { grid-template-columns: minmax(0, ${i.height > i.width ? "240px" : "0.8fr"}) minmax(0, 1fr); } }
+  @media (max-width: 819px) { .both { grid-template-columns: minmax(0, 1fr); } .watch { position: static; } .screen { width: min(100%, calc(56svh * ${(i.width / i.height).toFixed(4)})); }
+    .cutting .watch { position: sticky; top: 0; z-index: 3; margin: 0 -12px; padding: 8px 12px; background: var(--bg); } .cutting .screen { min-width: 0; width: min(100%, calc(28svh * ${(i.width / i.height).toFixed(4)})); }
+    .switch { display: flex; margin: 0 0 12px; } .tool .switch button { flex: 1; min-height: 44px; } .lines li input { min-height: 44px; font-size: 16px; } .tool .at { min-height: 44px; } .words { line-height: 2.3; } .tool .w { padding: 6px 2px; } .tool .p { min-height: 34px; } .tool .whole { margin: 0; height: 44px; } .ideas li { grid-template-columns: 44px minmax(0, 1fr) auto; } .ideas summary { min-height: 44px; } .tool .all { top: 0; } }
+  /* On the draft's own table, which has its name and its way back. */
+  .in-sheet :is(.bar, .question h2) { display: none; } .in-sheet .tool.choice { padding-top: 8px; } .in-sheet .question { padding-top: 0; } .in-sheet .question p { margin-top: 0; } @media (max-width: 819px) { .in-sheet .tool.choice { padding-top: 12px; } }
+</style><script>if (parent !== window) document.documentElement.classList.add("in-sheet");</script></head><body>
+  <form id="choice" novalidate><div class="tool choice">
+  <header class="bar"><h1>${esc(i.name)}</h1><p>Captions, ${secs(i.seconds)}</p>${stepsHtml(i.apps ? "Draft" : "Material")}<a class="key back" hidden>Back to the film</a></header>
+  <main class="table"><header class="question"><h2>Check the captions</h2><p>This is what is said in your video. Correct how it is written, or cut what you don't want in the video.${unsure ? ` ${unsure === 1 ? "One word was" : `${String(unsure)} words were`} hard to hear: look at the lines that say so.` : ""}</p></header>
+  ${i.others?.length ? `<p class="others">Other videos: ${i.others.map((o) => `<a href="${esc(o.href)}">${esc(o.label)}</a>`).join(", ")}</p>` : ""}
   <div class="switch" role="tablist" aria-label="What to change"><button type="button" role="tab" id="tab-write" aria-controls="write" aria-selected="true">Captions</button><button type="button" role="tab" id="tab-cut" aria-controls="cut" aria-selected="false" tabindex="-1">Cut the video${i.proposals?.length ? `<span aria-label="${String(i.proposals.length)} ideas">${String(i.proposals.length)}</span>` : ""}</button></div>
   <div class="both">
-    <div class="watch">
-      <div class="screen"><video src="${esc(i.clip)}" controls playsinline preload="auto"></video><div class="over"><span class="cap"></span></div></div>
-      <fieldset><legend>How they look</legend>${styles}</fieldset>
-    </div>
+    <div class="watch"><div class="screen"><video src="${esc(i.clip)}" controls playsinline preload="auto"></video><div class="over"><span class="cap"></span></div></div></div>
     <div>
-      <div id="write" role="tabpanel" aria-labelledby="tab-write"><p class="means">Changes only what is written. Empty a line and it has no caption: the video still says it.</p><ol>${rows}</ol></div>
-      <div id="cut" role="tabpanel" aria-labelledby="tab-cut" hidden><p class="means">${i.timed === "word" ? "Click a word to strike it<span class='mouse'>, or drag over several</span>. What you strike leaves the video, picture and sound." : "Cut a line and it leaves the video, picture and sound."} Play the video to hear it without them.</p>${ideas(i)}<ol>${cutList(i)}</ol></div>
-      <div class="copy" hidden><textarea readonly aria-label="Your captions, to paste in the chat"></textarea><button type="button">Copy</button></div>
-      <div class="bar"><p role="status">Click a time to hear that line.</p><button type="submit">Send to your agent</button></div>
+      <div id="write" role="tabpanel" aria-labelledby="tab-write"><div class="card lines"><p class="means">Changes only what is written. Empty a line and it has no caption: the video still says it.</p><ol>${rows}</ol></div></div>
+      <div id="cut" role="tabpanel" aria-labelledby="tab-cut" hidden>${ideas(i)}<div class="card lines"><p class="means">${i.timed === "word" ? "Click a word to strike it<span class='mouse'>, or drag over several</span>. What you strike leaves the video, picture and sound." : "Cut a line and it leaves the video, picture and sound."} Play the video to hear it without them.</p><ol>${cutList(i)}</ol></div></div>
     </div>
-  </div>
-  </form>
-</main>
+  </div></main>
+  <aside class="notes" aria-label="Your captions"><div class="stack">
+    <fieldset class="card" aria-label="How they look"><h2>How they look</h2>${styles}</fieldset>
+    <div class="card blank"><b>Nothing is cut</b>What you strike is listed here, and you can put it back.</div><ol class="mine" aria-label="Cut from the video"></ol>
+    </div><div class="foot card"><div class="head"><span class="face" aria-hidden="true">${"<i></i>".repeat(9)}</span><p class="who"><b>Your agent</b> <span class="doing">is waiting for you</span></p></div><p class="said" role="status"></p>
+      <div class="copy" hidden><textarea readonly aria-label="Your captions, to paste in the chat"></textarea><button type="button" class="key">Copy</button></div>
+      <div class="feet"><p class="sum" aria-live="polite"></p><button class="key main send">Send</button></div></div></aside>
+  </div></form>
 <script>
 (() => {
   const SRC = ${JSON.stringify(i.src).replaceAll("<", "\\u003c")}, TIMED = ${JSON.stringify(i.timed)};
@@ -217,12 +222,12 @@ export function transcriptPage(i: TranscriptPageInput): string {
   const LONG = ${String(i.seconds)}, CUTS = ${JSON.stringify(i.cuts ?? [])}, IDEAS = ${JSON.stringify(i.proposals ?? [])}, VERSION = ${JSON.stringify(i.version)};
   const stretches = ${stretches.toString()};
   const form = document.getElementById("choice"), video = form.querySelector("video"), cap = form.querySelector(".over .cap");
-  const rows = [...form.querySelectorAll("#write li")], fields = rows.map((r) => r.querySelector("input")), send = form.querySelector(".bar button"), said = form.querySelector(".bar p"), copy = form.querySelector(".copy");
+  const rows = [...form.querySelectorAll("#write li")], fields = rows.map((r) => r.querySelector("input")), tool = form.querySelector(".tool"), send = form.querySelector(".send"), said = form.querySelector(".said"), copy = form.querySelector(".copy");
   const lines = [...form.querySelectorAll("#cut ol li")], marks = [...form.querySelectorAll("#cut .w")], gaps = [...form.querySelectorAll("#cut .p")];
   // The draft it was opened from: its address is always its last version's.
   const from = new URLSearchParams(location.search).get("back") || "", back = form.querySelector(".back");
   if (/^[0-9a-f]{32}$/.test(from)) { back.href = "../" + from + "/"; back.hidden = false; }
-  for (const a of form.querySelectorAll("header .note a")) a.search = "?back=" + (back.hidden ? "" : from);
+  for (const a of form.querySelectorAll(".others a")) a.search = "?back=" + (back.hidden ? "" : from);
   const was = LINES.map((l) => l.map((w) => w.text).join(" "));
   const words = (t) => t.split(/\\s+/).filter(Boolean);
   const WORDS = LINES.flat(), START = []; LINES.reduce((n, l, k) => { START[k] = n; return n + l.length; }, 0);
@@ -240,7 +245,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
   const cutNow = () => JSON.stringify([[...gone].sort((a, b) => a - b), [...hush].sort((a, b) => a - b)]);
 
   // What isn't sent yet stays through a reload, and through a new draft.
-  const key = "mgv-captions-" + SRC;
+  const key = "cutside-captions-" + SRC;
   let base = { lines: fields.map((f) => f.value), cut: cutNow(), style: style(), out: CUTS };
   const save = () => {
     const kept = { v: VERSION };
@@ -259,15 +264,30 @@ export function transcriptPage(i: TranscriptPageInput): string {
     }
   } catch {}
 
-  const say = (t, bad) => { said.textContent = t; said.className = bad ? "bad" : ""; };
+  const say = (t, bad) => { said.textContent = t; said.className = bad ? "said bad" : "said"; };
   let outs = [];
   const amount = (n) => n.toFixed(1) + " s";
   const total = () => outs.reduce((n, [a, b]) => n + b - a, 0);
   const tell = () => {
-    if (gone.size === WORDS.length) say("That cuts everything that is said. Keep something.", true);
-    else if (outs.length) say("Cut " + amount(total()) + ". The video goes from " + amount(LONG) + " to " + amount(LONG - total()) + ".");
-    else say("Click a time to hear that line.");
+    const fixed = fields.filter((f, k) => words(f.value).join(" ") !== was[k]).length;
+    form.querySelector(".sum").textContent = outs.length ? amount(LONG) + " to " + amount(LONG - total()) : fixed ? fixed + (fixed > 1 ? " lines" : " line") + " corrected" : "As they were heard";
+    form.querySelector(".doing").textContent = "is waiting for you"; tool.classList.remove("sent");
+    if (gone.size === WORDS.length) say("That cuts everything that is said. Keep something.", true); else say("");
     send.disabled = gone.size === WORDS.length;
+  };
+  // Each stretch that goes, in the order it would be heard.
+  const showCuts = () => {
+    const list = form.querySelector(".mine"), blank = form.querySelector(".blank");
+    blank.hidden = outs.length > 0;
+    list.replaceChildren(...outs.map(([a, b], k) => {
+      const mine = WORDS.flatMap((w, n) => inside((w.from + w.to) / 2, [[a, b]]) ? [n] : []), still = gaps.map((g) => Number(g.dataset.p)).filter((n) => { const [x, y] = gap(n); return inside((x + y) / 2, [[a, b]]); });
+      const li = document.createElement("li"), num = document.createElement("span"), what = document.createElement("div"), t = document.createElement("b"), i = document.createElement("i"), x = document.createElement("button");
+      li.className = "card"; num.className = "num"; num.textContent = String(k + 1);
+      t.textContent = mine.length ? mine.map((n) => marks[n].textContent).join(" ") : "A pause"; i.textContent = amount(b - a) + ", at " + amount(a);
+      x.type = "button"; x.className = "key small only bare"; x.innerHTML = ${JSON.stringify(CROSS)}; x.title = "Put it back"; x.setAttribute("aria-label", "Put back " + t.textContent);
+      x.onclick = () => { for (const n of mine) gone.delete(n); for (const n of still) hush.delete(n); cutChanged(); };
+      what.append(t, i); li.append(num, what, x); return li;
+    }));
   };
   const taken = (p) => p.words.length ? p.words.every((n) => gone.has(n)) : hush.has(p.pause) || (gone.has(p.pause - 1) && gone.has(p.pause));
   const ideaWords = new Set(IDEAS.flatMap((p) => p.words)), ideaGaps = new Set(IDEAS.map((p) => p.pause));
@@ -280,7 +300,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
       lines[k].querySelector(".whole").textContent = all ? "Put back" : "Cut line";
       const note = r.querySelector(".gone"); note.hidden = !out.length;
       if (out.length) {
-        const b = document.createElement("button"); b.type = "button"; b.textContent = "Put back"; b.onclick = () => { for (const n of mine) gone.delete(n); cutChanged(); };
+        const b = document.createElement("button"); b.type = "button"; b.className = "key small"; b.textContent = "Put back"; b.onclick = () => { for (const n of mine) gone.delete(n); cutChanged(); };
         note.replaceChildren(all ? "Cut from the video." : "Cut from the video: " + out.map((n) => WORDS[n].text).join(" ") + ".", b);
       }
       // As they corrected it, when it is word for word.
@@ -294,7 +314,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
   const cutChanged = () => {
     // As it came, until they change it.
     outs = cutNow() === base.cut ? base.out : stretches(WORDS, [...gone], [...hush], LONG);
-    mark(); tell(); save(); paint();
+    mark(); showCuts(); tell(); save(); paint();
   };
   const take = (p, on) => {
     for (const n of p.words) if (on) gone.add(n); else gone.delete(n);
@@ -340,7 +360,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
   rows.forEach((r, k) => {
     r.querySelector(".at").onclick = () => hearLine(k); lines[k].querySelector(".at").onclick = () => hearLine(k);
     fields[k].onfocus = () => { if (video.paused) video.currentTime = LINES[k][0].from + 0.01; };
-    fields[k].oninput = () => { mark(); paint(); save(); };
+    fields[k].oninput = () => { mark(); tell(); paint(); save(); };
     // Enter goes on to the next line: it doesn't send what isn't finished.
     fields[k].onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); (fields[k + 1] || send).focus(); } };
     lines[k].querySelector(".whole").onclick = () => {
@@ -395,12 +415,12 @@ export function transcriptPage(i: TranscriptPageInput): string {
   const tabs = [...form.querySelectorAll("[role=tab]")];
   const view = (cutting) => {
     tabs.forEach((t, j) => { const on = Boolean(j) === cutting; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; document.getElementById(t.getAttribute("aria-controls")).hidden = !on; });
-    form.classList.toggle("cutting", cutting);
+    tool.classList.toggle("cutting", cutting);
   };
   tabs.forEach((t, j) => { t.onclick = () => view(j === 1); t.onkeydown = (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { view(j === 0); tabs[1 - j].focus(); } }; });
 
-  form.addEventListener("change", () => { paint(); save(); });
-  if (parent !== window) addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) parent.postMessage("mgv:close", location.origin); });
+  form.addEventListener("change", (e) => { if (e.target.name === "style") tell(); paint(); save(); });
+  if (parent !== window) addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) parent.postMessage("cutside:close", location.origin); });
   const offer = (body) => {
     copy.hidden = false; const box = copy.querySelector("textarea");
     box.value = "Captions of " + body.src + ", style " + body.style + ":\\n" + body.lines.map((l, k) => (k + 1) + ". " + (l || "(no caption, keep the video)")).join("\\n") + "\\n\\nCut from the video, in seconds: " + (body.cuts.map(([a, b]) => a.toFixed(2) + " to " + b.toFixed(2)).join(", ") || "nothing");
@@ -415,7 +435,7 @@ export function transcriptPage(i: TranscriptPageInput): string {
     send.disabled = true; say("Sending…");
     try {
       const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), answer = await r.json().catch(() => null);
-      if (r.ok && answer && answer.ok) { base = sent; save(); copy.hidden = true; say(outs.length ? "Sent. Your agent makes the film with these captions, and without what you cut." : "Sent. Your agent writes them on the film like this."); if (parent !== window) parent.postMessage("mgv:sent", location.origin); }
+      if (r.ok && answer && answer.ok) { base = sent; save(); copy.hidden = true; tool.classList.add("sent"); form.querySelector(".doing").textContent = "has your captions"; say(outs.length ? "Sent. Your agent makes the film with these captions, and without what you cut." : "Sent. Your agent writes them on the film like this."); if (parent !== window) parent.postMessage("cutside:sent", location.origin); }
       else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
     } catch { offer(body); } finally { send.disabled = false; }
   });

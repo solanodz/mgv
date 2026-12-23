@@ -1,22 +1,22 @@
-# mgv
+# Cutside
 
-[![CI](https://github.com/solanodz/mgv/actions/workflows/ci.yml/badge.svg)](https://github.com/solanodz/mgv/actions/workflows/ci.yml) [![mgv MCP server on Glama](https://glama.ai/mcp/servers/solanodz/mgv/badges/score.svg)](https://glama.ai/mcp/servers/solanodz/mgv)
+[![CI](https://github.com/solanodz/mgv/actions/workflows/ci.yml/badge.svg)](https://github.com/solanodz/mgv/actions/workflows/ci.yml) [![Cutside MCP server on Glama](https://glama.ai/mcp/servers/solanodz/mgv/badges/score.svg)](https://glama.ai/mcp/servers/solanodz/mgv)
 
 **Motion graphics films made from a web page, through your agent.** Give your agent a URL. It reads the page, you pick what the film says and how it moves, and the final render waits for your approval.
 
-<a href="https://mgv-films.vercel.app/films/mgv.mp4"><img src=".github/assets/mgv.gif" width="720" alt="The opening of mgv's own film: a wheel of films made from public pages turns under the line Motion graphics from your web page, then the word page comes apart in blue."></a>
+<a href="https://mgv-films.vercel.app/films/mgv.mp4"><img src=".github/assets/mgv.gif" width="720" alt="The opening of Cutside's own film: a wheel of films made from public pages turns under the line Motion graphics from your web page, then the word page comes apart in blue."></a>
 
-[Watch the film](https://mgv-films.vercel.app/films/mgv.mp4) (37 s, made with mgv from its own landing) · [Site](https://mgv-films.vercel.app) · [Examples](https://mgv-films.vercel.app/examples) · [Docs](https://mgv-films.vercel.app/docs)
+[Watch the film](https://mgv-films.vercel.app/films/mgv.mp4) (37 s, made with Cutside from its own landing) · [Site](https://mgv-films.vercel.app) · [Docs](https://mgv-films.vercel.app/docs)
 
-mgv (motion graphics videos) is an MCP server. The film is made from what the page already has: its words, colors, fonts, pictures, videos and components, redrawn to move. It works with Claude Code, Cursor, Codex, VS Code and Claude Desktop.
+Cutside is an MCP server that keeps you between every frame. It was called mgv before. The film is made from what the page already has: its words, colors, fonts, pictures, videos and components, redrawn to move. It works with Claude Code, Cursor, Codex, VS Code and Claude Desktop.
 
 ## Use it with your agent
 
 With Node 22.6 or later, install the browser it renders with (about 140 MB, once) and add it to Claude Code:
 
 ```bash
-npx -y @solanodz/mgv setup
-claude mcp add mgv -- npx -y @solanodz/mgv
+npx -y cutside setup
+claude mcp add cutside -- npx -y cutside
 ```
 
 For Cursor, VS Code, Codex and Claude Desktop, see [the package's README](apps/agent/package/README.md).
@@ -24,13 +24,13 @@ For Cursor, VS Code, Codex and Claude Desktop, see [the package's README](apps/a
 Then give your agent a URL and ask for a film:
 
 ```text
-Use mgv to make a motion graphics film from https://your-site.com
+Use Cutside to make a motion graphics film from https://your-site.com
 ```
 
 If your agent can't ask you to approve, do it in a terminal after looking at the draft:
 
 ```bash
-npx @solanodz/mgv approve <name>
+npx cutside approve <name>
 ```
 
 ### From this repository
@@ -48,7 +48,7 @@ node apps/agent/scripts/setup.ts   # the browser it renders with, about 140 MB, 
 ```json
 {
   "mcpServers": {
-    "mgv": { "command": "node", "args": ["/path/to/this/repo/apps/agent/scripts/mcp.ts"] }
+    "cutside": { "command": "node", "args": ["/path/to/this/repo/apps/agent/scripts/mcp.ts"] }
   }
 }
 ```
@@ -85,7 +85,7 @@ flowchart LR
 - The checks don't compare every word on screen with the page. Read the draft before you approve it.
 - A film is code your agent wrote, and it runs in a browser on your machine with network access. Use it with an agent and pages you trust.
 - Taking a video apart (a person from their background) uses the models built into macOS 14 or later. On Windows, Linux and older Macs it uses [MODNet](https://github.com/ZHKKKe/MODNet) and [EdgeTAM](https://github.com/facebookresearch/EdgeTAM) (both Apache 2.0), downloaded once (67 MB): slower, with rougher edges, and objects have to be pointed at. People come out cleaner than things everywhere, and what was behind them is a soft guess.
-- Approval stops an agent that works through mgv's tools. It can't stop a program with full access to your files.
+- Approval stops an agent that works through Cutside's tools. It can't stop a program with full access to your files.
 
 ## Repository
 
@@ -93,7 +93,7 @@ flowchart LR
 apps/
   agent/     The MCP server and the npm package
   studio/    The Remotion project everything renders from, and the sound effects
-  docs/      The site: landing, examples and docs
+  docs/      The site: landing and docs
 packages/
   render/    Reading pages, playing and measuring films, drafts and renders
   video/     The kit films are written with, the frame checks and the video components
@@ -109,7 +109,7 @@ scenes/      Example scenes
 
 ```bash
 pnpm check                              # format, lint, types, build and tests
-pnpm --filter @repo/agent test:package  # packs mgv, installs it in an empty folder and makes a draft
+pnpm --filter @repo/agent test:package  # packs Cutside, installs it in an empty folder and makes a draft
 ```
 
 CI runs both.
@@ -118,7 +118,7 @@ CI runs both.
 
 [MIT](LICENSE), for the code in this repository. It doesn't cover:
 
-- **The example films** in `apps/docs/public/films`. They were made as demos from each brand's public pages. The brands' names, marks, words and pictures belong to them, and mgv is not affiliated with or endorsed by them. The same goes for the agents' logos in `apps/docs/public/agents`.
+- **The example films** in `apps/docs/public/films`. They were made as demos from each brand's public pages. The brands' names, marks, words and pictures belong to them, and Cutside is not affiliated with or endorsed by them. The same goes for the agents' logos in `apps/docs/public/agents`.
 - **The pictures** in `apps/docs/public/acme`, under the [Unsplash License](https://unsplash.com/license), with their backgrounds extended: [chair](https://unsplash.com/photos/9xnnEpX6HAA) by Jake Nackos, [lamp](https://unsplash.com/photos/MSUXmdgq8nc) by ObjectType RAW and [vase](https://unsplash.com/photos/K54IPnU6FAM) by Yordan Stoyanov.
 - **The sound effects** in `apps/studio/public/sfx`, from SFX Kit by Wyzowl: [CC0](apps/studio/public/sfx/LICENSE).
 - **[Remotion](https://www.remotion.dev)**, which renders the films. It is free for individuals and small teams; some companies need [a license](https://www.remotion.dev/license).

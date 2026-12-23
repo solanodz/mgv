@@ -806,7 +806,7 @@ export function measureCodeFrame(
       rule: "material",
       item: path.length > 60 ? `${path.slice(0, 57)}…` : path,
       message:
-        "is not from the page's extraction: use the page's own pictures and videos (mgv:brand's asset()), or draw it in code.",
+        "is not from the page's extraction: use the page's own pictures and videos (cutside:brand's asset()), or draw it in code.",
       box,
     });
   }

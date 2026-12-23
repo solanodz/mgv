@@ -35,11 +35,11 @@ import {
 import { choicePages } from "../src/choice-server.ts";
 import { saveTranscriptChoice } from "../src/transcript.ts";
 
-process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
+process.env.CUTSIDE_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
 const FILM = `import { AbsoluteFill } from "remotion";
-import { Rise } from "mgv:kit";
-import { colors, asset } from "mgv:brand";
+import { Rise } from "cutside:kit";
+import { colors, asset } from "cutside:brand";
 export const meta = { durationInFrames: 60, fps: 30, width: 1920, height: 1080 };
 export const beats = [{ id: "claim", from: 0, to: 60 }];
 export default function Film() {
@@ -265,12 +265,15 @@ describe("a film written as code", () => {
   });
 
   // An import nothing uses is dropped by TypeScript before it is resolved: harmless.
-  it("still compiles a film that imports by the names from before the tool was mgv", async () => {
-    const { ref } = setup();
-    const entry = join(mkdtempSync(join(tmpdir(), "mgv-old-")), "film.tsx");
-    writeFileSync(entry, FILM.replaceAll("mgv:", "gtv:"));
-    expect(await compileFilm(entry, ref, "acme")).toMatchObject({ ok: true });
-  });
+  it.each(["mgv:", "gtv:"])(
+    "still compiles a film that imports from %s, as the tool was named before",
+    async (old) => {
+      const { ref } = setup();
+      const entry = join(mkdtempSync(join(tmpdir(), "cutside-old-")), "film.tsx");
+      writeFileSync(entry, FILM.replaceAll("cutside:", old));
+      expect(await compileFilm(entry, ref, "acme")).toMatchObject({ ok: true });
+    },
+  );
 
   it("refuses an import the host doesn't lend, with where it is", async () => {
     const { workDir, ref } = setup();

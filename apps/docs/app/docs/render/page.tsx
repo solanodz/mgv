@@ -53,8 +53,8 @@ export default function Render() {
               <P>
                 When you send your notes, the agent gets each one with its moment, or its stretch of
                 the film, what you pointed at and pictures of it. The next draft shows your notes
-                again, each with what was done, or why it wasn&apos;t. Sending notes never approves
-                the film.
+                again, each with what was done, or why it wasn&apos;t, and Ask again opens a new one
+                at the same moment. Sending notes never approves the film.
               </P>
               <P>
                 Or tell the agent in the chat, as often as you like. Each change is a new draft,
@@ -79,7 +79,7 @@ export default function Render() {
                 film&apos;s name back.
               </P>
               <Block label="terminal" lang="sh" copy>
-                {"npx @solanodz/mgv approve <name>"}
+                {"npx cutside approve <name>"}
               </Block>
               <Note>
                 You approve a version. If the film changes after your yes, you are asked again.

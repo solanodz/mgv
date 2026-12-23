@@ -1,4 +1,4 @@
-// The kit a film written as code may import as "mgv:kit": what every hand-made film rewrites
+// The kit a film written as code may import as "cutside:kit": what every hand-made film rewrites
 // otherwise. None of it is required: a film that imports nothing from here is as welcome.
 import { Audio } from "@remotion/media";
 import { SOUND_IDS, type SoundId } from "@repo/schema";

@@ -273,6 +273,7 @@ export async function codeSheet({
             layers,
             n.moved,
             beats.find((b) => b.id === n.beat?.id),
+            size,
           ),
         }
       : n,
@@ -680,7 +681,6 @@ export async function codeSketches({
     proposalPage({
       name,
       message,
-      madeIn: seconds,
       faces,
       beats: beats.map((b) => ({
         id: b.id,
@@ -692,7 +692,7 @@ export async function codeSketches({
           return {
             id: w.id,
             title: w.title,
-            idea: w.moves.join(" "),
+            idea: w.moves.map((m) => (/[.!?…]$/.test(m.trim()) ? m : `${m}.`)).join(" "),
             style: "motion graphics",
             structure: "",
             ...size,

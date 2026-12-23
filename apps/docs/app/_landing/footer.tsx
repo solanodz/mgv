@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { LiveLogo } from "./live-logo";
-import { column } from "./ui";
+import { FooterWord } from "./footer-word";
+import { Action, Arrow } from "./ui";
 
 const REPO = "https://github.com/solanodz/mgv";
 
@@ -8,15 +8,15 @@ const groups = [
   {
     name: "Product",
     links: [
-      ["/#how", "How it works"],
-      ["/examples", "Examples"],
-      ["/#start", "Set up"],
+      ["/docs", "How it works"],
+      ["/docs/pieces", "Pieces"],
+      ["/docs/setup", "Set up"],
     ],
   },
   {
     name: "Docs",
     links: [
-      ["/docs", "Overview"],
+      ["/docs/render", "Asking for changes"],
       ["/docs/sketches", "How it moves"],
       ["/docs/checks", "What is checked"],
     ],
@@ -25,37 +25,37 @@ const groups = [
     name: "Open source",
     links: [
       [REPO, "GitHub"],
-      ["https://www.npmjs.com/package/@solanodz/mgv", "npm"],
+      ["https://www.npmjs.com/package/cutside", "npm"],
       [`${REPO}/blob/main/LICENSE`, "MIT license"],
     ],
   },
 ] as const;
 
+const about = "Videos made from your page and your own footage, with the agent you already use.";
+
 /**
- * The end of every page: the idea once more, in the hero's own type and two inks, beside the mark,
- * which only moves under a pointer. Under it, everywhere else there is to go.
+ * The end of every page: the idea once more with the way in, everywhere else there is to go, and
+ * the mark and the name in the hero's pixels, standing on the last line.
  */
 export function Footer() {
   return (
-    <footer className="border-t border-border">
-      <div
-        className={`${column} flex flex-col gap-16 pt-16 pb-12 sm:gap-24 sm:pt-24 sm:pb-16 lg:gap-32`}
-      >
-        <div className="flex flex-col-reverse items-start justify-between gap-10 sm:flex-row sm:items-center">
-          <p className="font-display text-[clamp(30px,11.2vw,44px)] leading-[0.98] font-bold tracking-[-0.04em] text-text sm:text-[60px] lg:text-[88px]">
-            <span className="block">Your page already</span>
-            has a film in it.
+    <footer className="overflow-clip border-t border-border bg-surface-raised">
+      <div className="flex flex-col gap-12 px-4 pt-12 pb-10 sm:px-8 sm:pt-16 lg:flex-row lg:justify-between lg:gap-20 lg:pb-16">
+        <div className="flex flex-col items-start gap-6">
+          <p className="font-display text-[32px] leading-[1.02] font-bold tracking-[-0.035em] text-text sm:text-[40px]">
+            <span className="block">Your agent makes it.</span>
+            You’re in between.
           </p>
-          <LiveLogo size={168} className="size-16 sm:size-28 lg:size-[168px]" />
+          <p className="max-w-[34ch] text-body text-pretty text-muted">{about}</p>
+          <Action href="/#start">
+            Make a video <Arrow />
+          </Action>
         </div>
 
         <nav
           aria-label="Footer"
-          className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[1fr_repeat(3,168px)]"
+          className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[repeat(3,136px)] lg:pt-2 xl:grid-cols-[repeat(3,160px)]"
         >
-          <p className="max-w-[30ch] text-body text-pretty text-muted max-lg:col-span-full">
-            Motion graphics films made from a web page, through your own agent.
-          </p>
           {groups.map((g) => (
             <div key={g.name} className="flex flex-col gap-3">
               <p className="text-small text-subtle">{g.name}</p>
@@ -64,7 +64,7 @@ export function Footer() {
                   <li key={href}>
                     <Link
                       href={href}
-                      className="hit text-label text-muted transition-colors duration-(--duration-fast) ease-out hover:text-text"
+                      className="hit text-label text-text underline decoration-transparent underline-offset-4 transition-[text-decoration-color] duration-(--duration-fast) ease-out hover:decoration-text"
                     >
                       {label}
                     </Link>
@@ -75,6 +75,7 @@ export function Footer() {
           ))}
         </nav>
       </div>
+      <FooterWord />
     </footer>
   );
 }

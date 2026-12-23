@@ -10,7 +10,7 @@ import {
   type OffthreadVideoProps,
 } from "remotion";
 
-/** What "mgv:brand" gives as `cuts`, by video. */
+/** What "cutside:brand" gives as `cuts`, by video. */
 export type VideoCuts = {
   src: string;
   /** The video's sound, silent in every cut and with its edges softened; null with nothing cut. */

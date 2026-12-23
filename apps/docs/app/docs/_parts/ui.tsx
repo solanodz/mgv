@@ -9,7 +9,7 @@ export function Sub({ id, children }: { id?: string; children: ReactNode }) {
   return (
     <h3
       id={id}
-      className={`${heading} mt-3 scroll-mt-28 text-[18px] leading-tight tracking-[-0.01em] text-text`}
+      className={`${heading} mt-3 scroll-mt-28 text-[21px] leading-tight tracking-[-0.03em] text-text`}
     >
       {children}
     </h3>
@@ -107,5 +107,7 @@ export function List({ items }: { items: readonly ReactNode[] }) {
 
 /** A remark that matters more than the text around it. */
 export function Note({ children }: { children: ReactNode }) {
-  return <p className="border-l-2 border-pop pl-4 text-body text-pretty text-text">{children}</p>;
+  return (
+    <p className="border-l-[3px] border-pick pl-5 text-body text-pretty text-text">{children}</p>
+  );
 }

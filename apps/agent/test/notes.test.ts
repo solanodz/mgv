@@ -24,7 +24,7 @@ import {
   type ToolContext,
 } from "../src/tools.ts";
 
-process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
+process.env.CUTSIDE_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
 const STAMP = "0123456789abcdef";
 const NEWER = "ffffffffffffffff";

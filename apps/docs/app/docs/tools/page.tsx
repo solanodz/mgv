@@ -5,7 +5,7 @@ import { C, Defs, P, To } from "../_parts/ui";
 
 export const metadata: Metadata = {
   title: "MCP tools",
-  description: "Every tool mgv gives an agent: what it takes and what it returns.",
+  description: "Every tool Cutside gives an agent: what it takes and what it returns.",
 };
 
 type Tool = { name: string; takes: readonly string[]; does: ReactNode; returns: ReactNode };
@@ -206,7 +206,7 @@ export default function ToolsReference() {
           body: (
             <P>
               No tool approves a film. You do, in your agent&apos;s window or with{" "}
-              <C>npx @solanodz/mgv approve &lt;name&gt;</C>. See{" "}
+              <C>npx cutside approve &lt;name&gt;</C>. See{" "}
               <To href="/docs/render">Draft and final video</To>.
             </P>
           ),

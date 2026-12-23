@@ -22,7 +22,7 @@ import {
   type Said,
 } from "../src/transcript.ts";
 
-process.env.MGV_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
+process.env.CUTSIDE_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
 
 /** Words said one after another, a third of a second each. */
 const say = (text: string, from = 0): Said[] =>
@@ -31,7 +31,7 @@ const texts = (lines: Said[][]) => lines.map((l) => l.map((w) => w.text).join(" 
 const SRC = "footage/talk-1a2b3c4d.mp4";
 
 function setup() {
-  const workDir = mkdtempSync(join(tmpdir(), "mgv-said-"));
+  const workDir = mkdtempSync(join(tmpdir(), "cutside-said-"));
   const ref = join(workDir, ".references", "acme");
   mkdirSync(join(ref, "footage"), { recursive: true });
   writeFileSync(join(ref, SRC), "a video");

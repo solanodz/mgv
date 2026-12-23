@@ -21,7 +21,7 @@ import { bundle } from "@remotion/bundler";
 import { build } from "esbuild";
 import { runTool } from "./run.ts";
 
-const VERSION = "0.3.2";
+const VERSION = "0.4.0";
 const agent = join(dirname(fileURLToPath(import.meta.url)), "..");
 const root = join(agent, "..", "..");
 const studio = join(root, "apps", "studio");
@@ -158,14 +158,14 @@ writeFileSync(
   join(pkg, "package.json"),
   JSON.stringify(
     {
-      name: "@solanodz/mgv",
+      name: "cutside",
       version: VERSION,
       // Its name in the official MCP registry, which checks it against server.json.
-      mcpName: "io.github.solanodz/mgv",
+      mcpName: "io.github.solanodz/cutside",
       description:
         "Motion graphics films made from your own web page, through your agent: an MCP server that reads the page, checks every film against rules and renders only after a person approves.",
       type: "module",
-      bin: { mgv: "cli.js" },
+      bin: { cutside: "cli.js" },
       files: ["cli.js", "cutter.js", ...RUNTIME, "cutout-macos", "render", "ideas", "LICENSE.md"],
       engines: { node: ">=22.6" },
       dependencies: external,
@@ -195,4 +195,4 @@ for (const file of readdirSync(pkg, { recursive: true, encoding: "utf8" })) {
     throw new Error(`${file} still names a folder of this machine (${root}).`);
 }
 runTool("npm", ["pack", "--pack-destination", agent], { cwd: pkg, stdio: "inherit" });
-console.log(`Packed ${join(agent, `solanodz-mgv-${VERSION}.tgz`)}`);
+console.log(`Packed ${join(agent, `cutside-${VERSION}.tgz`)}`);

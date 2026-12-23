@@ -1,7 +1,8 @@
 // The material page: after the brief, before the story. Everything the page has that a film can
 // show (its components, the graphics it moves, its videos and pictures) laid out for the person,
 // who picks what goes in the film. The story is told only with what they picked.
-import { baseCss, esc } from "./page.js";
+import { choicePage, pickHtml } from "./choice.js";
+import { esc } from "./page.js";
 
 export type MaterialShown = {
   /** How the agent names it: a component's name, or the file of a picture or video. */
@@ -23,133 +24,77 @@ export type MaterialPageInput = {
   faces: boolean;
 };
 
-const KIND: Record<MaterialShown["kind"], string> = {
-  component: "Component",
-  video: "Moving",
-  image: "Picture",
+const KIND: Record<MaterialShown["kind"], { one: string; all: string }> = {
+  video: { one: "Moving", all: "What moves" },
+  component: { one: "Component", all: "Components" },
+  image: { one: "Picture", all: "Pictures" },
 };
 
+const css = `
+  .kind + .kind { margin-top: 28px; } .kind > h3 { display: flex; gap: 6px; padding: 0 4px 10px; font: 500 14px/1.4 var(--sans); letter-spacing: 0; text-transform: none; } .kind > h3 span { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 12px; }
+  .tool .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: 10px 8px; align-items: end; padding: 8px; }
+  .item .look { grid-column: 1 / -1; aspect-ratio: 4 / 3; display: grid; place-items: center; padding: 10px; overflow: hidden; min-height: 0; }
+  .item .look :is(img, video) { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 6px; } .item .look video { width: 100%; height: 100%; } .item .none { color: var(--muted); font-size: 13px; }
+  .item .about { min-width: 0; padding: 0 4px 2px; align-self: center; } .item .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 1.4; }
+  @media (max-width: 819px) { .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .tool .item { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; } }`;
+
 export function materialPage(i: MaterialPageInput): string {
-  const items = i.items
-    .map((m) => {
-      const look = m.clip
-        ? `<video src="${esc(m.clip)}" ${m.picture ? `poster="${esc(m.picture)}"` : ""} muted loop playsinline autoplay preload="metadata" aria-label="${esc(m.label)}"></video>`
-        : m.picture
-          ? `<img src="${esc(m.picture)}" alt="${esc(m.label)}" loading="lazy">`
-          : `<span class="none">No picture</span>`;
-      return `<label class="item" data-id="${esc(m.id)}">
-      <div class="look">${look}</div>
-      <div class="about">
-        <p class="meta">${KIND[m.kind]} · ${esc(m.size)}</p>
-        <p class="label">${esc(m.label)}</p>
-      </div>
-      <input type="checkbox" name="picked" value="${esc(m.id)}" aria-label="${esc(`${KIND[m.kind]}: ${m.label}`)}">
-      <span class="tick" aria-hidden="true">In the film</span>
-    </label>`;
-    })
-    .join("");
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(i.name)}: what goes in the film</title>
-<style>
-  ${baseCss(i.faces)}
-  .items { margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
-  .item { position: relative; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; cursor: pointer; transition: border-color 160ms ease, background-color 160ms ease; }
-  .item:has(input:checked) { border-color: var(--text); background: var(--surface); }
-  .look { aspect-ratio: 4 / 3; display: grid; place-items: center; padding: 16px; background: var(--surface); }
-  .look img, .look video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
-  .none { font: 400 13px/1.5 var(--mono); color: var(--muted); }
-  .about { padding: 14px 16px 0; }
-  .meta { font: 400 12px/1.5 var(--mono); color: var(--muted); }
-  .label { margin-top: 4px; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .item input { position: absolute; opacity: 0; pointer-events: none; }
-  .tick { align-self: flex-start; margin: 14px 16px 16px; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; font: 500 13px/1 var(--sans); transition: border-color 160ms ease, transform 160ms ease; }
-  .item:has(input:checked) .tick { border-color: var(--text); background: var(--text); color: var(--bg); }
-  .item:has(input:focus-visible) { outline: 1px solid var(--text); outline-offset: 3px; }
-  .item:active .tick { transform: scale(0.97); }
-  @media (hover: hover) { .item:hover { border-color: var(--muted); } }
-  .own { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--border); }
-  .own textarea { display: block; width: 100%; max-width: 70ch; min-height: 88px; margin-top: 16px; padding: 12px 14px; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: 400 16px/1.5 var(--sans); }
-  .own textarea:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }
-  .bar { position: sticky; bottom: 16px; z-index: 2; margin-top: 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 12px 12px 12px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.45); }
-  .say { min-width: 0; flex: 1 1 280px; }
-  .sum { font: 400 13px/1.5 var(--mono); color: var(--muted); }
-  .said { margin-top: 2px; font: 400 13px/1.5 var(--sans); } .said:empty { display: none; } .said.bad { color: var(--danger); }
-  .bar button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--text); color: var(--bg); font: 500 15px/1 var(--sans); cursor: pointer; transition: transform 160ms ease, opacity 160ms ease; }
-  .bar button:active { transform: scale(0.97); }
-  .bar button:disabled { opacity: 0.4; cursor: default; transform: none; }
-  .bar button:focus-visible { outline: 1px solid var(--text); outline-offset: 3px; }
-  .copy { margin-top: 16px; display: grid; gap: 10px; max-width: 70ch; } .copy[hidden] { display: none; }
-  .copy textarea { min-height: 72px; padding: 12px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: 400 13px/1.5 var(--mono); }
-  .copy button { justify-self: start; min-height: 44px; padding: 0 18px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--text); font: 500 14px/1 var(--sans); cursor: pointer; }
-  @media (max-width: 820px) { main { padding: 40px 20px 80px; } h1 { font-size: 34px; } }
-  @media (prefers-reduced-motion: reduce) { .item, .tick, .bar button { transition: none; } .look video { display: none; } }
-</style></head><body><main>
-  <form id="choice" novalidate>
-  <header>
-    <h1>What goes in the film?</h1>
-    <p class="concept">${String(i.items.length)} things ${esc(i.name)} shows, as the film can use them. Pick what the film is made of: the story is told only with what you pick, and the page's own words.</p>
-    <p class="note">The film says: ${esc(i.angle)}</p>
-  </header>
-  <section class="items">${items}</section>
-  <section class="own">
-    <h2>Anything else?</h2>
-    <p class="note">Optional. What you want it to lead with, or what of the page is missing here.</p>
-    <textarea name="note" maxlength="300" aria-label="Anything else about the material"></textarea>
-    <div class="copy" hidden><textarea readonly aria-label="Your choice, to paste in the chat"></textarea><button type="button">Copy</button></div>
-  </section>
-  <div class="bar"><div class="say"><p class="sum" aria-live="polite">Pick what goes in the film to send it.</p><p class="said" role="status"></p></div><button type="submit" disabled>Send to your agent</button></div>
-  </form>
-</main>
-<script>
-  const form = document.getElementById("choice");
-  const send = form.querySelector(".bar button");
-  const sum = form.querySelector(".sum");
-  const said = form.querySelector(".said");
-  const copy = form.querySelector(".copy");
-  const picked = () => [...form.querySelectorAll('input[name="picked"]:checked')].map((x) => x.value);
-  form.addEventListener("change", () => {
-    const p = picked();
-    send.disabled = p.length === 0;
-    sum.textContent = p.length ? p.length + " picked for the film" : "Pick what goes in the film to send it.";
-  });
-  const offer = (body) => {
-    copy.hidden = false;
-    const text = copy.querySelector("textarea");
-    text.value = "Material: " + body.picked.join(", ") + "." + (body.note ? " " + body.note : "");
-    copy.querySelector("button").onclick = async () => {
-      text.select();
-      try { await navigator.clipboard.writeText(text.value); said.textContent = "Copied. Paste it to your agent in the chat."; } catch { said.textContent = "Select the text and copy it."; }
-    };
-    said.className = "said";
-    said.textContent = "This page can't reach your agent now. Copy your choice and paste it in the chat.";
+  const item = (m: MaterialShown) => {
+    const look = m.clip
+      ? `<video src="${esc(m.clip)}" ${m.picture ? `poster="${esc(m.picture)}"` : ""} muted loop playsinline preload="metadata" aria-label="${esc(m.label)}"></video>`
+      : m.picture
+        ? `<img src="${esc(m.picture)}" alt="${esc(m.label)}">`
+        : `<span class="none">No picture</span>`;
+    return `<article class="card option whole item" data-id="${esc(m.id)}">
+      <div class="well look">${look}</div>
+      <div class="about"><p class="label" title="${esc(m.label)}">${esc(m.label)}</p><p class="tag-line">${esc(m.size)}</p></div>
+      ${pickHtml(`<input type="checkbox" name="picked" value="${esc(m.id)}" data-label="${esc(m.label)}" data-about="${esc(`${KIND[m.kind].one}, ${m.size}`)}"${m.picture ? ` data-image="${esc(m.picture)}"` : ""} aria-label="${esc(`${KIND[m.kind].one}: ${m.label}`)}">`, "Use")}
+    </article>`;
   };
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const p = picked();
-    if (!p.length) return;
-    const note = form.elements.note.value.trim();
-    const body = { picked: p, ...(note ? { note } : {}) };
-    if (!location.protocol.startsWith("http")) return offer(body);
-    send.disabled = true;
-    said.className = "said";
-    said.textContent = "Sending…";
-    try {
-      const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const answer = await r.json().catch(() => null);
-      if (r.ok && answer && answer.ok) {
-        copy.hidden = true;
-        said.textContent = "Sent. Your agent tells the story with what you picked.";
-      } else {
-        said.className = "said bad";
-        said.textContent = answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.";
-      }
-    } catch {
-      offer(body);
-    } finally {
-      send.disabled = picked().length === 0;
-    }
+  const kinds = (Object.keys(KIND) as MaterialShown["kind"][])
+    .map((kind) => ({ kind, own: i.items.filter((m) => m.kind === kind) }))
+    .filter(({ own }) => own.length > 0)
+    .map(
+      ({ kind, own }) =>
+        `<section class="kind"><h3>${KIND[kind].all} <span>${String(own.length)}</span></h3><div class="items">${own.map(item).join("")}</div></section>`,
+    )
+    .join("");
+  return choicePage({
+    name: i.name,
+    title: "what goes in the film",
+    step: "Material",
+    meta: `${String(i.items.length)} things on the page`,
+    question: "What goes in the film?",
+    help: "<p>Everything the page has that a film can show. The story is told only with what you pick, and the page's own words.</p>",
+    table: kinds,
+    css,
+    says: i.angle,
+    blank: {
+      title: "Nothing picked yet",
+      text: "Click what you want to see in the film. It is listed here as you pick it.",
+    },
+    own: {
+      name: "note",
+      label: "Anything else?",
+      help: "Optional. What to lead with, or what of the page is missing here.",
+      most: 300,
+    },
+    script,
+    faces: i.faces,
   });
-</script>
-</body></html>`;
 }
+
+const script = `
+    // In the order they were picked, as they are listed.
+    let order = [];
+    const box = (id) => [...form.querySelectorAll('input[name="picked"]')].find((x) => x.value === id);
+    const page = {
+      sent: "Sent. Your agent tells the story with what you picked.",
+      picked: (x) => { order = order.filter((id) => id !== x.value); if (x.checked) order.push(x.value); },
+      drop: (id) => { const x = box(id); x.checked = false; page.picked(x); },
+      picks: () => order.map((id) => { const x = box(id), d = x.dataset; return { id, title: d.label, about: d.about, image: d.image, clip: x.closest(".item").querySelector("video") }; }),
+      state: () => ({ ready: order.length > 0, sum: order.length ? order.length + " picked" : "Pick one or more" }),
+      body: () => { const note = form.elements.note.value.trim(); return { picked: order, ...(note ? { note } : {}) }; },
+      words: (b) => "Material: " + b.picked.join(", ") + "." + (b.note ? " " + b.note : ""),
+    };`;

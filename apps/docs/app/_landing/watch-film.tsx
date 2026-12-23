@@ -28,7 +28,7 @@ export function WatchFilm() {
       </button>
       <dialog
         ref={dialog}
-        aria-label="mgv, the film"
+        aria-label="Cutside, the film"
         className="film-dialog"
         onClose={() => video.current?.pause()}
         onClick={(e) => {
@@ -71,7 +71,7 @@ export function WatchFilm() {
             controls
             playsInline
             preload="none"
-            aria-label="The mgv film, 37 seconds, with sound"
+            aria-label="The Cutside film, 37 seconds, with sound"
             className="aspect-video w-full rounded-[14px] bg-[#000000] object-cover shadow-[0_0_0_1px_rgb(255_255_255/0.16)] sm:rounded-[24px]"
           />
         </div>

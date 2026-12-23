@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 };
 
 const shape = `import { AbsoluteFill, useCurrentFrame } from "remotion";
-import { Rise, progress, place, lerpRect, INOUT, MOVE } from "mgv:kit";
-import { colors, type } from "mgv:brand";
+import { Rise, progress, place, lerpRect, INOUT, MOVE } from "cutside:kit";
+import { colors, type } from "cutside:brand";
 
 export const meta = { durationInFrames: 750, fps: 30, width: 1920, height: 1080 };
 
@@ -77,13 +77,13 @@ export default function Film() {
           body: (
             <>
               <P>
-                Four modules: <C>react</C>, <C>remotion</C>, <C>mgv:brand</C> and <C>mgv:kit</C>.
-                Anything else is refused when the film compiles, with its line.
+                Four modules: <C>react</C>, <C>remotion</C>, <C>cutside:brand</C> and{" "}
+                <C>cutside:kit</C>. Anything else is refused when the film compiles, with its line.
               </P>
               <Defs
                 items={[
                   [
-                    "mgv:brand",
+                    "cutside:brand",
                     <>
                       Your page: <C>colors</C>, <C>type</C> with its fonts already loaded,{" "}
                       <C>radius</C>, <C>components</C>, <C>files</C>, and <C>asset()</C> for the
@@ -91,7 +91,7 @@ export default function Film() {
                     </>,
                   ],
                   [
-                    "mgv:kit",
+                    "cutside:kit",
                     <>
                       Helpers: easings, <C>progress</C>, <C>mix</C>, <C>lerpRect</C>, <C>place</C>,{" "}
                       <C>useEnter</C>, <C>Rise</C>, <C>pop</C>, <C>Sound</C> and <C>Drawn</C>. None

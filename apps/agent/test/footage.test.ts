@@ -9,7 +9,7 @@ import { materialOf } from "../src/material.ts";
 import { addVideo, separateVideo, type ToolContext } from "../src/tools.ts";
 
 function setup() {
-  const workDir = mkdtempSync(join(tmpdir(), "mgv-footage-"));
+  const workDir = mkdtempSync(join(tmpdir(), "cutside-footage-"));
   const ref = join(workDir, ".references", "acme");
   mkdirSync(ref, { recursive: true });
   writeFileSync(

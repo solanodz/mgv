@@ -110,7 +110,7 @@ export function layersLook(v: Layers): string {
   const width = Math.round((height * v.width) / v.height / 2) * 2;
   const cells = 2 + v.subjects.length;
   return `import { AbsoluteFill, OffthreadVideo } from "remotion";
-import { asset } from "mgv:brand";
+import { asset } from "cutside:brand";
 export const meta = { durationInFrames: ${String(Math.max(1, Math.round(v.seconds * 30) - 2))}, fps: 30, width: ${String(width * cells)}, height: ${String(height)} };
 const cells = ${JSON.stringify([v.src, v.back, ...v.subjects.map((s) => s.file)])};
 export default function Look() {

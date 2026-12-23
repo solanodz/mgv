@@ -8,11 +8,13 @@ import type { HTTPRequest, Page } from "puppeteer-core";
  * holds would come back to the agent as the page's text.
  *
  * A person working on their own site can allow local addresses for this process by setting
- * MGV_ALLOW_LOCAL=1 in the server's environment (their MCP config, not the agent).
+ * CUTSIDE_ALLOW_LOCAL=1 in the server's environment (their MCP config, not the agent).
  */
 export const allowLocal = () =>
-  // GOOD_TASTE_ALLOW_LOCAL is its name from before the tool was mgv.
-  (process.env.MGV_ALLOW_LOCAL ?? process.env.GOOD_TASTE_ALLOW_LOCAL) === "1";
+  // MGV_ALLOW_LOCAL and GOOD_TASTE_ALLOW_LOCAL are its names from before the tool was Cutside.
+  (process.env.CUTSIDE_ALLOW_LOCAL ??
+    process.env.MGV_ALLOW_LOCAL ??
+    process.env.GOOD_TASTE_ALLOW_LOCAL) === "1";
 
 const v4 = (ip: string) => ip.split(".").map(Number) as [number, number, number, number];
 

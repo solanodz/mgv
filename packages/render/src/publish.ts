@@ -12,24 +12,24 @@ import {
 import { esc } from "./page.js";
 
 export const publishCss = `
-  .bar .goes { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-left: 4px; padding: 0 12px; border: 1px solid var(--line); white-space: nowrap; } .bar .goes svg { width: 12px; height: 12px; }
-  .where { position: fixed; inset: var(--y, 60px) auto auto var(--x, 12px); margin: 0; width: 320px; max-width: 100vw; padding: 16px; border: 0; border-radius: 14px; background: #1c1c19; color: var(--text); box-shadow: 0 0 0 1px #3a3a35, 0 2px 6px rgb(0 0 0 / 0.25), 0 18px 48px rgb(0 0 0 / 0.42); }
-  .where h2 { font-size: 15px; line-height: 1.3; } .where p { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--muted); }
-  .where ul { list-style: none; margin: 10px -8px; padding: 0; } .where label { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-radius: 8px; font-size: 14px; cursor: pointer; }
-  .where input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--pick); cursor: pointer; } .where .see { margin: 0 -8px; } .where .see:has(:disabled) { color: var(--muted); cursor: default; }
-  .covers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 8px; } .covers svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .bar .goes svg { width: 12px; height: 12px; }
+  .where { position: fixed; inset: var(--y, 60px) auto auto var(--x, 12px); margin: 0; width: 320px; max-width: 100vw; border: 0; color: var(--text); } .tool .where { padding: 14px; box-shadow: var(--hand); }
+  .where h2 { font: 500 14px/1.4 var(--sans); letter-spacing: 0; } .where p { margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .where ul { list-style: none; margin: 10px 0; padding: 4px; } .where label { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 7px; font-size: 14px; cursor: pointer; }
+  .where input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--pick); cursor: pointer; } .where .see { padding: 0 12px; } .where .see:has(:disabled) { color: var(--muted); cursor: default; }
+  .covers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 14px; } .covers svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .covers path { fill: rgb(10 12 20 / 0.42); fill-rule: evenodd; stroke: none; } .covers path + path { fill: none; stroke: rgb(255 255 255 / 0.75); stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
   .covers span { position: absolute; padding: 0 8px; color: #fff; font: 500 11px/1.3 var(--sans); text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
-  @media (hover: hover) { .where label:hover:not(:has(:disabled)) { background: #262622; } }
-  @media (max-width: 819px) { .bar h1 { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bar { gap: 6px; } .tool .bar > :is(.goes, .caps, .see-rest) { margin-left: 0; min-height: 44px; padding: 0 10px; } .covers { border-radius: 0; }
-    .where { inset: auto 0 0; width: 100%; border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } .where label { min-height: 48px; font-size: 16px; } .where::backdrop { background: rgb(0 0 0 / 0.4); } }`;
+  @media (hover: hover) { .where label:hover:not(:has(:disabled)) { background: var(--key); } }
+  @media (max-width: 819px) { .covers { border-radius: 0; }
+    .where { inset: auto 0 0; width: 100%; border-radius: 14px 14px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } .where label { min-height: 48px; font-size: 16px; } .where::backdrop { background: rgb(0 0 0 / 0.4); } }`;
 
 /** The control, for the bar, and what it opens. */
 export const publishHtml = () => ({
-  button: `<button type="button" class="goes" popovertarget="where" hidden><span>Publish to</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>`,
-  panel: `<div class="where" id="where" popover role="dialog" aria-label="Where you will publish it">
+  button: `<button type="button" class="key goes" popovertarget="where" hidden><span>Publish to</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>`,
+  panel: `<div class="where card" id="where" popover role="dialog" aria-label="Where you will publish it">
     <h2>Where will you publish it?</h2><p>Optional. Apps cover part of the film with their buttons and text.</p>
-    <ul>${PUBLISH_APP_IDS.map((id) => `<li><label><input type="checkbox" value="${id}">${esc(publishApps[id].name)}</label></li>`).join("")}</ul>
+    <ul class="well">${PUBLISH_APP_IDS.map((id) => `<li><label><input type="checkbox" value="${id}">${esc(publishApps[id].name)}</label></li>`).join("")}</ul>
     <label class="see"><input type="checkbox" class="seen">Show what they cover</label>
     <p>Approximate, and only on this page. An app can cover less or more on each phone.</p>
   </div>`,
@@ -54,7 +54,7 @@ export const publishScript = (i: {
     // ── Where it will be published: theirs to say or not, and kept until it is sent.
     const AREAS = ${JSON.stringify(areasFor(i.width, i.height))};
     const goes = tool.querySelector(".goes"), where = tool.querySelector(".where"), boxes = [...where.querySelectorAll("li input")], seen = where.querySelector(".seen");
-    const WHERE = "mgv-publish-" + ${JSON.stringify(i.name).replaceAll("<", "\\u003c")}, HIDE = "mgv-covers-off";
+    const WHERE = "cutside-publish-" + ${JSON.stringify(i.name).replaceAll("<", "\\u003c")}, HIDE = "cutside-covers-off";
     let toldApps = ${JSON.stringify(knownApps(i.apps))}, apps = toldApps, covers = null;
     try { const kept = JSON.parse(sessionStorage.getItem(WHERE)); if (Array.isArray(kept) && AREAS[kept.join()]) apps = kept; } catch {}
     try { seen.checked = sessionStorage.getItem(HIDE) !== "1"; } catch { seen.checked = true; }

@@ -6,7 +6,7 @@ import { Heard } from "./cuts.js";
 import { Muted, Reading } from "./muted.js";
 import { PictureContext } from "./zoom.js";
 
-/** A video's layers, as "mgv:brand" gives them: every `src` is an address already. */
+/** A video's layers, as "cutside:brand" gives them: every `src` is an address already. */
 export type VideoLayers = {
   /** The video whole. */
   src: string;
@@ -125,7 +125,7 @@ export function Layered({
   const frame = useCurrentFrame();
   if (!video)
     throw new Error(
-      "<Layered> has no layers for that video: separate_video makes them, and mgv:brand's layers has them by the video's file.",
+      "<Layered> has no layers for that video: separate_video makes them, and cutside:brand's layers has them by the video's file.",
     );
   // Asked of code no one type-checks: without it the video would be apart all along.
   if ((during as [number, number] | undefined)?.[1] === undefined)

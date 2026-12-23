@@ -16,8 +16,8 @@ One TSX module, film.tsx (a sketch has the same shape, only shorter):
 
 \`\`\`tsx
 import { AbsoluteFill, useCurrentFrame, interpolate, Img, OffthreadVideo, Sequence } from "remotion";
-import { EXPO, MOVE, progress, mix, Rise, pop } from "mgv:kit";
-import { colors, type, asset, files, components } from "mgv:brand";
+import { EXPO, MOVE, progress, mix, Rise, pop } from "cutside:kit";
+import { colors, type, asset, files, components } from "cutside:brand";
 
 export const meta = { durationInFrames: 750, fps: 30, width: 1920, height: 1080 };
 // The person's story, beat by beat, then the ending: the ids of their beats, in order.
@@ -37,14 +37,14 @@ export default function Film() {
 It may import only these modules:
 - \`react\`;
 - \`remotion\`: AbsoluteFill, Sequence, Img, OffthreadVideo, Loop, interpolate, interpolateColors, Easing, spring, useCurrentFrame, useVideoConfig;
-- \`mgv:kit\`;
-- \`mgv:brand\`.
+- \`cutside:kit\`;
+- \`cutside:brand\`.
 
 Anything else is refused. Draw everything else yourself: with divs, CSS and inline SVG.
 
 Every frame is a pure function of \`useCurrentFrame()\`. Don't use timers, state that changes over time, Math.random or fetch.
 
-### mgv:brand
+### cutside:brand
 
 The page you are making the film of:
 - \`colors\`: \`{ ground, ink, headingInk, accent, grounds[], inks[] }\`. Use \`grounds\` and \`inks\` exactly as the page pairs them: text on a ground takes the ink the page sets on it.
@@ -57,7 +57,7 @@ The page you are making the film of:
 - \`cuts\`: what the person cut out of those same videos, by their file: \`cuts["footage/talk-1a2b3c4d.mp4"]\`. With nothing cut it is there too. See Cuts.
 - \`asset(path)\`: the address of a file of the extraction, such as \`asset("videos/abc.webm")\`, \`asset("footage/talk-1a2b3c4d.mp4")\` (a video the person gave), \`asset("components/card-ax6.png")\` or \`asset("logo.svg")\`. Every picture and video goes through \`asset\`.
 
-### mgv:kit
+### cutside:kit
 
 Helpers, none required:
 - Easings: \`EXPO\` (arriving), \`MOVE\` (crossing the frame), \`INOUT\`, \`OUT\`, \`IN\`, \`BACK\` (a small overshoot) and \`LINEAR\`.
@@ -181,7 +181,7 @@ On a vertical film, the person may say on the draft's page, or in the chat (choo
 \`<Captions>\` move by themselves. For your own words and drawings, \`useSafeArea()\` gives what is covered from each side, in the film's pixels, and 0 with no app: written with it from the start, a film follows whatever they choose later.
 
 \`\`\`tsx
-import { useSafeArea } from "mgv:kit";
+import { useSafeArea } from "cutside:kit";
 
 const safe = useSafeArea();
 // Where the film wants it, or lower when an app covers that.
@@ -201,8 +201,8 @@ const safe = useSafeArea();
 On the page of its captions, the person strikes words, lines and pauses of a video, and those stretches leave it: picture, sound, captions and all. They can do it, or undo it, at any moment. So every video with a transcript plays inside \`<WithCuts>\` from the first version, cut or not, and the film follows whatever they strike without being written again:
 
 \`\`\`tsx
-import { cutting, WithCuts, Captions, progress } from "mgv:kit";
-import { asset, captions, cuts } from "mgv:brand";
+import { cutting, WithCuts, Captions, progress } from "cutside:kit";
+import { asset, captions, cuts } from "cutside:brand";
 
 const SRC = "footage/talk-1a2b3c4d.mp4";
 // How long the video plays with nothing cut, in frames.

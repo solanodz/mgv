@@ -10,10 +10,6 @@ export const tile = "rounded-[20px] border border-border bg-surface sm:rounded-[
 /** Headings written on the page itself, in the same display face. */
 export const heading = "font-display font-bold";
 
-/** The title of a section: the hero's own voice, one step down. */
-export const title =
-  "font-display text-[clamp(34px,10vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance sm:text-[60px] lg:text-[80px]";
-
 /** Pill link. `solid` is the one main action on screen; `ghost` is everything else. */
 export function Action({
   href,

@@ -1,5 +1,7 @@
 import Link from "next/link";
-import type { Href } from "./pages";
+import { heading } from "../../_landing/ui";
+import { things, type Href } from "./pages";
+import { Thing } from "./thing";
 
 type Step = { who: "agent" | "person"; title: string; does: string; href: Href };
 
@@ -54,33 +56,35 @@ const steps: Step[] = [
   },
 ];
 
-/** From a URL to a video, as it happens: your steps marked in red, each a way to its page. */
+/** From a URL to a video, as it happens: your steps say so in blue, and each is a way to its page. */
 export function Path() {
   return (
-    <ol className="-mx-4 flex flex-col">
-      {steps.map((s, i) => (
-        <li key={s.href} className="relative">
+    <ol className="flex flex-col border-t border-border">
+      {steps.map((s) => (
+        <li key={s.href} className="border-b border-border">
           <Link
             href={s.href}
-            className="group grid grid-cols-[12px_minmax(0,1fr)] gap-x-4 rounded-[16px] px-4 py-3.5 transition-colors duration-(--duration-fast) ease-out hover:bg-surface"
+            className="grid grid-cols-[66px_minmax(0,1fr)] items-center gap-x-4 py-5 transition-colors duration-(--duration-fast) ease-out hover:bg-surface sm:grid-cols-[72px_minmax(0,1fr)_auto] sm:gap-x-7"
           >
-            <span
-              aria-hidden="true"
-              className={`mt-[7px] size-3 rounded-full ${
-                s.who === "person" ? "bg-pop" : "border-2 border-border-strong"
-              }`}
-            />
-            <span className="flex flex-col gap-0.5">
-              <span className="text-body-lg text-text">{s.title}</span>
+            <span className="grid justify-items-center">
+              <Thing make={things[s.href]} size={66} />
+            </span>
+            <span className="flex flex-col gap-1.5">
+              <span
+                className={`${heading} text-[21px] leading-tight tracking-[-0.03em] text-text sm:text-[25px]`}
+              >
+                {s.title}
+              </span>
               <span className="text-body text-pretty text-muted">{s.does}</span>
             </span>
-          </Link>
-          {i < steps.length - 1 && (
             <span
-              aria-hidden="true"
-              className="absolute top-[40px] -bottom-[14px] left-[21.5px] w-px bg-border"
-            />
-          )}
+              className={`w-fit rounded-full px-3 py-1 text-small max-sm:col-start-2 max-sm:mt-3 sm:mr-3 ${
+                s.who === "person" ? "bg-pick text-on-pick" : "border border-border text-subtle"
+              }`}
+            >
+              {s.who === "person" ? "You" : "Your agent"}
+            </span>
+          </Link>
         </li>
       ))}
     </ol>

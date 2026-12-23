@@ -70,7 +70,7 @@ describe("the sound around a cut", () => {
     expect(s[rate * 2]).toBe(20000);
   });
   it("is written as long as it was, and not at all for a video without sound", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mgv-sound-"));
+    const dir = mkdtempSync(join(tmpdir(), "cutside-sound-"));
     const wav = Buffer.alloc(44 + rate * 2);
     wav.write("RIFF", 0);
     wav.writeUInt32LE(36 + rate * 2, 4);

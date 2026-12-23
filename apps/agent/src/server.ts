@@ -54,7 +54,7 @@ import { SaidWord, TranscriptChoice } from "./transcript.ts";
 declare const PACKAGE_VERSION: string | undefined;
 
 /** What a client shows its agent about the server before any tool: the one way a film is made. */
-const INSTRUCTIONS = `mgv makes a promo film of a web page from that page's own material: its words, colors, faces, images, videos and components, and any video the person gives you for it. Nothing else goes in, no templates and no stock parts.
+const INSTRUCTIONS = `Cutside makes a promo film of a web page from that page's own material: its words, colors, faces, images, videos and components, and any video the person gives you for it. Nothing else goes in, no templates and no stock parts.
 
 The flow, always in this order:
 1. extract_reference with the page's URL. Read its guide: it says how a film is written.
@@ -74,7 +74,7 @@ A video of the person's (someone explaining the service, the product in use) goe
 
 A vertical film can keep its words out of what Instagram, TikTok or YouTube Shorts puts over it. The person chooses it on the draft's page, or not at all; when they say in the chat where they will publish it, record it with choose_publish. Never choose it for them.
 
-Ask the person whether they have a music track of their own, and which format they want (16:9 unless they say).`;
+Before you start, ask the person what they have not said yet: how long the film should be (around 30 seconds unless they say), which format they want (16:9 unless they say), and whether they have a music track of their own.`;
 
 const reply = (value: unknown) => ({
   // Compact: an agent's client caps what it shows from one call, and indentation counts.
@@ -139,7 +139,7 @@ function personAt(server: McpServer): Person {
 export function createServer(ctx: ToolContext): McpServer {
   const server = new McpServer(
     {
-      name: "mgv",
+      name: "cutside",
       // The package's version where it is built into one; the repo's own server has none.
       version: typeof PACKAGE_VERSION === "string" ? PACKAGE_VERSION : "0.0.0",
     },
@@ -524,7 +524,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "add_transcript",
     {
       description:
-        'Takes in what is said in a video of the material, for a film to write as captions and to move with. You transcribe it, with what this computer has, and give each word with its times; or the person gives a subtitle file (.srt, .vtt). mgv does not listen to the video. Opens a page in front of the person: the video plays with its captions, they correct the words, pick one of three looks, strike what they want cut out of the video (mgv offers its long pauses, fillers and repeats, and they take each or not), and press Send. Then call wait_for_choice with step "transcript". Given again, it replaces the one before and its corrections.',
+        'Takes in what is said in a video of the material, for a film to write as captions and to move with. You transcribe it, with what this computer has, and give each word with its times; or the person gives a subtitle file (.srt, .vtt). Cutside does not listen to the video. Opens a page in front of the person: the video plays with its captions, they correct the words, pick one of three looks, strike what they want cut out of the video (Cutside offers its long pauses, fillers and repeats, and they take each or not), and press Send. Then call wait_for_choice with step "transcript". Given again, it replaces the one before and its corrections.',
       inputSchema: {
         reference: z.string().describe("The extraction's name."),
         src: z
@@ -578,7 +578,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "separate_video",
     {
       description:
-        "Takes a video of the material apart: each person, and each thing that stands out, alone with transparency, and what is behind them with the hole filled in. A film can then put words or graphics behind a person (<Layered> in mgv:kit), or part the layers as the camera moves. Returns the subjects, the room each takes up, and a picture of the layers to look at. It works on this machine: on a Mac with macOS 14 or later it takes about five times the video's length; on Windows, Linux and older Macs twenty times or more, and the first time it downloads its models (67 MB), so tell the person before. There only people are found by themselves: give any object in things. The film still plays the video whole, and apart only in the frames that use it; on the draft the person can pick whoever is in it, move them, resize them or say what to change.",
+        "Takes a video of the material apart: each person, and each thing that stands out, alone with transparency, and what is behind them with the hole filled in. A film can then put words or graphics behind a person (<Layered> in cutside:kit), or part the layers as the camera moves. Returns the subjects, the room each takes up, and a picture of the layers to look at. It works on this machine: on a Mac with macOS 14 or later it takes about five times the video's length; on Windows, Linux and older Macs twenty times or more, and the first time it downloads its models (67 MB), so tell the person before. There only people are found by themselves: give any object in things. The film still plays the video whole, and apart only in the frames that use it; on the draft the person can pick whoever is in it, move them, resize them or say what to change.",
       inputSchema: {
         reference: z.string().describe("The extraction's name."),
         src: z
@@ -613,7 +613,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "get_film_craft",
     {
       description:
-        "How a film is written here, before any sketch: motion graphics in code, made of the page's own material. The file's shape, what mgv:brand and mgv:kit give, the craft (type as the lead, components redrawn to act, shapes and color, no cuts, rhythm), what the frames are checked for, and a worked example made by hand.",
+        "How a film is written here, before any sketch: motion graphics in code, made of the page's own material. The file's shape, what cutside:brand and cutside:kit give, the craft (type as the lead, components redrawn to act, shapes and color, no cuts, rhythm), what the frames are checked for, and a worked example made by hand.",
       inputSchema: {},
     },
     () => ({ content: [{ type: "text" as const, text: CRAFT }] }),

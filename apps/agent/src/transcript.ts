@@ -322,7 +322,7 @@ export function saveTranscriptChoice(
 export const isOut = (w: Said, cuts: Stretch[]) =>
   cuts.some(([from, to]) => (w.from + w.to) / 2 >= from && (w.from + w.to) / 2 < to);
 
-/** What "mgv:brand" gives a film as `cuts`, by video: each file is still to be an address. */
+/** What "cutside:brand" gives a film as `cuts`, by video: each file is still to be an address. */
 export const cutsFor = (dir: string) =>
   transcriptsIn(dir).map(({ src, chosen }) => {
     const out = chosen?.cuts ?? [];
@@ -369,7 +369,7 @@ export function captionAccent(color: string | null | undefined): string {
   return `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** What "mgv:brand" gives a film as `captions`: the words as the person left them, by video. */
+/** What "cutside:brand" gives a film as `captions`: the words as the person left them, by video. */
 export function captionsFor(
   dir: string,
   look: { font: string; weight: number; accent: string | null },

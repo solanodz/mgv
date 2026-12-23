@@ -26,7 +26,7 @@ const found = (text: string, after = 0, timed: "word" | "line" = "word") => {
   );
 };
 
-describe("what mgv proposes to cut", () => {
+describe("what Cutside proposes to cut", () => {
   it("is nothing from someone who just talks", () => {
     expect(found("We help you open a company. |0.5 It takes a week, no more.", 0.5)).toEqual([]);
   });
@@ -88,7 +88,7 @@ describe("the cuts as they are kept", () => {
     ).toBe(2.5);
   });
   it("have a sound of their own each, and the old ones go", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mgv-cuts-"));
+    const dir = mkdtempSync(join(tmpdir(), "cutside-cuts-"));
     mkdirSync(join(dir, "footage"));
     const made: string[] = [];
     const make = (_: string, __: unknown, out: string) => {

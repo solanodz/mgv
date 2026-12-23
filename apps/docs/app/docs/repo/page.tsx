@@ -4,7 +4,7 @@ import { Block, C, Defs, Note, P } from "../_parts/ui";
 
 export const metadata: Metadata = {
   title: "Packages and apps",
-  description: "The monorepo behind mgv, and how to run each part of it.",
+  description: "The monorepo behind Cutside, and how to run each part of it.",
 };
 
 export default function Repo() {
@@ -26,7 +26,7 @@ export default function Repo() {
                     The MCP server and the commands for people. <C>src/server.ts</C> declares the
                     tools, <C>src/craft.ts</C> is the guide to writing a film, and{" "}
                     <C>src/code.ts</C> compiles one. Its work is kept in <C>work/</C>.{" "}
-                    <C>scripts/pack.ts</C> builds the <C>mgv</C> package.
+                    <C>scripts/pack.ts</C> builds the <C>cutside</C> package.
                   </>,
                 ],
                 [
@@ -37,7 +37,7 @@ export default function Repo() {
                     fonts and the sound effects.
                   </>,
                 ],
-                ["apps/docs", "This site: the landing, the examples and these docs, in Next.js."],
+                ["apps/docs", "This site: the landing and these docs, in Next.js."],
               ]}
             />
           ),
@@ -60,8 +60,8 @@ export default function Repo() {
                   "@repo/video",
                   <>
                     What runs inside a frame: the host of a film written as code (<C>code.tsx</C>),{" "}
-                    <C>mgv:kit</C> (<C>code-kit.tsx</C>), the measuring (<C>code-inspect.ts</C>),
-                    and the renderer of JSON films.
+                    <C>cutside:kit</C> (<C>code-kit.tsx</C>), the measuring (<C>code-inspect.ts</C>
+                    ), and the renderer of JSON films.
                   </>,
                 ],
                 [
