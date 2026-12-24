@@ -49,7 +49,8 @@ export default function Film() {
             <>
               <P>
                 The agent writes it with <C>write_film_code</C> from the sketches you picked, in
-                your order, with the changes you asked for.
+                your order, with the changes you asked for. When you send notes, it sends only the
+                pieces of code that change, so a small note comes back sooner.
               </P>
               <Block label="film.tsx, for an invented page that rents boats" lang="tsx">
                 {shape}

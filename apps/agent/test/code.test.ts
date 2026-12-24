@@ -31,6 +31,8 @@ import {
   paths,
   renderBlockers,
   waitForNotes,
+  editCodeFilm,
+  proposeSketches,
   writeCodeFilm,
   addTranscript,
   captionsPage,
@@ -313,6 +315,61 @@ describe("sketches written as code", () => {
         { words: "Save both.", media: [] },
       ]),
     ).toBe(false);
+  });
+});
+
+describe("changing some of the sketches", () => {
+  const made = () => {
+    const { ctx, workDir, ref } = setup();
+    decided(workDir, ref);
+    const src = (id: string) =>
+      readFileSync(join(workDir, ".sketches", "acme", "src", `${id}.tsx`), "utf8");
+    // Nothing renders here: what matters is what reached the check.
+    const propose = (sketches: unknown, changes?: Parameters<typeof proposeSketches>[3]) =>
+      proposeSketches(ctx, "acme", sketches, changes);
+    return { workDir, src, propose };
+  };
+
+  it("needs them all first, and then takes only what changes", async () => {
+    const { src, propose } = made();
+    const change = { id: "claim-rises", edits: [{ find: "Save both.", replace: "Save time." }] };
+    expect(await propose(undefined, [change])).toMatchObject({
+      errors: [{ message: expect.stringContaining("send them all first") as string }],
+    });
+    expect(await propose(undefined)).toHaveProperty("error");
+    expect(await propose(SKETCHES, [change])).toHaveProperty("error");
+    await propose(SKETCHES);
+    await propose(undefined, [change]);
+    expect(src("claim-rises")).toContain("Save time.");
+    expect(src("claim-floods")).toBe(FILM);
+    // Each change is made on the last ones.
+    await propose(undefined, [
+      { id: "claim-rises", edits: [{ find: "Save time.", replace: "Time is money." }] },
+    ]);
+    expect(src("claim-rises")).toContain("Time is money.");
+  });
+
+  it("fixes a set that never passed, and changes nothing when an edit doesn't fit", async () => {
+    const { src, propose } = made();
+    const broken = structuredClone(SKETCHES);
+    const first = broken.beats[0]?.ways[0];
+    if (first) first.code = FILM.replace("</AbsoluteFill>", "</Absolute>");
+    expect(await propose(broken)).toMatchObject({
+      next: expect.stringContaining("Send only what changes") as string,
+    });
+    expect(
+      await propose(undefined, [
+        { id: "claim-floods", edits: [{ find: "Save both.", replace: "Lost." }] },
+        { id: "claim-rises", edits: [{ find: "nowhere", replace: "" }] },
+        { id: "nobody", title: "Not one of them" },
+      ]),
+    ).toMatchObject({ errors: [{ path: "changes.1.edits.0.find" }, { path: "changes.2.id" }] });
+    const r = await propose(undefined, [
+      { id: "claim-rises", edits: [{ find: "</Absolute>", replace: "</AbsoluteFill>" }] },
+    ]);
+    expect(r).not.toHaveProperty("errors");
+    expect(src("claim-rises")).toBe(FILM);
+    expect(src("claim-floods")).toBe(FILM);
   });
 });
 
@@ -604,6 +661,70 @@ describe("a film written as code", () => {
     expect(renderBlockers(ctx, "acme-film", false)).toEqual([
       "No Look page for this version of the film: render_stills first.",
     ]);
+  });
+
+  it("changes by pieces, all of them or none, and keeps its music", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    const edit = (find: string, replace: string) => ({ find, replace });
+    expect(await editCodeFilm(ctx, "acme-film", "acme", [edit("a", "b")])).toMatchObject({
+      error: expect.stringContaining("no code to edit yet") as string,
+    });
+    const track = join(workDir, "track.mp3");
+    writeFileSync(track, "a track");
+    await writeCodeFilm(ctx, "acme-film", "acme", FILM, track);
+    const p = paths(ctx, "acme-film");
+    const code = () => readFileSync(join(p.dir, "film.tsx"), "utf8");
+    const music = () =>
+      (JSON.parse(readFileSync(p.storyboard, "utf8")) as { music?: string }).music;
+    const had = music();
+    // "from" is there more than once, and the first edit alone would have fitted.
+    expect(
+      await editCodeFilm(ctx, "acme-film", "acme", [
+        edit("Save both.", "Save time."),
+        edit("from", "to"),
+        edit("not there", ""),
+      ]),
+    ).toMatchObject({
+      errors: [
+        { path: "edits.1.find", message: expect.stringContaining("times") as string },
+        { path: "edits.2.find", message: expect.stringContaining("isn't in the code") as string },
+      ],
+    });
+    expect(code()).toBe(FILM);
+    // The replacement is taken as it is written, "$&" included.
+    expect(
+      await editCodeFilm(ctx, "acme-film", "acme", [edit("Save both.", "Save $& time.")]),
+    ).toMatchObject({ saved: true });
+    expect(code()).toBe(FILM.replace("Save both.", () => "Save $& time."));
+    expect(had).toBeTruthy();
+    expect(music()).toBe(had);
+    expect(existsSync(join(p.dir, had ?? ""))).toBe(true);
+  });
+
+  it("is rendered from film.tsx as it is, changed with the tool or not", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    const publicDir = mkdtempSync(join(tmpdir(), "gtv-public-"));
+    ctx.publicDir = () => Promise.resolve(publicDir);
+    const rendered: string[] = [];
+    ctx.renderStills = (file) => {
+      const { code } = JSON.parse(readFileSync(file, "utf8")) as { code: string };
+      rendered.push(readFileSync(join(paths(ctx, "acme-film").dir, code), "utf8"));
+      return Promise.reject(new Error("seen"));
+    };
+    await writeCodeFilm(ctx, "acme-film", "acme", FILM);
+    const file = join(paths(ctx, "acme-film").dir, "film.tsx");
+    writeFileSync(file, FILM.replace("Save both.", "Save time."));
+    await renderStills(ctx, "acme-film");
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0]).toContain("Save time.");
+    // One that doesn't compile is never rendered as the version before it.
+    writeFileSync(file, "export default (");
+    expect(await renderStills(ctx, "acme-film")).toMatchObject({
+      error: expect.stringContaining("doesn't compile") as string,
+    });
+    expect(rendered).toHaveLength(1);
   });
 
   it("says when the person picked again, before and after it is written", async () => {

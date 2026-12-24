@@ -311,7 +311,7 @@ Sketches and films are played and measured every six frames. Only what holds is 
 - each beat showing its material, for half a second or more;
 - the beats being the person's, and the film following what they last picked.
 
-Each finding says the frames it holds for. Fix it in film.tsx and write it again.
+Each finding says the frames it holds for. Fix it with small changes: write_film_code takes edits, and propose_sketches takes changes, with only the pieces of code that change. Write a whole film or sketch again only when most of it is new.
 
 The checks don't see everything. An empty moment, a dull hold, a jump in a handoff or a word inside a video are yours to see: look at the pictures of frames every answer brings (a sketch's strip; the film and its handoffs).
 

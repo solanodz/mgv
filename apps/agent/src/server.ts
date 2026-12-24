@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { AngleChoice, Angles } from "./angles.ts";
+import { Edit } from "./edits.ts";
+import { SketchChange } from "./sketches.ts";
 import { MaterialChoice } from "./material.ts";
 import { Answer } from "./notes.ts";
 import { Brief } from "./brief.ts";
@@ -34,6 +36,7 @@ import {
   renderVideo,
   writeBrief,
   writeFilm,
+  editCodeFilm,
   writeCodeFilm,
   proposeSketches,
   addTranscript,
@@ -69,7 +72,7 @@ The flow, always in this order:
 6. propose_story: two storyboards of four to six beats that differ in what the viewer watches. Each beat is one thing the viewer watches, made of the material the person picked or the page's words, with its role (hook, product, proof, payoff) and the part of the angle it carries. The person picks one on its page and makes it theirs (moves beats, removes them, rewrites them) and presses Send: call wait_for_choice with step "story"; an answer in the chat goes to choose_story. Only the components the story puts on screen are animated after.
 7. get_film_craft: how a film is written here, as motion graphics in code. read_component for each component the story puts on screen, look_at_video for each video. Then propose_sketches: every beat of the person's story, in its order, in two or three ways that differ in what happens, each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. It compiles them, plays them, checks their frames, and makes one page for the person, each sketch playing.
 8. The person picks one sketch in every row, says what they would change, and presses Send: call wait_for_choice with step "sketches" right away. If they answer in the chat, record it with choose_sketches. Never choose for them.
-9. write_film_code: one film.tsx, the sketches they picked in their order, then the ending, each beat handing on to the next without a cut, and the changes they asked for. Fix what it refuses (compile errors come with their line) and write again.
+9. write_film_code: one film.tsx, the sketches they picked in their order, then the ending, each beat handing on to the next without a cut, and the changes they asked for. Fix what it refuses (compile errors come with their line). From then on, change it with edits, only the pieces that change; the same goes for a sketch, with changes.
 10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean, its Look page is ready for the person.
 11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, so call wait_for_notes right away. What they say in the chat counts the same. Answer each note in the next render_stills: they read what you did next to the new draft. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
 12. Only when they ask for the final video: render_video. It asks them to approve, with Accept and Decline (you can't approve it), and renders in full quality.
@@ -715,22 +718,31 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "After the person kept a story: every beat of it, in its order, in two or three ways, and two or three endings, each a small film.tsx of three to eight seconds (" +
         CODE_FILM_SHAPE +
-        ') made of the beat\'s own material and ending the way it hands on. Each is compiled, played and measured: compile errors come back with their line, findings with their frame, and a sketch must show what the person put in its beat. Once all are clean, one page is ready for the person, each sketch playing, to pick one per row. Then wait_for_choice with step "sketches".',
+        ") made of the beat's own material and ending the way it hands on. Each is compiled, played and measured: compile errors come back with their line, findings with their frame, and a sketch must show what the person put in its beat. Once all are clean, one page is ready for the person, each sketch playing, to pick one per row. To fix or redo some of them after that, send only those, in changes: the others stay, and aren't played again. Then wait_for_choice with step \"sketches\".",
       inputSchema: {
         reference: extraction,
         sketches: z
           .record(z.string(), z.unknown())
+          .optional()
           .describe(
             '{"beats": [{"beat": "<story beat id>", "ways": [{"id", "title", "moves": ["what moves, in plain words"], "code": "<film.tsx>"}]}], "endings": [{"id", "title", "moves", "code"}]}',
           ),
+        changes: z
+          .array(SketchChange)
+          .min(1)
+          .max(21)
+          .optional()
+          .describe(
+            "Instead of sketches, once you have sent them all: only the sketches that change, each by its id.",
+          ),
       },
     },
-    async ({ reference, sketches }, extra) =>
+    async ({ reference, sketches, changes }, extra) =>
       reply(
         await working(
           extra,
           { place: `page:${reference}`, kind: "sketches", doing: "Making the sketches" },
-          () => proposeSketches(ctx, reference, sketches),
+          () => proposeSketches(ctx, reference, sketches, changes),
         ),
       ),
   );
@@ -756,11 +768,22 @@ export function createServer(ctx: ToolContext): McpServer {
       description:
         "Saves a film written as code: one TSX file, as a person who knows Remotion would write it from the page's material. " +
         CODE_FILM_SHAPE +
-        " It is compiled on its own; a compile error or a refused import comes back with film.tsx:line. Then render_stills plays it and measures its frames. Writing again drops the previous Look page and approval.",
+        " It is compiled on its own; a compile error or a refused import comes back with film.tsx:line. Then render_stills plays it and measures its frames. To change a film already written, send edits instead of code: only the pieces that change, never the whole file for a small fix. Changing it drops the previous Look page and approval.",
       inputSchema: {
         name,
         reference: z.string().describe("The extraction the film is made from."),
-        code: z.string().describe("The whole of film.tsx."),
+        code: z
+          .string()
+          .optional()
+          .describe("The whole of film.tsx: the first time, or when most of it changes."),
+        edits: z
+          .array(Edit)
+          .min(1)
+          .max(60)
+          .optional()
+          .describe(
+            "Instead of code, for a film already written: the pieces of film.tsx that change, made in order. All of them or none. Its music stays.",
+          ),
         music: z
           .string()
           .optional()
@@ -769,8 +792,15 @@ export function createServer(ctx: ToolContext): McpServer {
           ),
       },
     },
-    async ({ name, reference, code, music }) =>
-      reply(await writeCodeFilm(ctx, name, reference, code, music)),
+    async ({ name, reference, code, edits, music }) => {
+      if (code !== undefined && edits === undefined)
+        return reply(await writeCodeFilm(ctx, name, reference, code, music));
+      if (edits !== undefined && code === undefined)
+        return reply(await editCodeFilm(ctx, name, reference, edits, music));
+      return reply({
+        error: "Give code, the whole film, or edits, the pieces that change. One of the two.",
+      });
+    },
   );
 
   server.registerTool(
