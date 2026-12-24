@@ -71,16 +71,21 @@ export default function Render() {
           body: (
             <>
               <P>
-                Ask for the final video and <C>render_video</C> asks you to approve, in your
-                agent&apos;s own window, with Accept and Decline. The model can&apos;t answer it.
-                You have 30 minutes, and a no comes back as a question: what should change?
+                When you wouldn&apos;t change anything, press Make the final video on the Look page,
+                then Approve and make it. The page says how the render goes, and plays the video
+                there once it is made, with a key to save a copy.
               </P>
               <P>
-                The question lists the figures and lines that aren&apos;t on your page, if there are
+                You can also ask in the chat: <C>render_video</C> then asks you to approve, in your
+                agent&apos;s own window, with Accept and Decline. You have 30 minutes, and a no
+                comes back as a question: what should change?
+              </P>
+              <P>
+                Both ways list the figures and lines that aren&apos;t on your page, if there are
                 any: approving says they are right.
               </P>
               <P>
-                If your agent has no way to ask, run this after watching. It asks you to type the
+                If you can&apos;t use either, run this after watching. It asks you to type the
                 film&apos;s name back.
               </P>
               <Block label="terminal" lang="sh" copy>

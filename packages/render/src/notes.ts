@@ -208,10 +208,12 @@ export function toolHtml(i: {
     <div class="stack"><ol class="mine"></ol>${i.answers ? i.answered : `<div class="card blank"><b>What would you change?</b>Stop the film and click it. A card opens next to it, and you say it in your words. A whole scene is one click below.</div>`}</div>
     <div class="foot card${i.answers ? " answered" : ""}"><div class="head"><span class="face" aria-hidden="true">${"<i></i>".repeat(9)}</span><p class="who"><b>Your agent</b> <span class="doing"></span></p></div><p class="said" role="status"></p>
       <div class="copy" hidden><textarea readonly aria-label="Your notes, to paste in the chat"></textarea><button type="button" class="key">Copy</button></div>
-      <div class="feet"><button type="button" class="key bare none">I wouldn't change anything</button><button type="button" class="key main send" disabled>Send</button></div></div>
+      <div class="feet"><button type="button" class="key none">Make the final video</button><button type="button" class="key main send" disabled>Send</button></div>
+      <div class="final" role="group" aria-label="The final video" hidden><p>Make the final video from this draft, in full quality?</p><div class="claims" hidden><p>It says this, and your page doesn't. By approving, you say it is right:</p><ul class="well"></ul></div><div class="feet"><button type="button" class="key bare not-yet">Not yet</button><button type="button" class="key main yes">Approve and make it</button></div></div></div>
   </aside>
   ${composeHtml}
   ${i.captions ? `<dialog class="capsheet" aria-label="Captions"><header><h2>Captions</h2><button type="button" class="key only shut" aria-label="Close" title="Close">${CROSS}</button></header><iframe title="Captions"></iframe></dialog>` : ""}
+  <dialog class="capsheet finalsheet" aria-label="The final video"><header><h2>The final video</h2><a class="key" href="final.mp4" download="${esc(i.name)}.mp4">Save a copy</a><button type="button" class="key only shut" aria-label="Close" title="Close">${CROSS}</button></header><video controls playsinline preload="none"></video></dialog>
   ${i.publish?.panel ?? ""}
 </div>`;
 }
@@ -239,7 +241,7 @@ export const notesScript = (i: {
     const add = $(".add"), compose = $(".compose"), when = $(".when"), text = pop.querySelector("textarea"), hint = tool.querySelector(".hint");
     const list = tool.querySelector(".mine"), send = $(".send"), none = $(".none"), said = $(".said"), copy = $(".copy");
     // Only the agent's server has the captions' page.
-    const caps = tool.querySelector(".caps"), sheet = tool.querySelector(".capsheet");
+    const caps = tool.querySelector(".caps"), sheet = tool.querySelector(".capsheet:not(.finalsheet)");
     if (caps && location.protocol.startsWith("http")) {
       const frame = sheet.querySelector("iframe");
       const shut = () => { try { frame.contentDocument.querySelector("video").pause(); } catch {} sheet.close(); home(); };
@@ -261,7 +263,7 @@ export const notesScript = (i: {
       });
     }
     const key = "cutside-notes-" + STAMP;
-    let notes = [], open = null, busy = false, flying = null, sentAs = null;
+    let notes = [], open = null, busy = false, flying = null, sentAs = null, made = false;
     // Where it will be published, when they changed it: null until then.
     let newApps = () => null, appsTaken = () => {};
     // A reload doesn't lose what was written on this draft.
@@ -908,7 +910,8 @@ export const notesScript = (i: {
       }));
       add.disabled = open !== null || notes.length >= 30;
       send.disabled = busy || isSent() || (notes.length === 0 && !newApps() && !writing());
-      none.hidden = notes.length > 0 || Boolean(newApps()); none.disabled = busy || isSent() || open !== null;
+      none.hidden = made || notes.length > 0 || Boolean(newApps()); none.disabled = busy || isSent() || open !== null;
+      if (none.hidden || none.disabled) unask();
       compose.hidden = open === null;
       place(); idle(); count(); markCuts();
       pins();
@@ -1016,7 +1019,7 @@ export const notesScript = (i: {
       const goesTo = body.apps ? (body.apps.length ? "I will publish it on " + goes.getAttribute("aria-label").replace("Publish to ", "") + "." : "It isn't for any app in particular: use the whole frame.") : "";
       t.value = (goesTo && body.notes.length ? goesTo + "\\n" : goesTo) + (goesTo && !body.notes.length ? "" : body.notes.length
         ? "Change the draft:\\n" + body.notes.map((n, k) => (k + 1) + ". At " + secs(n.frame) + " (frame " + n.frame + ")" + (n.picks ?? []).map((q) => ", on " + named(layersAt(n.frame)[q.layer]) + (changed(q) ? " (" + saying(q) + ")" : "")).join("") + (n.span ? ", on " + spanName(n.span) + ", from " + stretch(n.span) : "") + (n.point ? ", " + Math.round(n.point.x * 100) + "% from the left and " + Math.round(n.point.y * 100) + "% from the top" : "") + ": " + n.text).join("\\n")
-        : "I wouldn't change anything in the draft.");
+        : body.final ? "I wouldn't change anything in the draft: make the final video." : "I wouldn't change anything in the draft.");
       copy.querySelector("button").onclick = async () => {
         t.select();
         try { await navigator.clipboard.writeText(t.value); say("Copied. Paste it to your agent in the chat."); } catch { say("Select the text and copy it."); }
@@ -1038,7 +1041,44 @@ export const notesScript = (i: {
       finally { busy = false; draw(); if (fresh) tellFresh(); }
     };
     send.onclick = () => (leave(), post)({ stamp: STAMP, notes: notes.map(({ picks, ...n }) => (picks.length ? { ...n, picks } : n)), ...(newApps() ? { apps: newApps() } : {}) });
-    none.onclick = () => post({ stamp: STAMP, notes: [] });
+
+    // ── The final video: asked for here, which approves this draft, and played here once it is made.
+    const ask = $(".final"), claims = ask.querySelector(".claims"), feet = $(".foot > .feet");
+    function unask() { if (ask.hidden) return; ask.hidden = true; feet.hidden = false; }
+    const finalNow = async () => {
+      const r = await fetch("draft", { cache: "no-store" }), now = r.ok ? await r.json() : null;
+      return now && now.stamp === STAMP ? now.final || null : null;
+    };
+    none.onclick = async () => {
+      if (!location.protocol.startsWith("http")) return offer({ notes: [], final: true });
+      none.disabled = true;
+      let final = null;
+      try { final = await finalNow(); } catch { return offer({ notes: [], final: true }); }
+      finally { none.disabled = false; }
+      // Something else was started while it was asked.
+      if (none.hidden || open) return;
+      if (!final) return say("There is a newer draft, or your agent is still changing this one.", true);
+      claims.hidden = !final.claims.length;
+      claims.querySelector("ul").replaceChildren(...final.claims.map((c) => el("li", "", c)));
+      say(""); copy.hidden = true; feet.hidden = true; ask.hidden = false; ask.querySelector(".yes").focus();
+    };
+    ask.querySelector(".not-yet").onclick = () => { unask(); none.focus(); };
+    ask.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { unask(); none.focus(); } });
+    ask.querySelector(".yes").onclick = () => { unask(); post({ stamp: STAMP, notes: [], final: true }); };
+    const finalSheet = $(".finalsheet"), finalFilm = finalSheet.querySelector("video");
+    const shutFinal = () => { finalFilm.pause(); finalSheet.close(); };
+    finalSheet.querySelector(".shut").onclick = shutFinal;
+    finalSheet.addEventListener("cancel", (e) => { e.preventDefault(); shutFinal(); });
+    finalSheet.addEventListener("keydown", (e) => e.stopPropagation());
+    async function finalMade() {
+      let final = null;
+      try { final = await finalNow(); } catch {}
+      if (!final || !final.made || $(".made")) return;
+      const card = el("div", "fresh made card"), b = el("button", "key main", "Watch it");
+      card.setAttribute("role", "status"); b.type = "button";
+      b.onclick = () => { film.pause(); if (!finalFilm.src) finalFilm.src = "final.mp4"; finalSheet.showModal(); finalFilm.play().catch(() => {}); };
+      card.append(el("b", "", "Your final video is ready"), b); panel.prepend(card); made = true; draw();
+    }
 
     ${stripScript(i.scenes, i.stops)}
     // ── Where the note box goes: next to what is picked, never over it.
@@ -1155,7 +1195,7 @@ export const notesScript = (i: {
       tool, send, said, doing: tool.querySelector(".doing"),
       label: () => (notes.length ? "Send " + notes.length + (notes.length > 1 ? " notes" : " note") : "Send"),
       dirty: () => Boolean(unsent().length || newApps() || writing()),
-      offer: ready, leave: carry, quiet: () => look(),
+      offer: ready, leave: carry, quiet: () => look(), done: () => finalMade(),
     });
     /** Sent, and nothing changed since: before a reload counts too. */
     function isSent() {
@@ -1184,4 +1224,5 @@ export const notesScript = (i: {
       if (film.readyState) rest(); else film.addEventListener("loadedmetadata", rest, { once: true });
     }
     bring(); fit(); draw(); tick();
+    if (location.protocol.startsWith("http")) finalMade();
   })();`;

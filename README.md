@@ -27,7 +27,7 @@ Then give your agent a URL and ask for a film:
 Use Cutside to make a motion graphics film from https://your-site.com
 ```
 
-If your agent can't ask you to approve, do it in a terminal after looking at the draft:
+When you like the draft, press Make the final video on its page. If you can't approve there or in your agent, do it in a terminal after looking at the draft:
 
 ```bash
 npx cutside approve <name>

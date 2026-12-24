@@ -46,7 +46,8 @@ notes.json             what you asked to change on the draft, sent from its page
 answers.json           what your agent did with each note
 notes/                 the frame of each note, with where you pointed marked
 approval.json          who approved which version, and when
-<film>.mp4             the final video`}</Block>
+<film>.mp4             the final video
+rendered.json          which version the final video is`}</Block>
           ),
         },
         {

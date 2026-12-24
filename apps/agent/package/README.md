@@ -70,8 +70,9 @@ page's) goes back to the agent to fix. Once it is clean, the draft comes up in t
 changes as often as you like; each one is a new draft.
 
 The final video, in full quality, renders only when you ask for it, and one step there is yours:
-approving it. Your agent asks you in its own window, where the model can't answer for you. If
-your agent can't ask, run it yourself in a terminal, after looking:
+approving it. Press Make the final video on the draft's page: it shows how the render goes, and plays
+the video once it is made. Or ask in the chat, and your agent asks you to approve in its own window.
+If it can't ask, run it yourself in a terminal, after looking:
 
 ```sh
 npx cutside approve <name>   # after watching the draft on its Look page

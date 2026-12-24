@@ -77,10 +77,11 @@ const KEPT = 40;
 
 /**
  * Starts nothing until the first page is served. `receive` records what the person sent from the
- * page served under a key, and says what was wrong with it, which the page shows them.
+ * page served under a key, and says what was wrong with it, which the page shows them. `fromPage`
+ * is whether a browser says it comes from the page itself, as every browser does.
  */
 export function choicePages(
-  receive: (key: string, body: unknown) => Received,
+  receive: (key: string, body: unknown, fromPage: boolean) => Received,
   /** Makes a file a page asks for that isn't there yet, under "parts/"; false when it can't be. */
   make?: (key: string, file: string, out: string) => Promise<boolean>,
   /** The page another one links to by a name, served now; null when there is none. */
@@ -92,6 +93,8 @@ export function choicePages(
    * again. Without it every start has an address of its own.
    */
   kept?: string,
+  /** A file a page may play that isn't in its folder: where it is, or null when there is none. */
+  beside?: (key: string, file: string) => string | null,
 ): ChoicePages {
   let server: Server | null = null;
   let port = 0;
@@ -205,7 +208,7 @@ export function choicePages(
         });
         return;
       }
-      const r = receive(served.key, body);
+      const r = receive(served.key, body, origin !== undefined);
       if (!r.ok) {
         json(res, 422, r);
         return;
@@ -239,6 +242,11 @@ export function choicePages(
     }
     if (last && file === "draft") {
       json(res, 200, last(served.key));
+      return;
+    }
+    const outside = beside?.(served.key, file);
+    if (outside && existsSync(outside)) {
+      sendFile(req, res, outside);
       return;
     }
     const root = resolve(served.dir);

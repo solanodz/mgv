@@ -8,6 +8,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
+import { userInfo } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -79,6 +80,7 @@ import {
   removedBeats,
   saidRemoved,
   saveAnswers,
+  saveNotes,
   unanswered,
   type Answer,
   type Picked,
@@ -415,6 +417,8 @@ export function paths(ctx: ToolContext, name: string) {
     approval: join(dir, "approval.json"),
     sources: join(dir, "sources.json"),
     video: join(dir, `${name}.mp4`),
+    /** Which version of the film the video is. */
+    rendered: join(dir, "rendered.json"),
   };
 }
 
@@ -3313,6 +3317,14 @@ async function showNotes(
 async function notesFor(ctx: ToolContext, name: string) {
   const sent = notesOn(ctx.workDir, name);
   if (!sent) return { sent: false, error: "The notes are gone: ask the person what they said." };
+  if (sent.notes.length === 0 && renderBlockers(ctx, name).length === 0)
+    return {
+      sent: true,
+      at: sent.at,
+      notes: [],
+      approved: true,
+      next: "They wouldn't change anything, approved this film on its page and asked for the final video. Call render_video now: it doesn't ask them again, and their page shows how it goes and plays it once it is made.",
+    };
   // Drawn only on the film they are about: a frame of another one isn't what they saw.
   const shown = sent.current && sent.notes.length ? await showNotes(ctx, name, sent.notes) : null;
   return {
@@ -3428,6 +3440,52 @@ export function approve(
   };
 }
 
+/** What the draft's page sends when the person asks for the final video. */
+export const asksForFinal = (body: unknown): body is { final: true; stamp?: unknown } =>
+  typeof body === "object" && body !== null && "final" in body && body.final === true;
+
+/**
+ * The person asks for the final video on the draft's page, which is their approval of that draft.
+ * Taken only from the page in a browser, for the draft it shows, when nothing else is in the way.
+ */
+export function approveOnPage(
+  ctx: ToolContext,
+  name: string,
+  stamp: unknown,
+  fromPage: boolean,
+): { ok: true } | { ok: false; errors: { path: string; message: string }[] } {
+  const no = (message: string) => ({ ok: false as const, errors: [{ path: "final", message }] });
+  if (!fromPage) return no("The final video is asked for on the draft's page, by a person.");
+  const inTheWay = renderBlockers(ctx, name, false);
+  if (inTheWay.length > 0)
+    return no("This draft isn't the last word any more: your agent has to make it again first.");
+  // Nothing to change: it takes the place of notes they had sent, and says which draft it is about.
+  const kept = saveNotes(ctx.workDir, name, { stamp, notes: [] });
+  if (!kept.ok) return kept;
+  const r = approve(ctx, name, `${userInfo().username} on the draft's page`);
+  return r.ok ? { ok: true } : no(r.message);
+}
+
+/** The final video as the draft's page asks for it. */
+export const FINAL_FILE = "final.mp4";
+
+/** The final video, when it was made from the draft as it is now: its captions change it too. */
+export function finalVideo(ctx: ToolContext, name: string): string | null {
+  if (!VIDEO_NAME.test(name)) return null;
+  const p = paths(ctx, name);
+  const of = existsSync(p.rendered)
+    ? (whole(p.rendered) as (Stored & { stamp?: string }) | null)
+    : null;
+  if (!of || of.hash !== current(ctx, name)?.hash) return null;
+  return of.stamp === readStills(p.stills)?.stamp && existsSync(p.video) ? p.video : null;
+}
+
+/** What the draft's page tells of the final video: what they vouch for, and whether it is made. */
+export const finalOf = (ctx: ToolContext, name: string) => ({
+  claims: claimsOf(ctx, name),
+  made: finalVideo(ctx, name) !== null,
+});
+
 /** What was decided or changed since a film was written, that its approval wouldn't know of. */
 function decidedSince(ctx: ToolContext, name: string, text: string): string | null {
   const ref = isCode(text) ? filmReference(text) : null;
@@ -3443,16 +3501,19 @@ function decidedSince(ctx: ToolContext, name: string, text: string): string | nu
 }
 
 /** Claims from outside the reference an approver vouches for, one per line. */
-export function vouchedClaims(ctx: ToolContext, name: string): string {
+export const vouchedClaims = (ctx: ToolContext, name: string): string =>
+  claimsOf(ctx, name)
+    .map((l) => `\n  ${l}`)
+    .join("");
+
+function claimsOf(ctx: ToolContext, name: string): string[] {
   const p = paths(ctx, name);
   const sources = existsSync(p.sources) ? (whole(p.sources) as SourceCheck | null) : null;
   const unsaid = readStills(p.stills)?.unsaid;
   return [
     ...(sources?.outside ?? []).map((o) => `${o.path}: ${o.source}`),
     ...(unsaid ? inWords(unsaid) : []),
-  ]
-    .map((l) => `\n  ${l}`)
-    .join("");
+  ];
 }
 
 // ── Rendering ──────────────────────────────────────────────────────────────────
@@ -3553,6 +3614,12 @@ export async function renderVideo(ctx: ToolContext, name: string, check = false,
   const story = current(ctx, name);
   const ref = story && filmReference(story.text);
   if (ref) await stage(ctx, ref);
+  const stamp = readStills(p.stills)?.stamp;
   await ctx.renderVideo(p.storyboard, p.video);
+  if (story)
+    writeWhole(
+      p.rendered,
+      JSON.stringify({ hash: story.hash, stamp, at: new Date().toISOString() }),
+    );
   return { rendered: true, file: p.video, blockers: [] };
 }

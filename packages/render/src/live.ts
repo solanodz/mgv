@@ -21,7 +21,8 @@ export const liveCss = `
  *   dirty(): whether there is something here they did and haven't sent;
  *   offer(go): shows that the next page is ready, when there is; `go` takes them to it;
  *   leave(): called before the tab goes, to keep what is to be kept;
- *   quiet(): called when the agent has said nothing for long.
+ *   quiet(): called when the agent has said nothing for long;
+ *   done(): called when it says that nothing is left to do.
  * It gives back `sending()`, `sent(heard)` and `again()`, for when each happens on the page.
  */
 export const liveScript = `
@@ -29,7 +30,7 @@ export const liveScript = `
     const { tool, send, doing, said } = page, name = document.title;
     const live = location.protocol.startsWith("http") && parent === window;
     const SENT = "cutside-sent-" + location.pathname + document.lastModified, CAME = "cutside-came";
-    let sent = false, told = true, state = null, came = 0, lost = 0, hushed = false, next = null, led = false, spoke = false, since = Date.now();
+    let sent = false, told = true, state = null, came = 0, lost = 0, hushed = false, next = null, led = false, spoke = false, over = false, since = Date.now();
     // Cut short by the next page, a transition says so as an error no one needs.
     for (const on of ["pageswap", "pagereveal"]) addEventListener(on, (e) => { const t = e.viewTransition; if (t) for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {}); });
     // Come here by itself, the page lets a press meant for the one before go by.
@@ -39,6 +40,8 @@ export const liveScript = `
     const long = (ms) => { const m = Math.floor(ms / 60000); return m < 1 ? "" : m === 1 ? "1 minute so far. " : m + " minutes so far. "; };
     const title = (t) => { if (document.title !== t) document.title = t; };
     const paint = () => {
+      const ended = Boolean(state && state.done);
+      if (ended !== over) { over = ended; if (over && page.done) page.done(); }
       // Nothing sent from here, as when they asked for the final video in the chat: it still tells
       // what the agent does meanwhile, and what it made.
       if (!sent) {
@@ -52,16 +55,16 @@ export const liveScript = `
       // sent again, it is the agent that comes back to it.
       const further = state && Date.now() - since > 3000 ? state.further : null;
       if (further && !next) { next = () => location.assign(further); led = true; page.offer(() => next()); }
-      else if (led && !further) { next = null; led = false; const card = tool.querySelector(".fresh"); if (card) card.remove(); }
+      else if (led && !further) { next = null; led = false; const card = tool.querySelector(".fresh:not(.made)"); if (card) card.remove(); }
       // The next page is ready and waits for them: nothing here works any more.
       if (next) { tool.classList.remove("working"); send.textContent = "Sent"; send.disabled = true; doing.textContent = led ? "waits for you further on" : "has it"; title(led ? name : "● " + name); return say(""); }
-      const over = state && state.done, gone = !over && lost && Date.now() - lost > 6000, past = Date.now() - came;
-      const works = !gone && (told || (state && state.running)) && !(state && state.done);
+      const gone = !ended && lost && Date.now() - lost > 6000, past = Date.now() - came;
+      const works = !gone && (told || (state && state.running)) && !ended;
       tool.classList.add("sent"); tool.classList.toggle("working", works);
       if (works) spin("Working"); else { send.textContent = "Sent"; send.disabled = true; }
-      title(works ? "Working… " + name : name);
+      title(works ? "Working… " + name : ended && document.hidden ? "● " + name : name);
       if (gone) { doing.textContent = "isn't connected"; return say("What you sent is saved. Open your agent again and tell it to go on: this page follows by itself."); }
-      if (!works && state && state.done) { doing.textContent = state.text; return say(state.detail); }
+      if (ended) { doing.textContent = state.text; return say(state.detail); }
       if (!works) { doing.textContent = "has it saved"; return say("Your agent isn't waiting on this page. Tell it in the chat to go on."); }
       const quiet = state && !state.running ? state.quiet + past : 0;
       doing.textContent = state && state.text && !state.waits ? state.text : "is on it";

@@ -82,6 +82,7 @@ export function after(tool: string, args: unknown, r: Result): Doing | null {
     if (r?.changed) return { text: "is starting again from what you changed" };
     const said = tool === "wait_for_notes" ? r?.sent : r?.chosen;
     if (!said) return null;
+    if (r?.approved) return { text: "is starting the final video" };
     const step = tool === "wait_for_notes" ? "notes" : (args as { step?: string }).step;
     const nothing = step === "notes" && Array.isArray(r?.notes) && r.notes.length === 0;
     if (nothing && !r.captions && !r.publish)

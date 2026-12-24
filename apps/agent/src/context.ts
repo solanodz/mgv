@@ -59,7 +59,12 @@ import { chosenForPerson, chosenOf, saveChoice, saveRedoChoice } from "./proposa
 import { saveEndingChoice } from "./ending.ts";
 import { chosenSketches, saveSketchesChoice, sketchesForPerson } from "./sketches.ts";
 import {
+  approveOnPage,
+  asksForFinal,
   captionsPage,
+  FINAL_FILE,
+  finalOf,
+  finalVideo,
   recordStory,
   VIDEO_NAME,
   type ProposalReport,
@@ -242,8 +247,10 @@ export function createContext(setup: Setup): ToolContext {
   // What the person sends from a page, recorded as theirs: the angle, the material, or how the
   // film is told.
   const pages = choicePages(
-    (key, body) => {
+    (key, body, fromPage) => {
       const [kind, reference = ""] = key.split(":");
+      if (kind === "notes" && asksForFinal(body))
+        return approveOnPage(ctx, reference, body.stamp, fromPage);
       const r =
         kind === "angle"
           ? saveAngleChoice(setup.workDir, reference, body, "page")
@@ -273,10 +280,19 @@ export function createContext(setup: Setup): ToolContext {
     (key) => {
       const [kind, name = ""] = key.split(":");
       return kind === "notes"
-        ? { stamp: shownDraft(setup.workDir, name), apps: appsOf(setup.workDir, name) }
+        ? {
+            stamp: shownDraft(setup.workDir, name),
+            apps: appsOf(setup.workDir, name),
+            final: finalOf(ctx, name),
+          }
         : null;
     },
     join(setup.workDir, ".pages.json"),
+    // The final video, played on the page of the draft it was made from.
+    (key, file) => {
+      const [kind, name = ""] = key.split(":");
+      return kind === "notes" && file === FINAL_FILE ? finalVideo(ctx, name) : null;
+    },
   );
   const opens = (process.env.CUTSIDE_OPEN ?? process.env.MGV_OPEN ?? process.env.GTV_OPEN) !== "0";
   const ctx: ToolContext = {
