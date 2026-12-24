@@ -1,6 +1,8 @@
 export { contactSheet, INSPECT_LOG, type InspectReport, type Sheet, type Still } from "./sheet.js";
 export {
   codeFrames,
+  clipsLeft,
+  codeClips,
   codeNotes,
   codeSheet,
   codeSketches,
@@ -16,6 +18,7 @@ export {
 export { partMaker, partOf, sameThings, type PartMaker, type PartName } from "./code-parts.js";
 export { heldFindings, type HeldFinding } from "./code-play.js";
 export { renderVideo } from "./video.js";
+export { type DraftBefore, type SceneChange } from "./versus.js";
 export {
   proposalPage,
   proposalSheet,

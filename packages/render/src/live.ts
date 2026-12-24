@@ -12,6 +12,7 @@ export const liveCss = `
   .tool.working .who { white-space: normal; display: block; line-height: 1.4; }
   .tool.working .face i { animation: think 1.8s ease-in-out infinite; background: var(--you); } .tool.working .face i:nth-child(3n + 2) { animation-delay: 150ms; } .tool.working .face i:nth-child(3n) { animation-delay: 300ms; } @keyframes think { 50% { opacity: 0.35; } }
   .tool.working :is(.table, .stack) { opacity: 0.6; transition: opacity 200ms ease; } .tool.working :is(.table, .stack):is(:hover, :focus-within) { opacity: 1; }
+  .tool .call { justify-self: start; }
   @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } .tool .spin { animation-duration: 2.4s; } .tool.working .face i { animation: none; } }`;
 
 /**
@@ -34,16 +35,24 @@ export const liveScript = `
     // Cut short by the next page, a transition says so as an error no one needs.
     for (const on of ["pageswap", "pagereveal"]) addEventListener(on, (e) => { const t = e.viewTransition; if (t) for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {}); });
     // Come here by itself, the page lets a press meant for the one before go by.
-    try { if (Date.now() - Number(sessionStorage.getItem(CAME)) < 8000) { document.body.inert = true; setTimeout(() => { document.body.inert = false; }, 600); } sessionStorage.removeItem(CAME); } catch {}
+    let brought = false;
+    try { if (Date.now() - Number(sessionStorage.getItem(CAME)) < 8000) { brought = true; document.body.inert = true; setTimeout(() => { document.body.inert = false; }, 600); } sessionStorage.removeItem(CAME); } catch {}
     const spin = (label) => { const s = document.createElement("span"); s.className = "spin"; s.setAttribute("aria-hidden", "true"); send.replaceChildren(s, label); send.disabled = true; };
     const say = (t) => { if (said.textContent !== t) { said.textContent = t; said.className = "said"; } };
     const long = (ms) => { const m = Math.floor(ms / 60000); return m < 1 ? "" : m === 1 ? "1 minute so far. " : m + " minutes so far. "; };
+    // They can leave: the computer tells them when it is their turn, if they said so once.
+    const calls = live && "Notification" in window, call = document.createElement("button");
+    call.type = "button"; call.className = "key small call"; call.textContent = "Tell me when it’s my turn"; call.hidden = true; said.after(call);
+    call.onclick = async () => { try { const r = await Notification.requestPermission(); call.textContent = r === "granted" ? "You’ll get a notification" : "Your browser doesn’t allow it"; call.disabled = true; } catch { call.hidden = true; } };
+    const ring = (t) => { if (!calls || !document.hidden || Notification.permission !== "granted") return; try { const n = new Notification(t, { body: name, tag: "cutside" }); n.onclick = () => { window.focus(); n.close(); }; } catch {} };
     const title = (t) => { if (document.title !== t) document.title = t; };
+    const isDone = (s) => Boolean(s && s.done);
     const paint = () => {
-      const ended = Boolean(state && state.done);
-      if (ended !== over) { over = ended; if (over && page.done) page.done(); }
+      const ended = isDone(state);
+      if (ended !== over) { over = ended; if (over) { if (page.done) page.done(); if (sent) ring("Your film is ready"); } }
       // Nothing sent from here, as when they asked for the final video in the chat: it still tells
       // what the agent does meanwhile, and what it made.
+      call.hidden = !(calls && (call.disabled || Notification.permission === "default") && sent && !next && !isDone(state));
       if (!sent) {
         const news = state && state.done ? "done" : state && state.running && !state.here && state.text ? "works" : "";
         if (news) { doing.textContent = state.text; say(news === "done" || state.detail ? state.detail : ""); }
@@ -90,14 +99,14 @@ export const liveScript = `
         // What they are in the middle of is theirs: the next page waits for them to say so.
         if (!page.dirty()) return go();
         next = go; page.offer(() => next()); paint();
-        if (document.hidden) title("● " + name);
+        if (document.hidden) { title("● " + name); ring("It’s your turn"); }
       });
       setInterval(paint, 1000);
       // Back to a page the browser had put away: it is connected again.
       addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
       // It came while they were somewhere else: the tab says so until they look.
       if (document.hidden) {
-        title("● Your turn: " + name);
+        title("● Your turn: " + name); if (brought) ring("It’s your turn");
         document.addEventListener("visibilitychange", () => { if (!document.hidden && document.title.startsWith("●")) title(name); });
       }
     }

@@ -261,6 +261,8 @@ type Shown = {
   clip: string | null;
   /** A still that stands for it until it plays. */
   poster: string | null;
+  /** Its clip is still being made: the page plays it once it is there. */
+  coming?: boolean;
   /** What the measured frames found: shown instead of asking for a choice. */
   findings: string[];
 };
@@ -288,6 +290,14 @@ const css = `
   .tool .component > h2 { grid-column: 1; padding: 6px 4px 0; font-size: 17px; letter-spacing: -0.015em; } .tool .component > .pick { grid-column: 2; grid-row: 2; }
   .component .idea { padding: 0 4px; color: var(--muted); font-size: 14px; line-height: 1.45; text-wrap: pretty; } .component .time { padding: 4px 4px 2px; font: 400 13px/1.4 var(--sans); }
   .component details { position: relative; z-index: 1; margin: 0; padding: 0 4px 4px; } .component summary { font: 400 13px/1.5 var(--sans); } .component .lines { margin: 6px 0 0; padding: 0 0 0 16px; display: grid; gap: 4px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .component .clip { position: relative; } .clip .soon { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 7px; background: rgb(14 14 12 / 0.86); font-size: 12px; line-height: 1; } .clip .soon::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--you); animation: soon 1.4s ease-in-out infinite; } @keyframes soon { 50% { opacity: 0.3; } }
+  .component:has(.soon) .clip :is(video, img) { opacity: 0.5; } .component .clip :is(video, img) { transition: opacity 240ms ease; }
+  .tool .component:has(.soon) .pick { opacity: 0.4; cursor: default; }
+  .tool .reel .screen { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: var(--shape); max-height: 40dvh; margin: 0 auto; } .reel .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border: 0; border-radius: 0; background: none; } .reel .screen p { padding: 12px; text-align: center; font-size: 13px; line-height: 1.4; color: var(--muted); } .reel .screen p b { display: block; color: var(--text); font-weight: 500; }
+  .reel .head b { font-size: 14px; } .reel .parts { display: flex; gap: 2px; margin: 8px 0; padding: 0; list-style: none; } .reel .parts li { flex: var(--s) 1 0; min-width: 0; } .tool .reel .parts button { position: relative; display: block; width: 100%; height: 26px; border-radius: 6px; background: var(--key); overflow: hidden; } .tool .reel .parts button[data-open] { background: none; box-shadow: inset 0 0 0 1px #34342f; } .reel .parts i { position: absolute; inset: 0; background: var(--key-over); transform-origin: 0 50%; transform: scaleX(0); } .reel .parts [aria-current] i { transform: scaleX(var(--at, 0)); } .reel .parts button span { position: relative; font-size: 12px; } .reel .parts [aria-current] { box-shadow: inset 0 0 0 1px #57574f; }
+  .reel .tag-line { padding: 8px 2px 0; }
+  @media (max-width: 819px) { .tool .reel { grid-row: 2; } .tool .reel .parts button { height: 40px; } }
+  @media (prefers-reduced-motion: reduce) { .clip .soon::before { animation: none; } }
   .found { margin: 0; padding: 4px; list-style: none; color: var(--danger); font-size: 13px; line-height: 1.45; display: grid; gap: 4px; }`;
 
 export function proposalPage(i: ProposalPageInput): string {
@@ -301,6 +311,8 @@ export function proposalPage(i: ProposalPageInput): string {
   /** The sketch playing; without a clip, the still that stands for it. */
   const clip = (s: Shown, label: string) => {
     const ratio = `aspect-ratio: ${String(s.width)} / ${String(s.height)}`;
+    if (s.coming)
+      return `<video loop muted playsinline preload="none"${s.poster ? ` poster="${s.poster}"` : ""} style="${ratio}" aria-label="${esc(label)}"></video><span class="soon">Still being made</span>`;
     if (s.clip)
       return `<video loop muted playsinline preload="metadata"${s.poster ? ` poster="${s.poster}"` : ""} src="${s.clip}" style="${ratio}" aria-label="${esc(label)}"></video>`;
     return s.poster
@@ -333,7 +345,7 @@ export function proposalPage(i: ProposalPageInput): string {
             ) => `<article class="card option whole component${tall(w) ? " tall" : ""}" id="${esc(w.id)}">
           <div class="well clip">${clip(w, `${w.title}: the sketch`)}</div>
           <h2>${esc(w.title)}</h2>
-          ${ask ? pickHtml(`<input type="radio" name="b:${esc(b.id)}" value="${esc(w.id)}" data-title="${esc(w.title)}"${w.poster ? ` data-image="${esc(w.poster)}"` : ""} aria-label="${esc(`${b.shows}: ${w.title}`)}">`) : ""}
+          ${ask ? pickHtml(`<input type="radio" name="b:${esc(b.id)}" value="${esc(w.id)}"${w.coming ? " disabled" : ""} data-title="${esc(w.title)}" data-seconds="${w.seconds.toFixed(2)}"${w.poster ? ` data-image="${esc(w.poster)}"` : ""} aria-label="${esc(`${b.shows}: ${w.title}`)}">`) : ""}
           <p class="idea">${esc(w.idea)}</p>
           ${found(w)}
           <p class="time">${w.seconds.toFixed(1)} s</p>
@@ -373,6 +385,11 @@ export function proposalPage(i: ProposalPageInput): string {
       title: "Pick how it moves",
       text: "Every beat is listed here with the way you picked for it.",
     },
+    ...(ending || !all.some((w) => w.clip ?? w.coming)
+      ? {}
+      : {
+          side: `<div class="card reel" style="--shape: ${String(all[0]?.width ?? 16)} / ${String(all[0]?.height ?? 9)}" hidden><div class="head"><p class="who"><b>Your film so far</b> <span class="long"></span></p></div><div class="well screen"><p></p></div><ol class="parts">${i.beats.map((b, n) => `<li style="--s: ${String(Math.max(...b.ways.map((w) => w.seconds)))}"><button type="button" data-open aria-label="${esc(b.shows)}"><i></i><span>${String(n + 1)}</span></button></li>`).join("")}</ol><div class="feet"><button type="button" class="key play">Play my picks</button></div><p class="tag-line">Here one cuts to the next. The draft joins them.</p></div>`,
+        }),
     own: {
       name: "changes",
       label: "Anything you would change?",
@@ -391,7 +408,13 @@ const script = (ending: boolean) => `
     const groups = [...form.querySelectorAll(".group")], wayOf = (g) => g.querySelector('input[type="radio"]:checked');
     const picked = () => { const ways = groups.map(wayOf).filter(Boolean); return { ways, changes: form.elements.changes.value.trim() }; };
     const page = {
-      picks: () => groups.map((g) => { const w = wayOf(g), beat = g.querySelector("header h2").textContent; return w ? { title: w.dataset.title, about: beat, image: w.dataset.image } : { title: "Pick one", about: beat, open: true }; }),
+      picks: () => groups.map((g) => { const w = wayOf(g), beat = g.querySelector("header h2").textContent; return w ? { title: w.dataset.title, about: beat, image: w.dataset.image } : { title: g.querySelector(".soon") && !g.querySelector("input:not(:disabled)") ? "Still being made" : "Pick one", about: beat, open: true }; }),
+      given: (b) => {
+        for (const x of form.querySelectorAll('input[type="radio"]')) if (b.ways.includes(x.value) && !x.disabled) x.checked = true;
+        if (b.changes) form.elements.changes.value = b.changes;
+        page.changed();
+      },
+      picked: () => page.changed(), changed: () => {},
       state: () => { const n = picked().ways.length; return { ready: n === groups.length, sum: n + " of " + groups.length + " picked" }; },
       body: () => { const p = picked(); return { ways: p.ways.map((k) => k.value), ...(p.changes ? { changes: p.changes } : {}) }; },
       words: (b) => ["${ending ? "Picked" : "Ways"}: " + picked().ways.map((k) => k.value + " (" + k.dataset.title + ")").join(", ") + ".", b.changes ? "Change: " + b.changes : ""].filter(Boolean).join(" "),
@@ -400,4 +423,95 @@ const script = (ending: boolean) => `
     list.addEventListener("click", (e) => {
       const li = e.target.closest("li");
       if (li) groups[[...list.children].indexOf(li)].scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    });`;
+    });
+    ${reelScript}
+    ${comingScript}`;
+
+/** The film so far: what they picked, one after another, before any of it is written. */
+const reelScript = `
+    const reel = form.querySelector(".reel");
+    if (reel) {
+      const screen = reel.querySelector(".screen"), says = screen.querySelector("p"), play = reel.querySelector(".play"), parts = [...reel.querySelectorAll(".parts button")];
+      // One player for each beat, so that going from one to the next shows no empty frame.
+      const players = groups.map(() => null);
+      let at = 0, on = false, gap = 0;
+      const clipOf = (k) => { const w = wayOf(groups[k]); return w ? w.closest(".component").querySelector("video") : null; };
+      const paint = () => {
+        const ways = groups.map(wayOf), v = players[at];
+        reel.hidden = !ways.some(Boolean);
+        parts.forEach((b, k) => { b.toggleAttribute("data-open", !ways[k]); if (k === at) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+        players.forEach((p, k) => { if (p) p.hidden = k !== at; });
+        says.hidden = Boolean(v);
+        const b = document.createElement("b"); b.textContent = groups[at].querySelector("header h2").textContent;
+        says.replaceChildren(b, "Not picked yet");
+        play.textContent = on ? "Pause" : "Play my picks";
+        reel.querySelector(".long").textContent = ways.reduce((s, w) => s + (w ? Number(w.dataset.seconds) : 0), 0).toFixed(1) + " s";
+      };
+      const go = (k, from) => {
+        players.forEach((p) => p && p.pause());
+        at = k; gap = performance.now();
+        const v = players[k];
+        if (v) { const set = () => { v.currentTime = from === undefined ? 0 : from * v.duration; if (on) v.play().catch(() => {}); }; if (v.readyState) set(); else v.addEventListener("loadedmetadata", set, { once: true }); }
+        paint();
+      };
+      const next = () => { if (at + 1 < groups.length) return go(at + 1); on = false; go(0, 0.6); };
+      const tick = () => {
+        if (!on) return;
+        const v = players[at];
+        if (v) parts[at].style.setProperty("--at", v.duration ? v.currentTime / v.duration : 0);
+        // A beat still to pick has its moment too, so the order is felt.
+        else { parts[at].style.setProperty("--at", Math.min(1, (performance.now() - gap) / 900)); if (performance.now() - gap > 900) next(); }
+        requestAnimationFrame(tick);
+      };
+      page.changed = () => {
+        groups.forEach((g, k) => {
+          const from = clipOf(k), src = from && from.getAttribute("src");
+          if ((players[k] ? players[k].getAttribute("src") : null) === (src || null)) return;
+          if (players[k]) players[k].remove();
+          players[k] = null;
+          if (!src) return;
+          const v = document.createElement("video");
+          v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = src; v.hidden = true;
+          v.addEventListener("ended", () => { if (on && k === at) next(); });
+          screen.append(v); players[k] = v;
+          // Picked while it plays, it goes on from that beat; at rest, it shows it.
+          go(k, on ? undefined : 0.6);
+        });
+        paint();
+      };
+      play.onclick = () => {
+        on = !on;
+        if (!on) { players[at]?.pause(); return paint(); }
+        const v = players[at];
+        if (reel.dataset.played && v && !v.ended) { v.play().catch(() => {}); paint(); } else go(0);
+        reel.dataset.played = "1"; tick();
+      };
+      parts.forEach((b, k) => { b.onclick = () => go(k, on ? undefined : 0.6); });
+      paint();
+    }`;
+
+/** Sketches that are still being made when the page opens: each plays as soon as it is there. */
+const comingScript = `
+    const COMING = [...form.querySelectorAll(".component:has(.soon)")];
+    if (COMING.length) {
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const seen = calm ? null : new IntersectionObserver((all) => { for (const e of all) e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause(); }, { threshold: 0.25 });
+      const ask = async () => {
+        let now = null;
+        try { const r = await fetch("clips.json", { cache: "no-store" }); now = r.ok ? await r.json() : null; } catch {}
+        for (const card of now ? [...COMING] : []) {
+          const made = now.done.includes(card.id);
+          if (!made && !now.failed.includes(card.id)) continue;
+          COMING.splice(COMING.indexOf(card), 1);
+          card.querySelector(".soon").remove(); card.querySelector("input").disabled = false;
+          const v = card.querySelector("video");
+          // One that couldn't be made still has its frame, and can be picked by it.
+          if (made) { v.src = card.id + ".mp4"; if (seen) { seen.unobserve(v); seen.observe(v); } }
+          restore(); page.changed(); show();
+        }
+        if (COMING.length) setTimeout(ask, 1500);
+      };
+      // A reload keeps what was picked, though its sketch wasn't back yet.
+      const restore = () => { try { const was = JSON.parse(sessionStorage.getItem(KEEP)); for (const [name, value] of was ? was.on : []) for (const x of form.elements) if (x.name === name && x.value === value && !x.disabled && !groups.some((g) => g.contains(x) && wayOf(g))) x.checked = true; } catch {} };
+      ask();
+    }`;
