@@ -86,6 +86,24 @@ export function materialOf(dna: DnaLike): MaterialItem[] {
   return [...videos, ...components, ...images];
 }
 
+/** What the agent says goes with the film's message, and why: a suggestion, never a pick. */
+export const Fits = z
+  .array(
+    z.strictObject({
+      id: z
+        .string()
+        .describe("A component by its name (card-ax9), or a picture's or video's file."),
+      why: z
+        .string()
+        .trim()
+        .min(8)
+        .max(90)
+        .describe("Why it goes with the message, in a few plain words the person reads under it."),
+    }),
+  )
+  .max(8);
+export type Fits = z.infer<typeof Fits>;
+
 export const MaterialChoice = z.strictObject({
   picked: z
     .array(z.string())

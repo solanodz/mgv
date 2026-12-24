@@ -60,6 +60,9 @@ export const toolCss = `
   .tool .last li { cursor: pointer; } .last .answer { margin-top: 6px; padding: 9px 10px; display: grid; gap: 8px; font-size: 13px; line-height: 1.45; } .last .did { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; } .last .did svg { margin-top: 1px; color: var(--done); } .last .kept .did svg { color: var(--muted); } .last .did b { font-weight: 500; } .last .time { margin: -4px 0 0 24px; font: 400 13px/1.45 var(--sans); }
   .foot { flex: none; display: grid; gap: 8px; } .foot .face { width: 22px; height: 22px; flex: none; display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; place-content: center; } .face i { width: 5px; height: 5px; border-radius: 1px; background: var(--muted); } .foot.answered .face i { background: var(--done); }
   .foot .said { padding: 0 2px; font-size: 13px; line-height: 1.45; color: #bdbcb4; } .said:empty { display: none; } .foot .said.bad { color: var(--danger); }
+  /* Asking for the final video: said in full before it is approved. */
+  .final { display: grid; gap: 8px; } .final p { padding: 0 2px; font-size: 14px; line-height: 1.45; text-wrap: pretty; } .final .claims { display: grid; gap: 6px; } .final .claims p { font-size: 13px; color: var(--muted); }
+  .final ul { list-style: none; margin: 0; padding: 9px 11px; display: grid; gap: 6px; max-height: 24dvh; overflow-y: auto; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
   .copy textarea { font: 400 13px/1.45 var(--sans); display: block; width: 100%; height: 90px; margin-bottom: 8px; padding: 9px 11px; background: var(--well); color: var(--text); border: 1px solid #34342f; border-radius: 9px; } .copy[hidden] { display: none; }
 
   /* The card in hand: the note itself. */
@@ -79,9 +82,12 @@ export const toolCss = `
   .capsheet[open] { display: flex; flex-direction: column; opacity: 1; scale: 1; } @starting-style { .capsheet[open] { opacity: 0; scale: 0.985; } }
   .capsheet header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 16px; } .capsheet h2 { font-size: 18px; letter-spacing: -0.02em; }
   .capsheet iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); color-scheme: dark; }
+  .finalsheet header { gap: 8px; padding-bottom: 12px; } .finalsheet h2 { flex: 1; } .finalsheet video { flex: 1; min-height: 0; width: 100%; aspect-ratio: auto; object-fit: contain; border: 0; border-radius: 0; background: var(--bg); }
+  .also { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 16px 16px; } .also p { flex: 1 1 280px; font-size: 14px; line-height: 1.45; color: var(--muted); } .also p b { font-weight: 500; color: var(--text); } .also .key i { display: block; height: 14px; border: 1.5px solid currentColor; border-radius: 2.5px; } .also .key span { font-weight: 400; color: var(--muted); }
   @media (prefers-reduced-motion: reduce) { .capsheet { transition: none; } }
-  /* With the film's controls on it, the line has no room for the steps. */
-  @media (max-width: 1280px) { .bar:has(.caps, .goes) .steps { display: none; } .bar:has(.caps, .goes) p { margin-right: auto; } }
+  /* With the film's controls on it, the line has no room for the steps: they go under it. */
+  @media (max-width: 1280px) { .bar:has(.caps, .goes) { flex-wrap: wrap; } .bar:has(.caps, .goes) p { margin-right: auto; } .bar:has(.caps, .goes) .steps { order: 1; margin: 0 auto 0 -4px; } }
+  @media (max-width: 1100px) { .bar:has(.see-rest) { flex-wrap: wrap; } .bar:has(.see-rest) p { margin-right: auto; } .bar:has(.see-rest) .steps { order: 1; margin: 0 auto 0 -4px; } }
   /* A phone: the film stays on top, the cards are under it, and writing happens in a sheet. */
   @media (max-width: 819px) {
     .tool { display: flex; flex-direction: column; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); } .tool.aside { padding-top: 12px; }

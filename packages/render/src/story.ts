@@ -119,6 +119,15 @@ const script = `
       });
     };
     const page = {
+      given: (b) => {
+        const p = [...form.querySelectorAll('input[name="story"]')].find((x) => x.value === b.story);
+        if (!p) return;
+        p.checked = true;
+        const all = [...boardOf(p).querySelectorAll(".beat")], stay = new Map(b.beats.map((x) => [x.id, x.shows]));
+        const line = (x) => stay.get(x.dataset.id) || x.dataset.shows;
+        page.restore([...b.beats.map((x) => [x.id, false, x.shows || (all.find((y) => y.dataset.id === x.id) || { dataset: {} }).dataset.shows]), ...all.filter((x) => !stay.has(x.dataset.id)).map((x) => [x.dataset.id, true, line(x)])]);
+        page.picked(p);
+      },
       picked: (p) => {
         for (const board of form.querySelectorAll(".board")) {
           const on = board.contains(p);

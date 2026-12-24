@@ -14,7 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   EVERY,
   heldFindings,
@@ -50,6 +50,7 @@ import {
 } from "./sheet.js";
 import { proposalPage, type Proposal } from "./proposal.js";
 import { DRAFT_SCALE, renderVideo } from "./video.js";
+import { changedScenes, type DraftBefore, type Versus } from "./versus.js";
 
 export type CodeBeat = { id: string; from: number; to: number };
 
@@ -75,6 +76,8 @@ export type CodeSheetOptions = {
   earlier?: AnsweredNote[];
   /** Whether the person can go from it to the captions of its videos. */
   captions?: boolean;
+  /** The draft they saw before this one: kept next to it, to see what changed. */
+  before?: DraftBefore;
   signal?: AbortSignal | undefined;
 };
 
@@ -107,6 +110,8 @@ export type CodeSheet = {
   handoffs: string | null;
   /** What the person dragged on the draft before, and where it is in this one. */
   moves?: string[];
+  /** The scenes that aren't as they were on the draft before: measured. */
+  changed?: string[];
 };
 
 /** The frames to look at: each beat once it has settled, and each handoff on its way. */
@@ -159,6 +164,7 @@ async function sheet({
   told = {},
   earlier = [],
   captions = false,
+  before,
   signal,
 }: CodeSheetOptions): Promise<CodeSheet> {
   const started = performance.now();
@@ -320,12 +326,37 @@ async function sheet({
       return [`note ${String(n.note)}, ${picked.name}: asked for ${wayOf(change)}, ${now}`];
     }),
   );
+  let versus: Versus | undefined;
+  if (film && before) {
+    const own = "before.mp4";
+    try {
+      const changes = await changedScenes(before, { file: join(outDir, film), beats, ...size });
+      copyFileSync(before.file, join(outDir, own));
+      versus = { ...before, file: own, changes };
+    } catch {
+      // Only the comparison is missed: the draft is whole without it.
+    }
+  }
   const faces = copyFaces(serveUrl, outDir);
   const stamp = randomBytes(8).toString("hex");
   const seconds = (performance.now() - started) / 1000;
   writeFileSync(
     join(outDir, "report.json"),
-    JSON.stringify({ film: name, seconds, stills, beats, draft: film, findings, looks }, null, 2),
+    JSON.stringify(
+      {
+        film: name,
+        width: size.width,
+        height: size.height,
+        seconds,
+        stills,
+        beats,
+        draft: film,
+        findings,
+        looks,
+      },
+      null,
+      2,
+    ),
   );
   writeFileSync(
     join(outDir, "index.html"),
@@ -367,6 +398,7 @@ async function sheet({
       stamp,
       layers,
       earlier: answered,
+      ...(versus ? { versus } : {}),
       captions,
       apps: props.apps ?? [],
       noDraft: draft ? "No draft video." : "Frames only: no draft video was asked for.",
@@ -391,6 +423,13 @@ async function sheet({
     film: filmStrip,
     handoffs,
     ...(moves.length ? { moves } : {}),
+    ...(versus
+      ? {
+          changed: Object.entries(versus.changes).flatMap(([id, is]) =>
+            is === "same" ? [] : [id],
+          ),
+        }
+      : {}),
   };
 }
 
@@ -432,6 +471,10 @@ export type CodeSketchesOptions = {
   message?: string;
   read?: { label: string; text: string }[];
   onProgress?: (done: number, of: number) => void;
+  /** How many have been checked, before any plays on the page. */
+  onChecked?: (done: number, of: number) => void;
+  /** Leaves the clips for `codeClips`: the page is there first, and plays each as it is made. */
+  clipsLater?: boolean;
   signal?: AbortSignal | undefined;
 };
 
@@ -613,6 +656,13 @@ type Size = { width: number; height: number; seconds: number };
 /** A sketch as it was played, in its own folder, with its pictures next to it. */
 type Kept = { stills: Still[]; size: Size; played: Played };
 const KEPT = "played.json";
+/** Keeps a clip with the sketch it was made from, there only once it is whole. */
+function keepClip(clip: string, keep: string) {
+  if (!existsSync(join(keep, KEPT))) return;
+  const to = join(keep, basename(clip));
+  copyFileSync(clip, `${to}.part`);
+  renameSync(`${to}.part`, to);
+}
 
 /**
  * Renders each sketch's frames, measured, and once none has a finding each sketch as a clip;
@@ -631,6 +681,8 @@ async function sketches({
   message = "",
   read,
   onProgress,
+  onChecked,
+  clipsLater = false,
   signal,
 }: CodeSketchesOptions): Promise<CodeSketchesMade> {
   const started = performance.now();
@@ -664,6 +716,7 @@ async function sketches({
         stills.set(w.id, was.stills);
         sizes.set(w.id, was.size);
         played.set(w.id, { ...was.played, strip });
+        onChecked?.(stills.size, ways.length);
         continue;
       }
       const inputProps = { ...w.props, inspect: true };
@@ -761,6 +814,7 @@ async function sketches({
           JSON.stringify({ stills: own, size, played: measured } satisfies Kept),
         );
       }
+      onChecked?.(stills.size, ways.length);
     }
   } catch (e) {
     // Which of them it was: the agent wrote a dozen.
@@ -771,7 +825,21 @@ async function sketches({
 
   const clean = [...played.values()].every((p) => p.findings.length === 0 && p.unmeasured === 0);
   const clips = new Map<string, string>();
-  if (clean) {
+  if (clean && clipsLater) {
+    // The clip of a sketch that didn't change is there from the start.
+    for (const w of ways) {
+      const file = `${w.id}.mp4`;
+      const from = join(kept(w) ?? "", file);
+      if (!kept(w) || !existsSync(from)) continue;
+      copyFileSync(from, join(outDir, file));
+      clips.set(w.id, file);
+    }
+    writeClips(outDir, {
+      ways: ways.map(({ id, props, key }) => ({ id, props, ...(key ? { key } : {}) })),
+      done: [...clips.keys()],
+      failed: [],
+    });
+  } else if (clean) {
     let done = 0;
     for (const w of ways) {
       const file = `${w.id}.mp4`;
@@ -788,10 +856,7 @@ async function sketches({
         }).catch((e: unknown) => {
           throw new SketchError(w.id, e);
         });
-        if (keep && existsSync(join(keep, KEPT))) {
-          copyFileSync(join(outDir, file), join(keep, `${file}.part`));
-          renameSync(join(keep, `${file}.part`), join(keep, file));
-        }
+        if (keep) keepClip(join(outDir, file), keep);
       }
       clips.set(w.id, file);
       onProgress?.(++done, ways.length);
@@ -822,6 +887,7 @@ async function sketches({
             ...size,
             scenes: [],
             clip: clips.get(w.id) ?? null,
+            ...(clean && clipsLater && !clips.has(w.id) ? { coming: true } : {}),
             poster: own[0]?.image ?? null,
             findings: (played.get(w.id)?.findings ?? []).map((f) => `${f.item} ${f.message}`),
             motion: w.moves,
@@ -842,4 +908,74 @@ async function sketches({
       ...(played.get(w.id) ?? { findings: [], unmeasured: 1, looks: [], strip: "" }),
     })),
   };
+}
+
+// ── The clips of sketches already checked, made while the person looks at them ─
+
+/** Which clips of a page are made: next to it, so that it can ask, and another run can go on. */
+type Clips = {
+  ways: { id: string; props: CodeSheetOptions["props"]; key?: string }[];
+  done: string[];
+  failed: string[];
+};
+const clipsFile = (dir: string) => join(dir, "clips.json");
+const writeClips = (dir: string, c: Clips) => {
+  // Whole or not at all: the page reads it while it is written.
+  const part = `${clipsFile(dir)}.part`;
+  writeFileSync(part, JSON.stringify(c));
+  renameSync(part, clipsFile(dir));
+};
+
+/** Whether the page in `dir` still waits for clips. */
+export function clipsLeft(dir: string): boolean {
+  try {
+    const c = JSON.parse(readFileSync(clipsFile(dir), "utf8")) as Clips;
+    return c.done.length + c.failed.length < c.ways.length;
+  } catch {
+    return false;
+  }
+}
+
+/** Makes the clips a page of sketches still waits for, in its order, each there once it is whole. */
+export async function codeClips({
+  serveUrl,
+  dir,
+  keepDir,
+  onProgress,
+  signal,
+}: {
+  serveUrl: string;
+  dir: string;
+  /** Where each sketch is kept, for its clip to be there the next time. */
+  keepDir?: string;
+  onProgress?: (done: number, of: number) => void;
+  signal: AbortSignal;
+}): Promise<void> {
+  if (!clipsLeft(dir)) return;
+  const c = JSON.parse(readFileSync(clipsFile(dir), "utf8")) as Clips;
+  for (const w of c.ways) {
+    if (signal.aborted) return;
+    if (c.done.includes(w.id) || c.failed.includes(w.id)) continue;
+    const part = join(dir, `${w.id}.part.mp4`);
+    try {
+      await renderVideo({
+        serveUrl,
+        input: w.props,
+        composition: "Code",
+        out: part,
+        draft: true,
+        signal,
+      });
+      const clip = join(dir, `${w.id}.mp4`);
+      renameSync(part, clip);
+      c.done.push(w.id);
+      if (keepDir && w.key) keepClip(clip, join(keepDir, w.key));
+    } catch {
+      // Stopped, it is left for the next run. Failed, the page offers the sketch by its frame.
+      if ((signal as { aborted: boolean }).aborted) return;
+      c.failed.push(w.id);
+    }
+    writeClips(dir, c);
+    onProgress?.(c.done.length + c.failed.length, c.ways.length);
+  }
 }

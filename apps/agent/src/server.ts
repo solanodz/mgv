@@ -4,7 +4,7 @@ import { userInfo } from "node:os";
 import { AngleChoice, Angles } from "./angles.ts";
 import { Edit } from "./edits.ts";
 import { SketchChange } from "./sketches.ts";
-import { MaterialChoice } from "./material.ts";
+import { Fits, MaterialChoice } from "./material.ts";
 import { Answer } from "./notes.ts";
 import { Brief } from "./brief.ts";
 import { StoryChoice, Storyboards } from "./story.ts";
@@ -68,14 +68,14 @@ The flow, always in this order:
 2. Look at the board and the components' pictures it returns.
 3. Read the brand and propose_angles: two or three readings of what the film says, each one sentence (its message, to whom, what the viewer remembers) with the page's own words it stands on, different enough to be different films. It makes a page for the person: they pick one, rewrite its sentence if they want, and press Send. Call wait_for_choice with step "angle" right away; if they answer in the chat, record it with choose_angle. Nothing is drawn before they pick.
 4. write_brief, carrying the angle they picked: its message and audience as they are, what the viewer remembers first in attention, then the promise, the tone and the evidence from the page.
-5. show_material: everything the page has that a film can show (its components, the graphics and videos it moves, its pictures) on a page for the person, who picks what the film is made of and presses Send. Call wait_for_choice with step "material"; an answer in the chat goes to choose_material. Nothing they didn't pick goes in.
+5. show_material: everything the page has that a film can show (its components, the graphics and videos it moves, its pictures) on a page for the person, first the few you say go with the message (fits), who picks what the film is made of and presses Send. Call wait_for_choice with step "material"; an answer in the chat goes to choose_material. Nothing they didn't pick goes in.
 6. propose_story: two storyboards of four to six beats that differ in what the viewer watches. Each beat is one thing the viewer watches, made of the material the person picked or the page's words, with its role (hook, product, proof, payoff) and the part of the angle it carries. The person picks one on its page and makes it theirs (moves beats, removes them, rewrites them) and presses Send: call wait_for_choice with step "story"; an answer in the chat goes to choose_story. Only the components the story puts on screen are animated after.
 7. get_film_craft: how a film is written here, as motion graphics in code. read_component for each component the story puts on screen, look_at_video for each video. Then propose_sketches: every beat of the person's story, in its order, in two or three ways that differ in what happens, each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. It compiles them, plays them, checks their frames, and makes one page for the person, each sketch playing.
 8. The person picks one sketch in every row, says what they would change, and presses Send: call wait_for_choice with step "sketches" right away. If they answer in the chat, record it with choose_sketches. Never choose for them.
 9. write_film_code: one film.tsx, the sketches they picked in their order, then the ending, each beat handing on to the next without a cut, and the changes they asked for. Fix what it refuses (compile errors come with their line). From then on, change it with edits, only the pieces that change; the same goes for a sketch, with changes.
 10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean, its Look page is ready for the person.
-11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, so call wait_for_notes right away. What they say in the chat counts the same. Answer each note in the next render_stills: they read what you did next to the new draft. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
-12. Only when they ask for the final video: render_video. It asks them to approve, with Accept and Decline (you can't approve it), and renders in full quality.
+11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, or ask there for the final video, so call wait_for_notes right away. What they say in the chat counts the same. Answer each note in the next render_stills: they read what you did next to the new draft. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
+12. Only when they ask for the final video: render_video. If they asked for it on the draft's page, wait_for_notes returns approved: true, and it renders at once. If they asked in the chat, it asks them to approve, with Accept and Decline. You can't approve it. It renders in full quality. They can ask on that page for the same film vertical, square or wide: call wait_for_notes once after rendering to hear it. Each shape is a film of its own, set again for its frame, with a draft they approve.
 
 A video of the person's (someone explaining the service, the product in use) goes in with add_video, before show_material. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole. When someone talks in it, transcribe it yourself and give the words with add_transcript, any time before the sketches: the person corrects them, picks how the captions look, and strikes what they want cut out of the video itself.
 
@@ -304,12 +304,15 @@ export function createServer(ctx: ToolContext): McpServer {
     "show_material",
     {
       description:
-        'After the brief, before the story: lays out everything the page has that a film can show (its components with HTML copies, the graphics and videos it moves, recorded as clips, its pictures) on a page for the person, who picks what the film is made of. You show it all; you never pick. Then call wait_for_choice with step "material". The story is told only with what they pick, and the page\'s own words.',
+        'After the brief, before the story: lays out everything the page has that a film can show (its components with HTML copies, the graphics and videos it moves, recorded as clips, its pictures) on a page for the person, who picks what the film is made of. You show it all; you never pick. In fits, say which few of them go with the message they picked, each with why: they come first on the page, still theirs to use or not. Then call wait_for_choice with step "material". The story is told only with what they pick, and the page\'s own words.',
       inputSchema: {
         reference: extraction,
+        fits: Fits.optional().describe(
+          "The three to eight things on the page that best show the message the person picked, the strongest first.",
+        ),
       },
     },
-    async ({ reference }) => reply(await showMaterial(ctx, reference)),
+    async ({ reference, fits }) => reply(await showMaterial(ctx, reference, fits)),
   );
 
   server.registerTool(
@@ -501,7 +504,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "wait_for_notes",
     {
       description:
-        "Right after render_stills makes a clean draft, and you have looked at it: brings the draft up in the tab the person works in, and waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the stretch of the film it is about when it is about a whole scene or some frames (with pictures along it), the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment), what is there, a picture of that frame with the note marked, and their words; remove: true is a scene they took out of the film; no notes means they wouldn't change anything, which isn't an approval. They are for this draft only: change the film and render_stills again for the next ones. The draft's page also leads to the captions of its videos: when the person corrects them, picks another look or cuts parts of the video by striking its words, it returns captions, with what changed and what was cut, and no notes. On a vertical film they can say there where they will publish it: then it returns publish, with the apps. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
+        "Right after render_stills makes a clean draft, and you have looked at it: brings the draft up in the tab the person works in, and waits for the person to send what they would change from the draft's page. Returns their notes, each with its frame, its beat, the stretch of the film it is about when it is about a whole scene or some frames (with pictures along it), the place they pointed at (x and y from 0 to 1, from the top left; null for the whole moment), what is there, a picture of that frame with the note marked, and their words; remove: true is a scene they took out of the film; no notes means they wouldn't change anything, which isn't an approval unless approved: true comes with it: then they asked there for the final video, so call render_video. They are for this draft only: change the film and render_stills again for the next ones. The draft's page also leads to the captions of its videos: when the person corrects them, picks another look or cuts parts of the video by striking its words, it returns captions, with what changed and what was cut, and no notes. On a vertical film they can say there where they will publish it: then it returns publish, with the apps. When their note asks for a scene as it was on the draft before, before has that draft's code. Once the final video is made they can ask there for the same film in another shape: then it returns shape, with the film to write. Returns at once if they were already sent. After about ten minutes without them it returns waiting: call it again, or go on from what they say in the chat.",
       inputSchema: { name },
     },
     async ({ name }, extra) =>
@@ -833,7 +836,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "render_video",
     {
       description:
-        "Renders the final video, in full quality, to MP4. Call it only when the person asks for the final video, after they have watched the draft on the Look page that render_stills makes: until then they may still want changes. Refused while the film has errors, or while its Look page is missing, stale or has findings. It asks the person to approve in your interface (you can't answer it), and renders if they do. With check: true, only answers what is in the way, without asking.",
+        "Renders the final video, in full quality, to MP4. Call it only when the person asks for the final video, after they have watched the draft on the Look page that render_stills makes: until then they may still want changes. Refused while the film has errors, or while its Look page is missing, stale or has findings. If they approved it on the draft's page (wait_for_notes returned approved: true) it renders at once; otherwise it asks the person to approve in your interface (you can't answer it), and renders if they do. With check: true, only answers what is in the way, without asking.",
       inputSchema: {
         name,
         check: z.boolean().default(false).describe("Only report whether it would render."),

@@ -11,6 +11,7 @@ import type { Still } from "./sheet.js";
 import { publishCss, publishHtml, publishScript } from "./publish.js";
 import { toolCss } from "./tool-css.js";
 import { liveCss } from "./live.js";
+import { versusCss, versusHtml, versusKey, versusScript, type Versus } from "./versus.js";
 
 export type LookInput = {
   name: string;
@@ -40,6 +41,8 @@ export type LookInput = {
   captions?: boolean;
   /** Where they said they will publish it, by id; left out when it can't be said here. */
   apps?: string[];
+  /** The draft they saw before this one, and what changed since. */
+  versus?: Versus;
   /** Why there is no draft, said to the person. */
   noDraft: string;
   /** Whether our faces sit next to the page, in fonts/. */
@@ -47,6 +50,16 @@ export type LookInput = {
   /** What was read in the page before the film was written: what to look at the film against. */
   read?: { label: string; text: string }[];
 };
+
+/** The shapes a film is made in. */
+const SHAPES = [
+  { shape: "16:9", name: "Wide", ratio: 16 / 9 },
+  { shape: "9:16", name: "Vertical", ratio: 9 / 16 },
+  { shape: "1:1", name: "Square", ratio: 1 },
+];
+/** The others a film can be asked for in, once it is made. */
+const otherShapes = (width: number, height: number) =>
+  SHAPES.filter((s) => Math.abs(s.ratio - width / height) > 0.05);
 
 /** Frames around a handoff shown with it, so it reads from rest to rest. */
 const AROUND = 12;
@@ -170,6 +183,16 @@ export function lookPage(i: LookInput): string {
         strip: stripHtml(strip, { fps: i.fps, frames: i.frames }),
         captions: i.captions === true,
         answers: earlier.length,
+        shapes: otherShapes(i.width, i.height),
+        ...(i.versus && i.draft
+          ? {
+              number: i.versus.n + 1,
+              versus: {
+                key: versusKey(i.versus),
+                sheet: versusHtml(i.versus, { file: i.draft.file, beats: i.scenes }),
+              },
+            }
+          : {}),
         answered: answeredHtml(earlier, { fps: i.fps, frames: i.frames, beats: i.scenes }),
       })
     : "";
@@ -203,7 +226,7 @@ export function lookPage(i: LookInput): string {
     .scene { grid-template-columns: minmax(0, 1fr); gap: 20px; }${tall ? " .scene .clip { max-width: 240px; }" : ""}
     .handoff { grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 16px; padding-left: 0; }
   }
-  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${liveCss}${stepsCss}${stripCss}${publish ? publishCss : ""}` : ""}
+  ${stamp ? `:root { --ratio: ${String(i.width / i.height)}; }${notesCss}${toolCss}${liveCss}${stepsCss}${stripCss}${publish ? publishCss : ""}${i.versus ? versusCss : ""}` : ""}
 </style></head><body>${tool}<main${stamp ? ' class="rest" hidden' : ""}>
   <header>
     <h1>${esc(i.name)}</h1>
@@ -264,6 +287,12 @@ export function lookPage(i: LookInput): string {
           scenes: strip,
           publish: publish
             ? publishScript({ name: i.name, apps: publish, width: i.width, height: i.height })
+            : "",
+          versus: i.versus
+            ? versusScript(
+                i.versus,
+                i.scenes.map(({ id, from, to }) => ({ id, from, to })),
+              )
             : "",
           stops: i.scenes.flatMap((s) => (s.handoff ? [s.handoff.from, s.handoff.to] : [])),
         })

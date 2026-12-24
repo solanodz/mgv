@@ -73,6 +73,11 @@ const script = `
     const own = form.elements.message, picked = () => $('input[name="angle"]:checked');
     let last = null;
     const page = {
+      given: (b) => {
+        const p = [...form.querySelectorAll('input[name="angle"]')].find((x) => x.value === b.angle);
+        if (!p) return;
+        p.checked = true; page.picked(p); if (b.message) own.value = b.message;
+      },
       picked: (p) => {
         // The sentence to rewrite is the one picked; what was typed for another goes.
         if (p === last) return;

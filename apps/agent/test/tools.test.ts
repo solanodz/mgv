@@ -21,6 +21,13 @@ import { feelOf, saysOf, type ReadDna } from "../src/reading.ts";
 import { createServer } from "../src/server.ts";
 import {
   approve,
+  approveOnPage,
+  asksForFinal,
+  FINAL_FILE,
+  finalOf,
+  finalVideo,
+  renderBlockers,
+  waitForNotes,
   chooseAngle,
   chooseMaterial,
   chooseStory,
@@ -849,6 +856,74 @@ describe("the gates", () => {
       by: string;
     };
     expect(approval.by).toBe("Ana in Test");
+  });
+
+  it("the draft's page asks for the final video: it is approved there, rendered and played", async () => {
+    const story = {
+      ...promo,
+      beats: (promo.beats as unknown[]).slice(0, 2).concat([{ recipe: "cta", cta: "Go" }]),
+    };
+    writeStoryboard(ctx, "promo", story);
+    const stamp = "0123456789abcdef";
+    const page = join(paths(ctx, "promo").dir, "sheet");
+    mkdirSync(page, { recursive: true });
+    writeFileSync(join(page, "index.html"), "<!doctype html>");
+    sheet = { ...sheet, sheet: join(page, "index.html"), draft: "draft.mp4", stamp };
+    await renderStills(ctx, "promo");
+    ctx.renderVideo = (_file, out) => {
+      writeFileSync(out, "the film");
+      return Promise.resolve();
+    };
+
+    const pages = choicePages(
+      (_key, body, fromPage) =>
+        asksForFinal(body)
+          ? approveOnPage(ctx, "promo", body.stamp, fromPage)
+          : { ok: false, errors: [] },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (_key, file) => (file === FINAL_FILE ? finalVideo(ctx, "promo") : null),
+    );
+    try {
+      const address = await pages.serve("notes:promo", page);
+      const ask = (body: unknown, origin?: string) =>
+        fetch(`${address}choice`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(origin ? { Origin: origin } : {}) },
+          body: JSON.stringify(body),
+        });
+      const { origin } = new URL(address);
+
+      // Not from a page in a browser, or for another draft: nothing is approved.
+      expect((await ask({ stamp, notes: [], final: true })).status).toBe(422);
+      expect((await ask({ stamp: "f".repeat(16), final: true }, origin)).status).toBe(422);
+      expect(renderBlockers(ctx, "promo")).toEqual([expect.stringMatching(/^No person/)]);
+      expect((await fetch(`${address}${FINAL_FILE}`)).status).toBe(404);
+
+      const waits = waitForNotes(ctx, "promo", { within: 5000, every: 10 });
+      expect((await ask({ stamp, notes: [], final: true }, origin)).status).toBe(200);
+      expect(await waits).toMatchObject({ sent: true, notes: [], approved: true });
+
+      // Nobody is asked again.
+      const person: Person = { who: "x", ask: () => Promise.reject(new Error("asked again")) };
+      expect(await renderVideo(ctx, "promo", false, person)).toMatchObject({ rendered: true });
+      expect(finalOf(ctx, "promo").made).toBe(true);
+      expect(await (await fetch(`${address}${FINAL_FILE}`)).text()).toBe("the film");
+
+      // Another draft of the same film, as when its captions change, is another video.
+      sheet = { ...sheet, stamp: "ffffffffffffffff" };
+      await renderStills(ctx, "promo");
+      expect(finalOf(ctx, "promo").made).toBe(false);
+
+      // A film that changed has neither its approval nor its final video.
+      writeStoryboard(ctx, "promo", { ...story, theme: "light" });
+      expect(finalOf(ctx, "promo").made).toBe(false);
+      expect((await ask({ stamp, notes: [], final: true }, origin)).status).toBe(422);
+    } finally {
+      await pages.close();
+    }
   });
 
   it("names are checked before they touch the disk", () => {

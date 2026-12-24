@@ -1540,11 +1540,11 @@ export function PointTool() {
                       set((s) => ({
                         ...s,
                         phase: "fine",
-                        said: "Sent. Tell your agent when you want the final video.",
+                        said: "Approved. Your agent is making the final video.",
                       }));
                     }}
                   >
-                    I wouldn’t change anything
+                    Make the final video
                   </button>
                 )}
                 <button

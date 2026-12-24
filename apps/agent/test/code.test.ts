@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { allowedFor, brandModule, compileFilm } from "../src/code.ts";
-import { saveAngleChoice, saveAngles } from "../src/angles.ts";
+import { anglesDir, saveAngleChoice, saveAngles } from "../src/angles.ts";
 import { saveBrief } from "../src/brief.ts";
 import { saveNotes } from "../src/notes.ts";
 import { saveStories, storyDir } from "../src/story.ts";
@@ -19,6 +19,7 @@ import {
   checkSketches,
   chosenSketches,
   ENDING,
+  sketchesDir,
   saveSketches,
   saveSketchesChoice,
   shows,
@@ -36,6 +37,9 @@ import {
   writeCodeFilm,
   addTranscript,
   captionsPage,
+  chosenOn,
+  stepPage,
+  stepsOf,
   keepTranscript,
   type ToolContext,
 } from "../src/tools.ts";
@@ -860,6 +864,42 @@ describe("a film written as code", () => {
     expect(readdirSync(paths(ctx, "acme-film").dir).filter((f) => f.endsWith(".mp3"))).toHaveLength(
       1,
     );
+  });
+
+  it("leads back to the steps the person answered, each as they sent it", async () => {
+    const { ctx, workDir, ref } = setup();
+    const steps = (kind: string, name: string) => stepsOf(ctx, kind, name).map((s) => s.step);
+    expect(steps("sketches", "acme")).toEqual([]);
+    await picked(workDir, ref);
+    const pages = [anglesDir, storyDir, (w: string, r: string) => join(sketchesDir(w, r), "page")];
+    // Answered, but with no page to go to yet.
+    expect(steps("sketches", "acme")).toEqual([]);
+    for (const at of pages) {
+      mkdirSync(at(workDir, "acme"), { recursive: true });
+      writeFileSync(join(at(workDir, "acme"), "index.html"), "<!doctype html>");
+    }
+    expect(steps("angle", "acme")).toEqual(["message", "story", "motion"]);
+    // A page still waiting for its answer isn't one to go back to.
+    expect(steps("transcript", "acme")).toEqual([]);
+    expect(steps("angle", "../acme")).toEqual([]);
+    expect(chosenOn(ctx, "angle", "acme")).toEqual({ angle: "time-back" });
+    expect(chosenOn(ctx, "story", "acme")).toEqual({
+      story: "claim-first",
+      beats: STORY.map((b) => ({ id: b.id })),
+    });
+    expect(chosenOn(ctx, "sketches", "acme")).toEqual({
+      ways: ["claim-floods", "receipt-deals", "end-name"],
+    });
+    expect(chosenOn(ctx, "material", "acme")).toBeNull();
+    // The page asked for is served; one that can't be gone to isn't.
+    const served: string[] = [];
+    ctx.servePage = (name, dir, kind = "film") => {
+      served.push(`${kind}:${name}:${dir}`);
+      return Promise.resolve("http://127.0.0.1:1/x/");
+    };
+    expect(await stepPage(ctx, "sketches", "acme", "message")).toBe("http://127.0.0.1:1/x/");
+    expect(served).toEqual([`angle:acme:${anglesDir(workDir, "acme")}`]);
+    expect(await stepPage(ctx, "sketches", "acme", "material")).toBeNull();
   });
 
   it("is refused when it doesn't compile, and nothing is saved", async () => {

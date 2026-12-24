@@ -27,7 +27,7 @@ Then give your agent a URL and ask for a film:
 Use Cutside to make a motion graphics film from https://your-site.com
 ```
 
-If your agent can't ask you to approve, do it in a terminal after looking at the draft:
+When you like the draft, press Make the final video on its page. If you can't approve there or in your agent, do it in a terminal after looking at the draft:
 
 ```bash
 npx cutside approve <name>
@@ -77,8 +77,10 @@ flowchart LR
 4. **Story.** The agent proposes storyboards, beat by beat. You pick one and change it.
 5. **Sketches.** Every beat comes in two or three moving sketches. You pick one of each.
 6. **Film.** The agent writes one film in code (React and Remotion) from what you picked.
-7. **Draft.** The film is played and measured: text that is cut, unreadable or overlapping, buttons, and pictures, components or fonts that aren't the page's.
-8. **Render.** Once you approve it, it renders in full quality.
+7. **Draft.** The film is played and measured: text that is cut, unreadable or overlapping, buttons, and pictures, components or fonts that aren't the page's. You compare each draft with the one before, and bring back a scene you liked better.
+8. **Render.** Once you approve it, it renders in full quality. Then you can ask for it vertical, square or wide.
+
+You can go back to any of these and change your mind: the page says what stays and what is made again.
 
 ## Known limits
 

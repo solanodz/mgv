@@ -78,10 +78,13 @@ export const during = (tool: string): Doing | null =>
 /** What the agent does once a tool is done; null when that says nothing new. */
 export function after(tool: string, args: unknown, r: Result): Doing | null {
   if (tool === "wait_for_choice" || tool === "wait_for_notes") {
+    if (typeof r?.made === "string") return { text: "made your film", detail: r.made, done: true };
     if (r?.waiting) return { text: "is waiting for you" };
     if (r?.changed) return { text: "is starting again from what you changed" };
     const said = tool === "wait_for_notes" ? r?.sent : r?.chosen;
     if (!said) return null;
+    if (r?.shape) return { text: "is setting every scene again for the new shape" };
+    if (r?.approved) return { text: "is starting the final video" };
     const step = tool === "wait_for_notes" ? "notes" : (args as { step?: string }).step;
     const nothing = step === "notes" && Array.isArray(r?.notes) && r.notes.length === 0;
     if (nothing && !r.captions && !r.publish)

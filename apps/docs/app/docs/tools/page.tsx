@@ -71,8 +71,8 @@ const deciding: Tool[] = [
   },
   {
     name: "show_material",
-    takes: ["reference"],
-    does: "Opens everything the page has that a film can show.",
+    takes: ["reference", "fits"],
+    does: "Opens everything the page has that a film can show, with what fits your message first.",
     returns: "The page's address and each piece by its id.",
   },
   {
@@ -138,14 +138,14 @@ const filming: Tool[] = [
   {
     name: "wait_for_notes",
     takes: ["name"],
-    does: "Brings the draft up in your tab and waits for you to send, from its Look page, what you would change in the draft. Sending notes never approves the film.",
+    does: "Brings the draft up in your tab and waits for you to send, from its Look page, what you would change in the draft, or that you approve it and want the final video. Sending notes never approves the film.",
     returns:
-      "Each note with its frame, its beat, your words, what you pointed at and a picture of the frame with the note marked. A note about a whole scene, or some frames of the film, comes with that stretch and pictures along it. They are for that draft only.",
+      "Each note with its frame, its beat, your words, what you pointed at and a picture of the frame with the note marked. A note about a whole scene, or some frames of the film, comes with that stretch and pictures along it. They are for that draft only. When you want a scene back as it was, it comes with that draft's code; when you ask for the film in another shape, with its size.",
   },
   {
     name: "render_video",
     takes: ["name", "check"],
-    does: "Asks you to approve and renders the final video. Called only when you ask for it.",
+    does: "Renders the final video, once you approve it on the draft's page or when it asks you. Called only when you ask for it.",
     returns: "The file, or what is in the way.",
   },
 ];
@@ -221,8 +221,8 @@ export default function ToolsReference() {
           title: "Only for people",
           body: (
             <P>
-              No tool approves a film. You do, in your agent&apos;s window or with{" "}
-              <C>npx cutside approve &lt;name&gt;</C>. See{" "}
+              No tool approves a film. You do, on the draft&apos;s page, in your agent&apos;s window
+              or with <C>npx cutside approve &lt;name&gt;</C>. See{" "}
               <To href="/docs/render">Draft and final video</To>.
             </P>
           ),

@@ -154,6 +154,9 @@ describe("what the page says of the agent", () => {
     );
     expect(after("render_stills", {}, { findings: [{}] })?.text).toContain("fixing");
     expect(after("wait_for_notes", {}, { sent: true, notes: [] })).toMatchObject({ done: true });
+    expect(after("wait_for_notes", {}, { sent: true, notes: [], approved: true })).toEqual({
+      text: "is starting the final video",
+    });
     expect(after("render_video", {}, { rendered: true, file: "/x/a.mp4" })).toMatchObject({
       done: true,
       detail: "It is at /x/a.mp4",
