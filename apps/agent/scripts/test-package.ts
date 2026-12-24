@@ -240,6 +240,26 @@ async function drive(client: Client, url: string) {
   // One sketch changed on its own: the page is made again with the others as they were.
   const changed = `${ids[0] ?? ""}-enter`;
   const page = join(home, "videos", ".sketches", reference);
+  // The clips are made once the page is up: `clips.json` says which are there.
+  const clips = () =>
+    JSON.parse(readFileSync(join(page, "page", "clips.json"), "utf8")) as {
+      ways: unknown[];
+      done: string[];
+      failed: string[];
+    };
+  const allClips = async () => {
+    // Five minutes at most.
+    for (let tries = 600; ; tries--) {
+      const { ways, done, failed } = clips();
+      if (failed.length) throw new Error(`These sketches have no clip: ${failed.join(", ")}`);
+      if (done.length === ways.length) return;
+      if (tries === 0)
+        throw new Error(`Only ${String(done.length)} of ${String(ways.length)} clips were made.`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  };
+  await allClips();
+  console.log("ok  the sketches' clips");
   const before = readdirSync(join(page, "played"));
   await call(
     "propose_sketches",
@@ -255,6 +275,10 @@ async function drive(client: Client, url: string) {
     },
     "proposed",
   );
+  const ready = clips();
+  if (ready.done.length < ready.ways.length - 1)
+    throw new Error("The clips of the sketches that didn't change were made again.");
+  await allClips();
   const after = readdirSync(join(page, "played"));
   const again = after.filter((k) => !before.includes(k)).length;
   if (after.length !== before.length || again !== 1)
