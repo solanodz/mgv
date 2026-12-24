@@ -184,7 +184,7 @@ function Words({ at, children }: { at: number; children: string }) {
       {at === 0 ? (
         <Loose>
           <span className="hero-line">
-            <span className="hero-word" style={{ animationDelay: `${String(80 + i * 70)}ms` }}>
+            <span className="hero-word" style={{ animationDelay: `${String(40 + i * 40)}ms` }}>
               {word}
             </span>
           </span>
@@ -622,13 +622,13 @@ export function Flight() {
             <Fly at={0} depth={0.62} className="flex flex-col items-center gap-7">
               <p
                 className="hero-in max-w-[46ch] text-body-lg text-pretty text-muted"
-                style={{ animationDelay: "620ms" }}
+                style={{ animationDelay: "160ms" }}
               >
                 {pageWords.lead}
               </p>
               <div
                 className="hero-in flex flex-wrap items-center justify-center gap-3"
-                style={{ animationDelay: "700ms" }}
+                style={{ animationDelay: "200ms" }}
               >
                 <Action href="#start">
                   {pageWords.action} <Arrow />
@@ -637,7 +637,7 @@ export function Flight() {
               </div>
               <ul
                 className="hero-in flex items-center gap-4 text-small text-subtle"
-                style={{ animationDelay: "780ms" }}
+                style={{ animationDelay: "240ms" }}
               >
                 {agents.map((a) => (
                   <li key={a.name} className="flex items-center gap-1.5">

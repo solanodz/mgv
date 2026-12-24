@@ -120,7 +120,7 @@
   animation: hero-rise 1200ms var(--slow-out) backwards;
 }
 .hero-in {
-  animation: hero-in 1100ms var(--slow-out) backwards;
+  animation: hero-in 700ms var(--slow-out) backwards;
 }
 @keyframes hero-rise {
   from {
@@ -400,20 +400,5 @@ input[type="range"]:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .name :is(polygon, path) {
     transition: none;
-  }
-}
-
-/* The caret waiting in the landing's empty address field, where the page's address goes. */
-@keyframes caret {
-  50% {
-    opacity: 0;
-  }
-}
-.caret {
-  animation: caret 1.1s steps(1) infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .caret {
-    animation: none;
   }
 }

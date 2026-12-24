@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FooterWord } from "./footer-word";
+import { pageWords } from "./product";
 import { Action, Arrow } from "./ui";
 
 const REPO = "https://github.com/solanodz/mgv";
@@ -48,7 +49,7 @@ export function Footer() {
           </p>
           <p className="max-w-[34ch] text-body text-pretty text-muted">{about}</p>
           <Action href="/#start">
-            Make a video <Arrow />
+            {pageWords.action} <Arrow />
           </Action>
         </div>
 
