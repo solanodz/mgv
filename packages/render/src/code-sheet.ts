@@ -3,8 +3,18 @@
 // as JSON gets; only the frames are chosen from the beats the code exports.
 import { randomBytes } from "node:crypto";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
-import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, join } from "node:path";
 import {
   EVERY,
   heldFindings,
@@ -446,6 +456,8 @@ export type CodeWayAsked = {
   moves: string[];
   /** The host's props for its compiled module. */
   props: CodeSheetOptions["props"];
+  /** Names everything its pictures depend on: a sketch with the same key isn't played again. */
+  key?: string;
 };
 export type CodeBeatAsked = { id: string; role: string; shows: string; ways: CodeWayAsked[] };
 
@@ -453,6 +465,8 @@ export type CodeSketchesOptions = {
   serveUrl: string;
   name: string;
   outDir: string;
+  /** Where each sketch is kept as it was played, by its key, for the next time. */
+  keepDir?: string;
   beats: CodeBeatAsked[];
   message?: string;
   read?: { label: string; text: string }[];
@@ -637,6 +651,19 @@ export async function codeNotes({
   }
 }
 
+type Played = { findings: HeldFinding[]; unmeasured: number; looks: Look[]; strip: string };
+type Size = { width: number; height: number; seconds: number };
+/** A sketch as it was played, in its own folder, with its pictures next to it. */
+type Kept = { stills: Still[]; size: Size; played: Played };
+const KEPT = "played.json";
+/** Keeps a clip with the sketch it was made from, there only once it is whole. */
+function keepClip(clip: string, keep: string) {
+  if (!existsSync(join(keep, KEPT))) return;
+  const to = join(keep, basename(clip));
+  copyFileSync(clip, `${to}.part`);
+  renameSync(`${to}.part`, to);
+}
+
 /**
  * Renders each sketch's frames, measured, and once none has a finding each sketch as a clip;
  * writes the page the person picks from, one way per beat.
@@ -649,6 +676,7 @@ async function sketches({
   serveUrl,
   name,
   outDir,
+  keepDir,
   beats,
   message = "",
   read,
@@ -662,17 +690,35 @@ async function sketches({
   mkdirSync(outDir, { recursive: true });
   const ways = beats.flatMap((b) => b.ways);
   const stills = new Map<string, Still[]>();
-  const played = new Map<
-    string,
-    { findings: HeldFinding[]; unmeasured: number; looks: Look[]; strip: string }
-  >();
-  const sizes = new Map<string, { width: number; height: number; seconds: number }>();
+  const played = new Map<string, Played>();
+  const sizes = new Map<string, Size>();
+  const kept = (w: CodeWayAsked) => (keepDir && w.key ? join(keepDir, w.key) : null);
+  if (keepDir) {
+    // Only the sketches still asked for stay kept.
+    mkdirSync(keepDir, { recursive: true });
+    const keys = new Set(ways.map((w) => w.key));
+    for (const f of readdirSync(keepDir))
+      if (!keys.has(f)) rmSync(join(keepDir, f), { recursive: true, force: true });
+  }
   const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
   let playing = "";
   try {
     for (const w of ways) {
       goOn(signal);
       playing = w.id;
+      const keep = kept(w);
+      if (keep && existsSync(join(keep, KEPT))) {
+        const was = JSON.parse(readFileSync(join(keep, KEPT), "utf8")) as Kept;
+        for (const s of was.stills) copyFileSync(join(keep, s.image), join(outDir, s.image));
+        const strip = join(outDir, `${w.id}-strip.png`);
+        copyFileSync(join(keep, `${w.id}-strip.png`), strip);
+        cpSync(join(keep, "looks"), join(outDir, "looks", w.id), { recursive: true });
+        stills.set(w.id, was.stills);
+        sizes.set(w.id, was.size);
+        played.set(w.id, { ...was.played, strip });
+        onChecked?.(stills.size, ways.length);
+        continue;
+      }
       const inputProps = { ...w.props, inspect: true };
       const composition = await selectComposition({
         port: await freePort(),
@@ -753,6 +799,21 @@ async function sketches({
         });
       }
       stills.set(w.id, own);
+      const size = sizes.get(w.id);
+      const measured = played.get(w.id);
+      // One whose measurements didn't all come back is played again.
+      if (keep && size && measured?.unmeasured === 0 && own.every((s) => s.report)) {
+        rmSync(keep, { recursive: true, force: true });
+        mkdirSync(keep, { recursive: true });
+        for (const s of own) copyFileSync(join(outDir, s.image), join(keep, s.image));
+        copyFileSync(measured.strip, join(keep, `${w.id}-strip.png`));
+        cpSync(dir, join(keep, "looks"), { recursive: true });
+        // Last: a sketch is kept once all of it is.
+        writeFileSync(
+          join(keep, KEPT),
+          JSON.stringify({ stills: own, size, played: measured } satisfies Kept),
+        );
+      }
       onChecked?.(stills.size, ways.length);
     }
   } catch (e) {
@@ -764,26 +825,39 @@ async function sketches({
 
   const clean = [...played.values()].every((p) => p.findings.length === 0 && p.unmeasured === 0);
   const clips = new Map<string, string>();
-  if (clean && clipsLater)
+  if (clean && clipsLater) {
+    // The clip of a sketch that didn't change is there from the start.
+    for (const w of ways) {
+      const file = `${w.id}.mp4`;
+      const from = join(kept(w) ?? "", file);
+      if (!kept(w) || !existsSync(from)) continue;
+      copyFileSync(from, join(outDir, file));
+      clips.set(w.id, file);
+    }
     writeClips(outDir, {
-      ways: ways.map((w) => ({ id: w.id, props: w.props })),
-      done: [],
+      ways: ways.map(({ id, props, key }) => ({ id, props, ...(key ? { key } : {}) })),
+      done: [...clips.keys()],
       failed: [],
     });
-  else if (clean) {
+  } else if (clean) {
     let done = 0;
     for (const w of ways) {
       const file = `${w.id}.mp4`;
-      await renderVideo({
-        serveUrl,
-        input: w.props,
-        composition: "Code",
-        out: join(outDir, file),
-        draft: true,
-        signal,
-      }).catch((e: unknown) => {
-        throw new SketchError(w.id, e);
-      });
+      const keep = kept(w);
+      if (keep && existsSync(join(keep, file))) copyFileSync(join(keep, file), join(outDir, file));
+      else {
+        await renderVideo({
+          serveUrl,
+          input: w.props,
+          composition: "Code",
+          out: join(outDir, file),
+          draft: true,
+          signal,
+        }).catch((e: unknown) => {
+          throw new SketchError(w.id, e);
+        });
+        if (keep) keepClip(join(outDir, file), keep);
+      }
       clips.set(w.id, file);
       onProgress?.(++done, ways.length);
     }
@@ -813,7 +887,7 @@ async function sketches({
             ...size,
             scenes: [],
             clip: clips.get(w.id) ?? null,
-            ...(clean && clipsLater ? { coming: true } : {}),
+            ...(clean && clipsLater && !clips.has(w.id) ? { coming: true } : {}),
             poster: own[0]?.image ?? null,
             findings: (played.get(w.id)?.findings ?? []).map((f) => `${f.item} ${f.message}`),
             motion: w.moves,
@@ -840,7 +914,7 @@ async function sketches({
 
 /** Which clips of a page are made: next to it, so that it can ask, and another run can go on. */
 type Clips = {
-  ways: { id: string; props: CodeSheetOptions["props"] }[];
+  ways: { id: string; props: CodeSheetOptions["props"]; key?: string }[];
   done: string[];
   failed: string[];
 };
@@ -866,11 +940,14 @@ export function clipsLeft(dir: string): boolean {
 export async function codeClips({
   serveUrl,
   dir,
+  keepDir,
   onProgress,
   signal,
 }: {
   serveUrl: string;
   dir: string;
+  /** Where each sketch is kept, for its clip to be there the next time. */
+  keepDir?: string;
   onProgress?: (done: number, of: number) => void;
   signal: AbortSignal;
 }): Promise<void> {
@@ -889,8 +966,10 @@ export async function codeClips({
         draft: true,
         signal,
       });
-      renameSync(part, join(dir, `${w.id}.mp4`));
+      const clip = join(dir, `${w.id}.mp4`);
+      renameSync(part, clip);
       c.done.push(w.id);
+      if (keepDir && w.key) keepClip(clip, join(keepDir, w.key));
     } catch {
       // Stopped, it is left for the next run. Failed, the page offers the sketch by its frame.
       if ((signal as { aborted: boolean }).aborted) return;

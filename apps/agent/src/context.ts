@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -178,6 +178,7 @@ export function createContext(setup: Setup): ToolContext {
     job().say?.(line);
   };
   let serveUrl: Promise<string> | null = null;
+  const run = randomUUID();
   // One that failed isn't kept: a full disk or a lost network may be better on the next try.
   const bundle = () =>
     (serveUrl ??= setup.bundle().catch((e: unknown) => {
@@ -524,6 +525,12 @@ export function createContext(setup: Setup): ToolContext {
       const served = join(await publicDir(), "code", `sketches-${p.reference}`);
       rmSync(served, { recursive: true, force: true });
       mkdirSync(served, { recursive: true });
+      // What a sketch's pictures depend on: its code, the page's reading and this run of the
+      // server, whose player may be another version the next time.
+      const hash = (of: unknown) =>
+        createHash("sha256").update(JSON.stringify(of)).digest("hex").slice(0, 24);
+      const reading = join(dir, "dna.json");
+      const page = [readFileSync(reading, "utf8"), statSync(reading).mtimeMs];
       const beats = p.beats.map((b) => ({
         ...b,
         ways: b.ways.map((w) => {
@@ -534,6 +541,7 @@ export function createContext(setup: Setup): ToolContext {
             id: w.id,
             title: w.title,
             moves: w.moves,
+            key: hash([file, w.title, allowed, page, run]),
             props: { code: `code/sketches-${p.reference}/${file}`, allowed },
           };
         }),
@@ -543,6 +551,7 @@ export function createContext(setup: Setup): ToolContext {
           serveUrl: await bundle(),
           name: p.reference,
           outDir: p.outDir,
+          keepDir: join(dirname(p.outDir), "played"),
           beats,
           message: p.message,
           read: p.read,
@@ -598,7 +607,12 @@ export function createContext(setup: Setup): ToolContext {
           const to = join(served, basename(w.props.code));
           if (!existsSync(to)) copyFileSync(join(at, "src", `${w.id}.js`), to);
         }
-        await codeClips({ serveUrl: await bundle(), dir, signal: stop.signal });
+        await codeClips({
+          serveUrl: await bundle(),
+          dir,
+          keepDir: join(at, "played"),
+          signal: stop.signal,
+        });
       };
       const done = run()
         .catch((e: unknown) => {

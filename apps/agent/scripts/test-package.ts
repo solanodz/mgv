@@ -12,6 +12,7 @@ import {
   createReadStream,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -236,6 +237,31 @@ async function drive(client: Client, url: string) {
     },
     "proposed",
   );
+  // One sketch changed on its own: the page is made again with the others as they were.
+  const changed = `${ids[0] ?? ""}-enter`;
+  const page = join(home, "videos", ".sketches", reference);
+  const before = readdirSync(join(page, "played"));
+  await call(
+    "propose_sketches",
+    {
+      reference,
+      changes: [
+        {
+          id: changed,
+          edits: [{ find: "export const meta", replace: "// Again.\nexport const meta" }],
+        },
+        { id: `${ids[1] ?? ""}-enter`, edits: [{ find: "fps: 30", replace: "fps: 24" }] },
+      ],
+    },
+    "proposed",
+  );
+  const after = readdirSync(join(page, "played"));
+  const again = after.filter((k) => !before.includes(k)).length;
+  if (after.length !== before.length || again !== 1)
+    throw new Error(`One sketch changed, and ${String(again)} were played again.`);
+  for (const k of after)
+    if (!readdirSync(join(page, "played", k)).some((f) => f.endsWith(".mp4")))
+      throw new Error("A sketch was kept without its clip.");
   const all = [...ids, "ending"];
   await call(
     "choose_sketches",
@@ -251,6 +277,15 @@ async function drive(client: Client, url: string) {
     )
     .join("");
   await call("write_film_code", { name, reference, code: film(all, body) }, "saved");
+  await call(
+    "write_film_code",
+    {
+      name,
+      reference,
+      edits: [{ find: "export const meta", replace: "// Once.\nexport const meta" }],
+    },
+    "saved",
+  );
   const stills = await call("render_stills", { name });
   const found = stills.findings as unknown[] | undefined;
   if (found?.length) throw new Error(`render_stills found: ${JSON.stringify(found, null, 2)}`);

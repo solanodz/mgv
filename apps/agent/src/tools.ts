@@ -162,6 +162,7 @@ import {
   sameOptions,
 } from "./variety.ts";
 import { compileFilm } from "./code.ts";
+import { applyEdits, type Edit } from "./edits.ts";
 import {
   footageIn,
   footagePlace,
@@ -173,10 +174,12 @@ import {
 } from "./footage.ts";
 import { READING_GUIDE } from "./craft.ts";
 import {
+  changeSent,
   checkSketches,
-  dropSketches,
   chosenSketches,
+  dropSketches,
   ENDING,
+  keepSent,
   loadSketches,
   materialName,
   saveSketches,
@@ -184,6 +187,7 @@ import {
   shows,
   sketchesDir,
   type SketchBeat,
+  type SketchChange,
 } from "./sketches.ts";
 import { appNames, Apps, appsOf, saveApps } from "./publish.ts";
 import { keepSeen, seenBefore } from "./drafts.ts";
@@ -2149,14 +2153,40 @@ const unshown = (dir: string, beat: SketchBeat, looks: Seen[]) => {
   return beat.material.filter((m) => !shows(dir, m, seen)).map(materialName);
 };
 
+const ONLY_CHANGES =
+  "Send only what changes, in changes: each sketch by its id, with edits to its code. The others stay as you sent them.";
+
 /**
  * Every beat of the person's story in two or three ways, and two or three endings, each a small
  * film written as code: compiled, played, measured, then shown on one page to pick from.
  */
-export async function proposeSketches(ctx: ToolContext, reference: string, input: unknown) {
+export async function proposeSketches(
+  ctx: ToolContext,
+  reference: string,
+  sent: unknown,
+  changes?: SketchChange[],
+) {
+  if ((sent === undefined) === (changes === undefined))
+    return {
+      proposed: false,
+      error:
+        "Give sketches, every beat's, the first time; after that, changes, with only the sketches that change. One of the two.",
+    };
   const at = storyForSketches(ctx, reference);
   if ("error" in at) return { proposed: false, error: at.error };
   const { dir, picked, brief, story, beats } = at;
+  let input = sent;
+  if (changes) {
+    const c = changeSent(ctx.workDir, reference, changes);
+    if (!c.ok)
+      return {
+        proposed: false,
+        errors: c.errors,
+        next: "Nothing was changed. Fix the errors and send the changes again.",
+      };
+    input = c.sketches;
+  }
+  const kept = keepSent(ctx.workDir, reference, input, beats);
   await readySounds(ctx, dir);
   const r = await checkSketches(ctx.workDir, reference, dir, input, beats);
   if (!r.ok)
@@ -2164,7 +2194,9 @@ export async function proposeSketches(ctx: ToolContext, reference: string, input
       proposed: false,
       errors: r.errors,
       shape: CODE_FILM_SHAPE,
-      next: "Fix the errors and propose the sketches again.",
+      next: kept
+        ? `Fix the errors and propose again. ${ONLY_CHANGES}`
+        : "Fix the errors and propose every sketch again.",
     };
   if (!ctx.renderCodeSketches)
     return { proposed: false, error: "Sketches can't be rendered here." };
@@ -2194,7 +2226,7 @@ export async function proposeSketches(ctx: ToolContext, reference: string, input
           message: `The sketch "${failed.id}" ("${failed.title}") failed while it played: ${sayError(e)}`,
         },
       ],
-      next: "Fix that sketch and propose them all again: the others weren't the problem.",
+      next: `Fix that sketch and propose again: the others weren't the problem. ${ONLY_CHANGES}`,
     };
   }
   // Each sketch shows what its beat is made of: what the person picked for it.
@@ -2231,7 +2263,7 @@ export async function proposeSketches(ctx: ToolContext, reference: string, input
       stills: Object.fromEntries(
         Object.entries(stills).filter(([k]) => findings.some((f) => f.sketch === k)),
       ),
-      next: "Fix the findings, each said with the frames it holds for. strips has each sketch as one picture of its frames: look at them all, not only the ones with findings, and fix what looks weak (an empty moment, things crossing, small words). Then propose again: nothing is shown to the person until every sketch is clean.",
+      next: `Fix the findings, each said with the frames it holds for. strips has each sketch as one picture of its frames: look at them all, not only the ones with findings, and fix what looks weak (an empty moment, things crossing, small words). Then propose again: nothing is shown to the person until every sketch is clean. ${ONLY_CHANGES}`,
     };
   saveSketches(ctx.workDir, reference, story, beats, r.ways);
   // They are all checked: each plays on the page as soon as its clip is made.
@@ -2260,7 +2292,7 @@ export async function proposeSketches(ctx: ToolContext, reference: string, input
         ? "Pick one in every row and anything you would change, then press Send: it comes straight back to me. You can also just tell me here."
         : "Tell me which one you want in every row, and what you would change.",
     ],
-    next: `Look at each sketch's strip, its frames with their times: if one looks weak, fix it and propose again before the person picks. Then give the person the lines of toThePerson, in their language and with the link as it is. ${served ? 'Call wait_for_choice with step "sketches" right away. If they answer in the chat instead, record it with choose_sketches.' : "When they answer, record it with choose_sketches."} Never choose for them.`,
+    next: `Look at each sketch's strip, its frames with their times: if one looks weak, fix it and propose again, with changes, before the person picks. Then give the person the lines of toThePerson, in their language and with the link as it is. ${served ? 'Call wait_for_choice with step "sketches" right away. If they answer in the chat instead, record it with choose_sketches.' : "When they answer, record it with choose_sketches."} Never choose for them.`,
   };
 }
 
@@ -2309,6 +2341,8 @@ export function chooseSketches(ctx: ToolContext, reference: string, choice: unkn
 type Picks = {
   ways: { beat: string; id: string }[];
   changes: string;
+  /** The code it was compiled from, to know when film.tsx was changed without the tool. */
+  source?: string;
   /** The angle and the story it was written from. */
   from?: Basis | null;
 };
@@ -2963,7 +2997,7 @@ export async function writeCodeFilm(
   const compiled = await compileFilm(entry, dir, reference);
   if (!compiled.ok)
     return {
-      error: "film.tsx doesn't compile: fix it and write it again.",
+      error: `film.tsx was saved but doesn't compile: fix it with write_film_code. ${ONLY_EDITS}`,
       errors: compiled.errors,
       shape: CODE_FILM_SHAPE,
     };
@@ -2993,7 +3027,11 @@ export async function writeCodeFilm(
   if (picks)
     writeWhole(
       picksFile(ctx, name),
-      JSON.stringify({ ...picksOf(picks), from: basisOf(ctx, reference) }, null, 2) + "\n",
+      JSON.stringify(
+        { ...picksOf(picks), source: hashOf(source), from: basisOf(ctx, reference) },
+        null,
+        2,
+      ) + "\n",
     );
   return {
     saved: true,
@@ -3006,6 +3044,41 @@ export async function writeCodeFilm(
       : {}),
     next: "Render the stills with render_stills: they play the film and measure it every few frames (words cut, lines on top of each other, ink on its ground, buttons, material that isn't the page's, faces the page doesn't use).",
   };
+}
+
+const ONLY_EDITS =
+  "For something small, send edits with only the pieces that change, not the whole code again.";
+
+/** Changes pieces of the film's code as it is now, and saves it. Its music stays. */
+export async function editCodeFilm(
+  ctx: ToolContext,
+  name: string,
+  reference: string,
+  edits: Edit[],
+  music?: string,
+) {
+  if (!VIDEO_NAME.test(name))
+    return { error: `"${name}" is not a film name: lowercase letters, digits and dashes.` };
+  const p = paths(ctx, name);
+  const file = join(p.dir, "film.tsx");
+  if (!existsSync(file))
+    return { error: `"${name}" has no code to edit yet: write the whole of it, in code.` };
+  const r = applyEdits(readFileSync(file, "utf8"), edits);
+  if (!r.ok)
+    return {
+      error: `Nothing was changed: some edits don't fit the code as it is now, in ${file}.`,
+      errors: r.errors,
+    };
+  const film = current(ctx, name);
+  const had = film ? (JSON.parse(film.text) as { music?: string }).music : undefined;
+  return writeCodeFilm(ctx, name, reference, r.source, music ?? (had && resolve(p.dir, had)));
+}
+
+/** Whether film.tsx isn't the code the film was compiled from: someone changed the file itself. */
+function sourceChanged(ctx: ToolContext, name: string): boolean {
+  const was = readPicks(ctx, name)?.source;
+  const file = join(paths(ctx, name).dir, "film.tsx");
+  return was !== undefined && existsSync(file) && hashOf(readFileSync(file, "utf8")) !== was;
 }
 
 /**
@@ -3138,6 +3211,7 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     answers.some((a) => a.done) &&
     readStills(p.stills)?.hash === story.hash &&
     !captionsChanged(ctx, name).length &&
+    !sourceChanged(ctx, name) &&
     !appsChanged(ctx, name)
   )
     return {
@@ -3153,7 +3227,8 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     return {
       error: `The person sent notes you haven't answered: ${waiting.map((n) => `${String(n.note)} ("${n.text}")`).join(", ")}. Call wait_for_notes to read them in full, change the film, and call render_stills with answers: what you did with each one.`,
     };
-  // The words are compiled into the film: corrected since, it is compiled again.
+  // The words are compiled into the film: corrected since, it is compiled again. So is one whose
+  // film.tsx was changed in place: what is rendered is always the code that is there.
   const source = join(p.dir, "film.tsx");
   if (ref && isCode(story.text)) {
     const old = outdated(ctx, name, ref);
@@ -3165,7 +3240,7 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
   if (
     ref &&
     isCode(story.text) &&
-    (loose || captionsChanged(ctx, name).length) &&
+    (loose || captionsChanged(ctx, name).length || sourceChanged(ctx, name)) &&
     existsSync(source)
   ) {
     const again = await writeCodeFilm(
@@ -3213,8 +3288,7 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
       return { error: `The film couldn't be rendered, and its code isn't why. ${sayError(e)}` };
     // The film's own code failed in the browser: the agent fixes it like a compile error.
     return {
-      error:
-        "The film's code failed while it played: fix film.tsx and write it again with write_film_code.",
+      error: `The film's code failed while it played: fix it with write_film_code. ${ONLY_EDITS}`,
       errors: [{ at: "film.tsx", message: e instanceof Error ? e.message : String(e) }],
     };
   }
@@ -3327,7 +3401,7 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
       : clean
         ? `${code ? "Look at film and handoffs first, the film as pictures of its frames: if a moment is empty, crowded or jumps, fix it and render again. " : ""}${report.draft ? "The film is rendered as a draft, in low quality" : "The film's frames are clean"}, and its Look page ${served ? `is ready (${served}). ${COMES_UP} There` : "is open in front of the person"}: ${report.draft ? "the film plays there, each scene and handoff looping next to what it does" : "it shows each scene with what it does"}. ${lengths.length ? `Your answers to their notes are on the page, next to the film. Check each against lengths (how long its beat was and is now, at the film's fps) and the pictures: if one says more than the film does, fix the film or answer it again. ${report.moves ? "moves says where what they dragged is now, measured, and the page shows it to them: when one isn't where they put it, move it there and render again, or say why it can't be. " : ""}Tell them in a few lines what changed` : "Tell them in a few lines what the film does"}, and ask what they would change${served ? ": they can point at it on the page and send it, so call wait_for_notes next" : ""}. Change it and render the stills again as often as they ask. Call render_video only when they ask for the final video: it asks them to approve, then renders in full quality.`
         : code
-          ? "Fix the findings in film.tsx, write it again with write_film_code and render the stills again. Each says the frames it holds for. The draft is rendered all the same: look at film and handoffs (the film as pictures of its frames) to judge each finding, and fix what looks weak too. The person hasn't been shown this version."
+          ? `Fix the findings with write_film_code and render the stills again. ${ONLY_EDITS} Each says the frames it holds for. The draft is rendered all the same: look at film and handoffs (the film as pictures of its frames) to judge each finding, and fix what looks weak too. The person hasn't been shown this version.`
           : `Fix what the stills report, ${ref ? "write the film again with write_film" : "write the storyboard again"} and render the stills again.`,
   };
 }
@@ -3400,7 +3474,7 @@ async function notesFor(ctx: ToolContext, name: string) {
       };
     }),
     next: sent.notes.length
-      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. span is the stretch of the film a note is about, from its first frame up to "to", with the beats it goes over: the note is about all that happens in it, not about one frame. whole: true is all of that beat: they may want it done another way from start to end, so rewrite that beat if their words ask for it, still arriving from the one before and handing on to the next. Without whole, it is those frames of it. The rest of the film stays as it is; when a beat gets longer or shorter, the ones after it move along.${shown ? " across is that stretch as pictures, in order: look at them all." : ""} remove: true is a scene they took out: take it out of film.tsx and of its beats, and move the ones after it up. The beat before it hands on to the one after it. When one video plays across them, that stretch of it goes too, with its sound: what comes after plays on from where it did (trimBefore). Any other note on that scene goes with it. picked is what they chose in the frame, each thing with its box in frame pixels: the note is about all of them, and only them. turn is how far it was already turned, in degrees to the right, and size its size as if it weren't. What they did to a thing comes with it. move: how far its middle went, dx to the right and dy down in frame pixels. resize: its new width and height as parts of what they were, x and y (0.7 is 70%): change its real size (a font size, a width), its corners and border keeping their look, rather than scaling it. rotate: how many degrees more it turns to the right, about its middle. One of kind cutout is a person or an object told apart in a video, by its layer's file (layers/…/person-1.webm): change it with <Layered>'s place (get_film_craft, "Behind the person"), not the video. Leave it exactly so, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are how they left it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
+      ? `These are the person's words about this draft, whose code is in source. Each note has its frame, the beat it falls in and, when they pointed, the place: x and y go from 0 to 1, from the top left of the frame. span is the stretch of the film a note is about, from its first frame up to "to", with the beats it goes over: the note is about all that happens in it, not about one frame. whole: true is all of that beat: they may want it done another way from start to end, so rewrite that beat if their words ask for it, still arriving from the one before and handing on to the next. Without whole, it is those frames of it. The rest of the film stays as it is; when a beat gets longer or shorter, the ones after it move along.${shown ? " across is that stretch as pictures, in order: look at them all." : ""} remove: true is a scene they took out: take it out of film.tsx and of its beats, and move the ones after it up. The beat before it hands on to the one after it. When one video plays across them, that stretch of it goes too, with its sound: what comes after plays on from where it did (trimBefore). Any other note on that scene goes with it. picked is what they chose in the frame, each thing with its box in frame pixels: the note is about all of them, and only them. turn is how far it was already turned, in degrees to the right, and size its size as if it weren't. What they did to a thing comes with it. move: how far its middle went, dx to the right and dy down in frame pixels. resize: its new width and height as parts of what they were, x and y (0.7 is 70%): change its real size (a font size, a width), its corners and border keeping their look, rather than scaling it. rotate: how many degrees more it turns to the right, about its middle. One of kind cutout is a person or an object told apart in a video, by its layer's file (layers/…/person-1.webm): change it with <Layered>'s place (get_film_craft, "Behind the person"), not the video. Leave it exactly so, for as long as it is on screen, its own motion now ending there, and leave what is around it unless their words say otherwise.${shown ? " On the picture the dashes are how they left it." : ""}${shown ? " picture is that frame with each note's number where they pointed: look at it before you change anything. on is what is there, the most specific first, its box in frame pixels: words, a file of the page's (media), a component, or something drawn in code. It is measured, not what they meant: when their words are about something else on the picture, go by their words; when on is empty and the picture doesn't settle it, ask them." : " Look at each note's frame before you change anything."} Change only what the notes ask, and keep the rest of the film as it is. If a note is unclear, ask them. Then write_film_code with edits, only the pieces that change, and render_stills with answers: what you did with each note, in a sentence they read next to it on the new draft, true to the frame (at 30 fps, a second is 30 frames). Say done: false, and why, for what you didn't change.`
       : "They wouldn't change anything. It isn't an approval: ask if they want the final video, and call render_video when they do.",
   };
 }
@@ -3778,6 +3852,8 @@ export function renderBlockers(ctx: ToolContext, name: string, approval = true):
   const stills = readStills(p.stills);
   if (!stills || stills.hash !== story.hash) {
     blockers.push("No Look page for this version of the film: render_stills first.");
+  } else if (sourceChanged(ctx, name)) {
+    blockers.push("film.tsx changed since this film was rendered: render_stills first.");
   } else if (captionsChanged(ctx, name).length > 0) {
     blockers.push("The captions changed since this film was rendered: render_stills first.");
   } else if (appsChanged(ctx, name)) {
