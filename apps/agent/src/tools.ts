@@ -73,6 +73,7 @@ import {
   materialOf,
   saveMaterial,
   saveMaterialChoice,
+  type Fits,
 } from "./material.ts";
 import {
   noteBeats,
@@ -84,6 +85,7 @@ import {
   unanswered,
   type Answer,
   type Picked,
+  shownDraft,
 } from "./notes.ts";
 import {
   type Carries,
@@ -184,6 +186,8 @@ import {
   type SketchBeat,
 } from "./sketches.ts";
 import { appNames, Apps, appsOf, saveApps } from "./publish.ts";
+import { keepSeen, seenBefore } from "./drafts.ts";
+import { askShape, SHAPES, shapeOf, shapesAsked, type Shape } from "./shapes.ts";
 import type { Doing } from "./choice-server.ts";
 import { DNA_AGAIN, readJson, writeIfNew, writeWhole } from "./files.ts";
 import { inWords, knownWords, unsaidIn, type Unsaid } from "./unsaid.ts";
@@ -229,6 +233,8 @@ export type StillsReport = {
   apps?: string[];
   /** Where what the person dragged on the draft before is in this one: measured. */
   moves?: string[];
+  /** The scenes that aren't as they were on the draft the person saw before: measured. */
+  changed?: string[];
   /** A film written as code: the beats it exports, and what each still shows. */
   beats?: { id: string; from: number; to: number }[];
   looks?: { frame: number; seen: Seen }[];
@@ -309,6 +315,8 @@ export type ToolContext = {
   renderVideo: (file: string, out: string) => Promise<void>;
   /** Renders sketches written as code, measured and then playing, and the page they're picked on. */
   renderCodeSketches?: (p: CodeSketchesToRender) => Promise<CodeSketchesReport>;
+  /** Goes on making the clips of a page of sketches already up; nothing when they are all made. */
+  finishSketches?: (reference: string) => void;
   /** The frame of each of the person's notes, marked, and what they pointed at in it. */
   showNotes?: (
     file: string,
@@ -931,7 +939,7 @@ export type PageKind =
  * After the brief: everything the page has that a film can show, laid out for the person to pick
  * what the film is made of. The agent shows it all; it never picks.
  */
-export async function showMaterial(ctx: ToolContext, reference: string) {
+export async function showMaterial(ctx: ToolContext, reference: string, fits: Fits = []) {
   if (!VIDEO_NAME.test(reference))
     return {
       shown: false,
@@ -965,6 +973,26 @@ export async function showMaterial(ctx: ToolContext, reference: string) {
       ],
       next: NEXT_WORDS_ONLY,
     };
+  const known = new Set(items.map((m) => m.id));
+  const errors = fits.flatMap((f, i) =>
+    known.has(f.id)
+      ? []
+      : [
+          {
+            path: `fits.${String(i)}.id`,
+            message: `"${f.id}" isn't something this page has for a film: ${[...known].slice(0, 40).join(", ")}.`,
+          },
+        ],
+  );
+  if (errors.length)
+    return { shown: false, errors, next: "Fix the errors and call show_material again." };
+  // The ones that go with the message first, in the order they were given.
+  const why = new Map(fits.map((f) => [f.id, f.why]));
+  const ranked = [...why.keys()];
+  const inOrder = [
+    ...ranked.flatMap((id) => items.filter((m) => m.id === id)),
+    ...items.filter((m) => !why.has(m.id)),
+  ];
   saveMaterial(ctx.workDir, reference, items);
   const out = materialDir(ctx.workDir, reference);
   // The page's own pictures and clips, next to the page that shows them.
@@ -985,7 +1013,8 @@ export async function showMaterial(ctx: ToolContext, reference: string) {
       name: reference,
       angle: picked.angle.message,
       faces,
-      items: items.map((m) => {
+      items: inOrder.map((m) => {
+        const says = why.get(m.id);
         const picture = copyOf(m.picture);
         const clip = m.kind === "video" ? copyOf(m.id) : undefined;
         return {
@@ -993,6 +1022,7 @@ export async function showMaterial(ctx: ToolContext, reference: string) {
           kind: m.kind,
           label: m.label,
           size: m.size,
+          ...(says ? { why: says } : {}),
           ...(picture ? { picture } : {}),
           ...(clip ? { clip } : {}),
         };
@@ -1661,11 +1691,13 @@ async function waitUntil<T extends object>(
   answer: () => T | null,
   page: () => Promise<string>,
   { within = WAIT_FOR_CHOICE, every = 500, signal, onWait }: Waiting,
+  /** What their page says of the agent meanwhile, when it isn't only waiting. */
+  doing: Doing = {},
 ): Promise<{ answer: T } | { page: string }> {
   const first = answer();
   if (first) return { answer: first };
   const address = await page();
-  if (address.startsWith("http:")) ctx.tell?.({ waitsOn: address });
+  if (address.startsWith("http:")) ctx.tell?.({ ...doing, waitsOn: address });
   const started = performance.now();
   let told = -Infinity;
   for (;;) {
@@ -1709,6 +1741,11 @@ export async function waitForChoice(
     };
   const at = waitedOn(ctx, reference, step);
   if ("error" in at) return { chosen: false, error: at.error };
+  // Cut short by a restart, the clips of their sketches go on being made.
+  if (step === "sketches" && ctx.finishSketches && !chosenSketches(ctx.workDir, reference)) {
+    await stage(ctx, reference);
+    ctx.finishSketches(reference);
+  }
   const serve = at.serve ?? ((page: string) => servePage(ctx, reference, page, step));
   const changed = changedBefore(ctx, reference, step);
   // What it waits for may stop standing meanwhile: they went back, and what this came from changed.
@@ -2197,6 +2234,8 @@ export async function proposeSketches(ctx: ToolContext, reference: string, input
       next: "Fix the findings, each said with the frames it holds for. strips has each sketch as one picture of its frames: look at them all, not only the ones with findings, and fix what looks weak (an empty moment, things crossing, small words). Then propose again: nothing is shown to the person until every sketch is clean.",
     };
   saveSketches(ctx.workDir, reference, story, beats, r.ways);
+  // They are all checked: each plays on the page as soon as its clip is made.
+  ctx.finishSketches?.(reference);
   const served = await servePage(ctx, reference, report.page, "sketches");
   const address = served ?? pathToFileURL(report.page).href;
   if (!served) openNow(ctx, report.page);
@@ -3185,7 +3224,11 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     const kept = loadSketches(ctx.workDir, ref)?.story ?? [];
     const beats = report.beats ?? [];
     // What the person took out on a draft may be gone; nothing else may.
-    const out = removedBeats(ctx.workDir, name);
+    const first = shapeOf(ctx.workDir, name)?.of;
+    const out = new Set([
+      ...removedBeats(ctx.workDir, name),
+      ...(first ? removedBeats(ctx.workDir, first) : []),
+    ]);
     // Nor can a scene stay once all that was said in it is cut.
     const cut = cutsFor(referenceDir(ctx.workDir, ref)).filter((c) => c.out.length);
     const emptied = cut.length ? (report.emptied ?? []) : [];
@@ -3327,8 +3370,20 @@ async function notesFor(ctx: ToolContext, name: string) {
     };
   // Drawn only on the film they are about: a frame of another one isn't what they saw.
   const shown = sent.current && sent.notes.length ? await showNotes(ctx, name, sent.notes) : null;
+  const now = readStills(paths(ctx, name).stills)?.stamp;
+  const before = sent.notes.length && now ? seenBefore(ctx.workDir, name, now) : null;
   return {
     sent: true,
+    ...(before
+      ? {
+          before: {
+            draft: before.n,
+            source: before.source,
+            beats: before.beats,
+            about: `The draft they saw before this one, whole. When a note asks for a scene back as it was in draft ${String(before.n)}, take that scene's code from this source, keep the rest of the film as it is now, and join it to its neighbors.`,
+          },
+        }
+      : {}),
     at: sent.at,
     source: join(paths(ctx, name).dir, "film.tsx"),
     notes: sent.notes.map((n) => {
@@ -3368,19 +3423,47 @@ export async function waitForNotes(ctx: ToolContext, name: string, waiting: Wait
     };
   const film = current(ctx, name);
   const from = film && filmReference(film.text);
+  const video = finalVideo(ctx, name);
+  const made = video ? `It is at ${video}` : null;
+  const source = join(p.dir, "film.tsx");
   const changed = from ? changedBefore(ctx, from, "notes") : () => null;
   const r = await waitUntil(
     ctx,
     () => {
       const back = changed();
-      if (back) return { notes: false, more: null, back };
+      if (back) return { notes: false, more: null, back, shape: null };
+      // Asked for while another shape was on: it waits until that one is made.
+      const shape = shapeToMake(ctx, (made && shapeOf(ctx.workDir, name)?.of) || name);
+      if (shape) return { notes: false, more: null, back: null, shape };
       const more = besidesNotes(ctx, name);
-      const notes = notesOn(ctx.workDir, name) !== null;
-      return notes || more ? { notes, more, back: null } : null;
+      const said = notesOn(ctx.workDir, name);
+      // Once it is made, that they wouldn't change anything has been answered.
+      const notes = said !== null && (said.notes.length > 0 || !made);
+      return notes || more ? { notes, more, back: null, shape: null } : null;
     },
-    () => theirTurn(ctx, stills.sheet, (page) => servePage(ctx, name, page, "notes")),
+    async () => {
+      const page = await theirTurn(ctx, stills.sheet, (at) => servePage(ctx, name, at, "notes"));
+      if (stills.stamp && stills.draft)
+        keepSeen(ctx.workDir, name, {
+          stamp: stills.stamp,
+          file: stills.draft,
+          source,
+          frames: stills.frames ?? 0,
+          beats: stills.beats ?? [],
+        });
+      return page;
+    },
     waiting,
+    made ? { text: "made your film", detail: made, done: true } : {},
   );
+  if ("page" in r && made)
+    return {
+      sent: false,
+      waiting: true,
+      made,
+      page: r.page,
+      next: "The final video is made and they haven't asked for anything else: stop here. If they ask for another shape on its page later, they tell you in the chat, and wait_for_notes returns it at once.",
+    };
   if ("page" in r)
     return {
       sent: false,
@@ -3388,7 +3471,8 @@ export async function waitForNotes(ctx: ToolContext, name: string, waiting: Wait
       page: r.page,
       next: `The person hasn't sent their notes yet (their page: ${r.page}). Call wait_for_notes again to keep waiting, or go on from what they say in the chat. Never write notes for them.`,
     };
-  const { notes, more, back } = r.answer;
+  const { notes, more, back, shape } = r.answer;
+  if (shape) return shape;
   if (back) return { sent: false, changed: back.changed, next: back.next };
   if (notes) return { ...(await notesFor(ctx, name)), ...more?.more };
   return { sent: true, notes: [], ...more?.more, next: more?.next };
@@ -3484,7 +3568,151 @@ export function finalVideo(ctx: ToolContext, name: string): string | null {
 export const finalOf = (ctx: ToolContext, name: string) => ({
   claims: claimsOf(ctx, name),
   made: finalVideo(ctx, name) !== null,
+  shapes: shapesMade(ctx, shapeOf(ctx.workDir, name)?.of ?? name),
 });
+
+/** The shapes of a film that are made or on their way, the one it was first made in included. */
+function shapesMade(ctx: ToolContext, first: string): Partial<Record<Shape, "made" | "asked">> {
+  const own = firstShape(ctx, first);
+  return {
+    ...(own ? { [own]: "made" } : {}),
+    ...Object.fromEntries(
+      shapesAsked(ctx.workDir, first).map((s) => [
+        s.shape,
+        finalVideo(ctx, s.film) ? "made" : "asked",
+      ]),
+    ),
+  };
+}
+
+/** The shape a film was first made in, from the size of its draft. */
+function firstShape(ctx: ToolContext, name: string): Shape | null {
+  const file = join(paths(ctx, name).dir, "sheet", "report.json");
+  const size = existsSync(file)
+    ? (whole(file) as { width?: number; height?: number } | null)
+    : null;
+  if (!size?.width || !size.height) return null;
+  const ratio = size.width / size.height;
+  const is = (s: Shape) => Math.abs(SHAPES[s].width / SHAPES[s].height - ratio) < 0.05;
+  return (Object.keys(SHAPES) as Shape[]).find(is) ?? null;
+}
+
+/** The person asks for the film in another shape, on the page where the final video plays: its own
+ * page, or the page of a shape it was already made in. */
+export function askForShape(
+  ctx: ToolContext,
+  name: string,
+  shape: Shape,
+  fromPage: boolean,
+): { ok: true } | { ok: false; errors: { path: string; message: string }[] } {
+  const no = (message: string) => ({ ok: false as const, errors: [{ path: "shape", message }] });
+  if (!fromPage) return no("Another shape is asked for on the film's page, by a person.");
+  const first = shapeOf(ctx.workDir, name)?.of ?? name;
+  if (!finalVideo(ctx, name) || !finalVideo(ctx, first))
+    return no("This film changed since its final video was made: make that one again first.");
+  if (shapesMade(ctx, first)[shape]) return no("It is already made in that shape, or on its way.");
+  askShape(ctx.workDir, first, shape);
+  return { ok: true };
+}
+
+/** A shape they asked for that no film was written for yet, with all it takes to write it. */
+function shapeToMake(ctx: ToolContext, name: string) {
+  const next = shapesAsked(ctx.workDir, name).find((s) => !current(ctx, s.film));
+  const film = next && current(ctx, name);
+  if (!next || !film || !isCode(film.text)) return null;
+  const { width, height, called } = SHAPES[next.shape];
+  const { reference, music } = JSON.parse(film.text) as { reference: string; music?: string };
+  const { dir } = paths(ctx, name);
+  return {
+    sent: true,
+    notes: [],
+    shape: next.shape,
+    size: { width, height },
+    film: next.film,
+    reference,
+    source: join(dir, "film.tsx"),
+    ...(music ? { music: resolve(dir, music) } : {}),
+    next: `The person asked for the same film ${called}, ${next.shape}. It is a film of its own: read source and write_film_code with name "${next.film}", the same reference${music ? " and music" : ""}, and meta of ${String(width)} by ${String(height)}. Keep its beats, their order, their words, their lengths and what moves: they approved them. Set each scene again for this frame instead of cropping or shrinking it: ${height > width ? "stack what was side by side, one component at a time, close to the part that matters, and type larger against the narrower frame" : height === width ? "bring things to the middle, stack what no longer fits side by side, one component at a time" : "use the width: words beside what they talk about"}. Don't propose sketches again: their picks stand. Then render_stills with that name, look at its film and handoffs, fix what looks weak, and call wait_for_notes with it: they see its draft and ask for its final video there. "${name}" stays as it is.`,
+  };
+}
+
+// ── The steps, from any page ──────────────────────────────────────────────────
+
+/** The decisions as the person reads them on their page, with the page each was made on. */
+type StepAt = { step: string; kind: PageKind; name: string; page: string };
+
+/** The film's page to go to from another step: the draft last made of what they decided. */
+function draftOfReference(ctx: ToolContext, reference: string): string | null {
+  if (!existsSync(ctx.workDir)) return null;
+  const all = readdirSync(ctx.workDir, { withFileTypes: true }).flatMap((d) => {
+    if (!d.isDirectory() || !VIDEO_NAME.test(d.name)) return [];
+    try {
+      const film = current(ctx, d.name);
+      if (!film || filmReference(film.text) !== reference) return [];
+      const stills = shownDraft(ctx.workDir, d.name) ? readStills(paths(ctx, d.name).stills) : null;
+      return stills ? [{ name: d.name, at: stills.at }] : [];
+    } catch {
+      return [];
+    }
+  });
+  return all.sort((a, b) => b.at.localeCompare(a.at))[0]?.name ?? null;
+}
+
+/** The steps a page can lead to: the ones they answered, and the draft once there is one. */
+export function stepsOf(ctx: ToolContext, kind: string, name: string): StepAt[] {
+  if (kind === "transcript" || !VIDEO_NAME.test(name)) return [];
+  const film = kind === "notes" ? current(ctx, name) : null;
+  const reference = kind === "notes" ? film && filmReference(film.text) : name;
+  if (!reference) return [];
+  const { workDir } = ctx;
+  const steps: StepAt[] = [];
+  const add = (step: string, of: PageKind, dir: string, answered: boolean, whose = reference) => {
+    const page = join(dir, "index.html");
+    if (answered && existsSync(page)) steps.push({ step, kind: of, name: whose, page });
+  };
+  add("message", "angle", anglesDir(workDir, reference), chosenAngle(workDir, reference) !== null);
+  add(
+    "material",
+    "material",
+    materialDir(workDir, reference),
+    chosenMaterial(workDir, reference) !== null,
+  );
+  const story = storyNow(workDir, reference);
+  add("story", "story", storyDir(workDir, reference), story !== null);
+  const picked = story && chosenSketches(workDir, reference);
+  add("motion", "sketches", join(sketchesDir(workDir, reference), "page"), Boolean(picked));
+  const draft = kind === "notes" ? name : draftOfReference(ctx, reference);
+  if (draft) add("draft", "notes", join(paths(ctx, draft).dir, "sheet"), true, draft);
+  return steps;
+}
+
+/** The address of a step's page, served now; null when they can't go there. */
+export async function stepPage(ctx: ToolContext, kind: string, name: string, step: string) {
+  const to = stepsOf(ctx, kind, name).find((s) => s.step === step);
+  return to ? servePage(ctx, to.name, to.page, to.kind) : null;
+}
+
+/** What the person had sent from a page, as that page sends it; null when nothing. */
+export function chosenOn(ctx: ToolContext, kind: string, name: string): unknown {
+  const { workDir } = ctx;
+  if (kind === "angle") {
+    const c = loadAngles(workDir, name)?.chosen;
+    return c ? { angle: c.angle, ...(c.message ? { message: c.message } : {}) } : null;
+  }
+  if (kind === "material") {
+    const c = loadMaterial(workDir, name)?.chosen;
+    return c ? { picked: c.picked, ...(c.note ? { note: c.note } : {}) } : null;
+  }
+  if (kind === "story") {
+    const c = loadStories(workDir, name)?.chosen;
+    return c ? { story: c.story, beats: c.beats } : null;
+  }
+  if (kind === "sketches") {
+    const c = loadSketches(workDir, name)?.chosen;
+    return c ? { ways: c.ways, ...(c.changes ? { changes: c.changes } : {}) } : null;
+  }
+  return null;
+}
 
 /** What was decided or changed since a film was written, that its approval wouldn't know of. */
 function decidedSince(ctx: ToolContext, name: string, text: string): string | null {
@@ -3621,5 +3849,15 @@ export async function renderVideo(ctx: ToolContext, name: string, check = false,
       p.rendered,
       JSON.stringify({ hash: story.hash, stamp, at: new Date().toISOString() }),
     );
-  return { rendered: true, file: p.video, blockers: [] };
+  const again = ref !== null && ref !== "" && isCode(story?.text ?? "{}");
+  return {
+    rendered: true,
+    file: p.video,
+    blockers: [],
+    ...(again
+      ? {
+          next: "Tell the person where the video is, and that on its page they can ask for the same film in another shape. Then call wait_for_notes once: it returns shape if they do. If it returns waiting, stop there.",
+        }
+      : {}),
+  };
 }

@@ -16,6 +16,8 @@ import {
   auditScripts,
   board,
   codeNotes,
+  clipsLeft,
+  codeClips,
   codeSheet,
   codeSketches,
   codeStrip,
@@ -57,15 +59,21 @@ import { transcriptsIn } from "./transcript.ts";
 import { choicePages } from "./choice-server.ts";
 import { chosenForPerson, chosenOf, saveChoice, saveRedoChoice } from "./proposal.ts";
 import { saveEndingChoice } from "./ending.ts";
-import { chosenSketches, saveSketchesChoice, sketchesForPerson } from "./sketches.ts";
+import { chosenSketches, saveSketchesChoice, sketchesDir, sketchesForPerson } from "./sketches.ts";
+import { asksForShape } from "./shapes.ts";
+import { seenDrafts } from "./drafts.ts";
 import {
   approveOnPage,
   asksForFinal,
+  askForShape,
+  chosenOn,
   captionsPage,
   FINAL_FILE,
   finalOf,
   finalVideo,
   recordStory,
+  stepPage,
+  stepsOf,
   VIDEO_NAME,
   type ProposalReport,
   type StillFinding,
@@ -244,6 +252,14 @@ export function createContext(setup: Setup): ToolContext {
     return draft.parts.draw(part, out);
   };
 
+  /** The clips being made for a page of sketches that is already in front of the person. */
+  const clips = new Map<string, { stop: AbortController; done: Promise<void> }>();
+  const stopClips = async (reference: string) => {
+    const now = clips.get(reference);
+    now?.stop.abort();
+    await now?.done;
+  };
+
   // What the person sends from a page, recorded as theirs: the angle, the material, or how the
   // film is told.
   const pages = choicePages(
@@ -251,6 +267,8 @@ export function createContext(setup: Setup): ToolContext {
       const [kind, reference = ""] = key.split(":");
       if (kind === "notes" && asksForFinal(body))
         return approveOnPage(ctx, reference, body.stamp, fromPage);
+      if (kind === "notes" && asksForShape(body))
+        return askForShape(ctx, reference, body.shape, fromPage);
       const r =
         kind === "angle"
           ? saveAngleChoice(setup.workDir, reference, body, "page")
@@ -274,11 +292,16 @@ export function createContext(setup: Setup): ToolContext {
     drawPart,
     (key, file) => {
       const [kind = "", name = ""] = key.split(":");
-      return captionsPage(ctx, kind, name, file);
+      return file.startsWith("step-")
+        ? stepPage(ctx, kind, name, file.slice("step-".length))
+        : captionsPage(ctx, kind, name, file);
     },
-    // The draft's page asks which one is the last, to tell the person of a newer one.
-    (key) => {
-      const [kind, name = ""] = key.split(":");
+    // The draft's page asks which one is the last, to tell the person of a newer one. Every page
+    // asks which steps it can lead back to, and what they had sent from it.
+    (key, what) => {
+      const [kind = "", name = ""] = key.split(":");
+      if (what === "steps") return stepsOf(ctx, kind, name).map((s) => s.step);
+      if (what === "chosen") return chosenOn(ctx, kind, name);
       return kind === "notes"
         ? {
             stamp: shownDraft(setup.workDir, name),
@@ -360,6 +383,7 @@ export function createContext(setup: Setup): ToolContext {
         const film = basename(dirname(file));
         await drafts.get(film)?.parts.close();
         drafts.delete(film);
+        const [before] = seenDrafts(setup.workDir, film);
         const made = await orAsBefore(join(dirname(file), "sheet"), async () =>
           codeSheet({
             serveUrl: await bundle(),
@@ -372,6 +396,7 @@ export function createContext(setup: Setup): ToolContext {
               : {}),
             earlier: answeredNotes(setup.workDir, basename(dirname(file))),
             captions: from !== null && transcriptsIn(from).length > 0,
+            ...(before ? { before } : {}),
             draft: true,
             signal: job().signal,
             onDraftProgress: (p) => {
@@ -410,6 +435,7 @@ export function createContext(setup: Setup): ToolContext {
           ...(made.draft ? { draft: made.draft, stamp: made.stamp } : {}),
           frames: made.frames,
           ...(made.moves ? { moves: made.moves } : {}),
+          ...(made.changed ? { changed: made.changed } : {}),
           beats: made.beats,
           looks: made.looks,
           ...(made.emptied.length ? { emptied: made.emptied } : {}),
@@ -488,6 +514,8 @@ export function createContext(setup: Setup): ToolContext {
       renameSync(part, out);
     },
     async renderCodeSketches(p) {
+      // The clips of the ones before aren't wanted any more.
+      await stopClips(p.reference);
       await installBrowser();
       syncBrands(ctx);
       await ensurePageFaces(await publicDir(), log);
@@ -519,8 +547,9 @@ export function createContext(setup: Setup): ToolContext {
           message: p.message,
           read: p.read,
           signal: job().signal,
-          onProgress: (done, of) => {
-            log(`Sketch ${String(done)} of ${String(of)}`);
+          clipsLater: true,
+          onChecked: (done, of) => {
+            log(`Sketch ${String(done)} of ${String(of)} checked`);
           },
         }),
       );
@@ -551,6 +580,34 @@ export function createContext(setup: Setup): ToolContext {
         seen: Object.fromEntries(made.sketches.map((s) => [s.id, s.looks.map((l) => l.seen)])),
         strips: Object.fromEntries(made.sketches.map((s) => [s.id, s.strip])),
       };
+    },
+    finishSketches(reference) {
+      const at = sketchesDir(setup.workDir, reference);
+      const dir = join(at, "page");
+      if (clips.has(reference) || !clipsLeft(dir)) return;
+      const stop = new AbortController();
+      const run = async () => {
+        await installBrowser();
+        const served = join(await publicDir(), "code", `sketches-${reference}`);
+        // Started again since, the compiled sketches may be gone from where they are served.
+        const { ways } = JSON.parse(readFileSync(join(dir, "clips.json"), "utf8")) as {
+          ways: { id: string; props: { code: string } }[];
+        };
+        mkdirSync(served, { recursive: true });
+        for (const w of ways) {
+          const to = join(served, basename(w.props.code));
+          if (!existsSync(to)) copyFileSync(join(at, "src", `${w.id}.js`), to);
+        }
+        await codeClips({ serveUrl: await bundle(), dir, signal: stop.signal });
+      };
+      const done = run()
+        .catch((e: unknown) => {
+          write(`The sketches' clips stopped: ${e instanceof Error ? e.message : String(e)}`);
+        })
+        .finally(() => {
+          clips.delete(reference);
+        });
+      clips.set(reference, { stop, done });
     },
     async showNotes(file, notes, apps) {
       await installBrowser();

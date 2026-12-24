@@ -68,6 +68,8 @@ type Served = { key: string; dir: string };
 /** An open tab: the page it is on, and which version of it. */
 type Tab = { token: string; at: number; res: ServerResponse };
 
+/** What a page may ask for while it is open. */
+const ASKED = new Set(["draft", "steps", "chosen"]);
 /** After this long with nothing from the agent, what was sent may not be heard by itself. */
 const RECENT = 2 * 60_000;
 /** How long a tab from before the agent was started again has to come back. */
@@ -86,8 +88,11 @@ export function choicePages(
   make?: (key: string, file: string, out: string) => Promise<boolean>,
   /** The page another one links to by a name, served now; null when there is none. */
   go?: (key: string, file: string) => Promise<string | null>,
-  /** What a page asks for as "draft" while it is open: which draft is the last one. */
-  last?: (key: string) => unknown,
+  /**
+   * What a page asks for while it is open: which draft is the last one ("draft"), the steps it can
+   * lead to ("steps"), and what the person had sent from it ("chosen").
+   */
+  last?: (key: string, what: string) => unknown,
   /**
    * Where the address is kept, so that a tab left open works again when the agent is started
    * again. Without it every start has an address of its own.
@@ -240,8 +245,8 @@ export function choicePages(
       send(tab, "state", stateFor(tab));
       return;
     }
-    if (last && file === "draft") {
-      json(res, 200, last(served.key));
+    if (last && ASKED.has(file)) {
+      json(res, 200, last(served.key, file));
       return;
     }
     const outside = beside?.(served.key, file);
@@ -268,7 +273,9 @@ export function choicePages(
         // It leads back to the page it was asked from, or to the one that page came from.
         const back = url.searchParams.get("back") ?? token;
         const to = new URL(address);
-        if (/^[0-9a-f]{32}$/.test(back)) to.searchParams.set("back", back);
+        // Going to another step is going there, not looking at something from here.
+        if (/^[0-9a-f]{32}$/.test(back) && !file.startsWith("step-"))
+          to.searchParams.set("back", back);
         res.writeHead(302, { Location: to.href, "Cache-Control": "no-store" });
         res.end();
         return;

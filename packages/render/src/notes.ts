@@ -1,6 +1,6 @@
 // The notes on the Look page: the person pauses the draft, points at what they would change, says
 // it and sends it to the agent. Without a server behind the page, the notes are copied instead.
-import { stepsHtml } from "./choice.js";
+import { stepsHtml, stepsScript } from "./choice.js";
 import { inPlace, wayOf, type Change, type Layers, type Moved } from "./layers.js";
 import { liveScript } from "./live.js";
 import { esc } from "./page.js";
@@ -199,9 +199,15 @@ export function toolHtml(i: {
   /** How many notes the last draft had, and what was done with each. */
   answers: number;
   answered: string;
+  /** Which of the drafts they saw this is; left out for the first. */
+  number?: number;
+  /** The draft before: the key that opens it, and what it opens. */
+  versus?: { key: string; sheet: string };
+  /** The other shapes the final video can be asked for in. */
+  shapes: { shape: string; name: string }[];
 }): string {
   return `<div class="tool none-yet">
-  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft, ${i.secs} s</p>${stepsHtml("Draft")}${i.captions ? `<a class="key caps" href="captions" hidden>Captions</a>` : ""}${i.publish?.button ?? ""}<button type="button" class="key see-rest">Scene by scene</button></header>
+  <header class="bar"><h1>${esc(i.name)}</h1><p>Draft${i.number ? ` ${String(i.number)}` : ""}, ${i.secs} s</p>${stepsHtml("Draft")}${i.captions ? `<a class="key caps" href="captions" hidden>Captions</a>` : ""}${i.publish?.button ?? ""}${i.versus?.key ?? ""}<button type="button" class="key see-rest">Scene by scene</button></header>
   <section class="work" aria-label="The draft"><div class="stage">${i.film}<div class="aim"></div></div></section>
   ${playerHtml(i.strip)}
   <aside class="notes" aria-label="Notes">
@@ -213,7 +219,8 @@ export function toolHtml(i: {
   </aside>
   ${composeHtml}
   ${i.captions ? `<dialog class="capsheet" aria-label="Captions"><header><h2>Captions</h2><button type="button" class="key only shut" aria-label="Close" title="Close">${CROSS}</button></header><iframe title="Captions"></iframe></dialog>` : ""}
-  <dialog class="capsheet finalsheet" aria-label="The final video"><header><h2>The final video</h2><a class="key" href="final.mp4" download="${esc(i.name)}.mp4">Save a copy</a><button type="button" class="key only shut" aria-label="Close" title="Close">${CROSS}</button></header><video controls playsinline preload="none"></video></dialog>
+  <dialog class="capsheet finalsheet" aria-label="The final video"><header><h2>The final video</h2><a class="key" href="final.mp4" download="${esc(i.name)}.mp4">Save a copy</a><button type="button" class="key only shut" aria-label="Close" title="Close">${CROSS}</button></header><video controls playsinline preload="none"></video>${i.shapes.length ? `<div class="also"><p><b>Need it in another shape?</b> <span>Every scene is set again for it, and you see that draft first.</span></p>${i.shapes.map((s) => `<button type="button" class="key" data-shape="${s.shape}"><i style="aspect-ratio: ${s.shape.replace(":", " / ")}"></i>${s.name} <span>${s.shape}</span></button>`).join("")}</div>` : ""}</dialog>
+  ${i.versus?.sheet ?? ""}
   ${i.publish?.panel ?? ""}
 </div>`;
 }
@@ -230,8 +237,10 @@ export const notesScript = (i: {
   stops: number[];
   /** What runs where it will be published, when that can be said. */
   publish: string;
+  /** What runs the table where it is against the draft before, when there is one. */
+  versus?: string;
 }) => `
-  (() => {${liveScript}
+  (() => {${liveScript}${stepsScript}
     const STAMP = ${JSON.stringify(i.stamp)}, FPS = ${String(i.fps)}, LAST = ${String(Math.max(0, i.frames - 1))}, W = ${String(i.width)}, H = ${String(i.height)};
     // Names come from the film: no "<" of theirs may end this script.
     const LAYERS = ${JSON.stringify(i.layers).replaceAll("<", "\\u003c")};
@@ -1077,8 +1086,22 @@ export const notesScript = (i: {
       const card = el("div", "fresh made card"), b = el("button", "key main", "Watch it");
       card.setAttribute("role", "status"); b.type = "button";
       b.onclick = () => { film.pause(); if (!finalFilm.src) finalFilm.src = "final.mp4"; finalSheet.showModal(); finalFilm.play().catch(() => {}); };
-      card.append(el("b", "", "Your final video is ready"), b); panel.prepend(card); made = true; draw();
+      card.append(el("b", "", "Your final video is ready"), b); if (ALSO.length) card.append(el("p", "", "You can ask for it in another shape there too."));
+      panel.prepend(card); made = true; draw(); alsoNow(final.shapes);
     }
+    // ── The same film in another shape: asked for next to the one that is made.
+    const ALSO = [...finalSheet.querySelectorAll("[data-shape]")], also = finalSheet.querySelector(".also span");
+    const alsoNow = (shapes) => { for (const b of ALSO) { const at = shapes && shapes[b.dataset.shape]; if (!at) continue; b.disabled = true; b.querySelector("span").textContent = at === "made" ? "made" : "asked for"; } };
+    for (const b of ALSO) b.onclick = async () => {
+      for (const o of ALSO) o.disabled = true;
+      let answer = null;
+      try { const r = await fetch("choice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stamp: STAMP, shape: b.dataset.shape }) }); answer = await r.json().catch(() => null); } catch {}
+      for (const o of ALSO) o.disabled = o.querySelector("span").textContent !== o.dataset.shape;
+      if (!answer || !answer.ok) { also.textContent = answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "This page can't reach your agent now. Ask for it in the chat."; return; }
+      alsoNow({ [b.dataset.shape]: "asked" });
+      also.textContent = answer.heard ? "Your agent is on it. Its draft comes up here when it is ready." : "It is asked for. Tell your agent in the chat to go on.";
+      sentAs = asIs(); agent.sent(answer.heard); draw();
+    };
 
     ${stripScript(i.scenes, i.stops)}
     // ── Where the note box goes: next to what is picked, never over it.
@@ -1217,6 +1240,7 @@ export const notesScript = (i: {
     text.addEventListener("input", () => { if (!busy && !isSent()) send.disabled = notes.length === 0 && !newApps() && !writing(); });
     text.addEventListener("input", () => { if (fresh) tellFresh(); });
     ${i.publish}
+    ${i.versus ?? ""}
     // It opens inside its first scene, past what comes in and before what goes, not on the empty
     // frame a film begins with.
     if (SCENES[0]) {
@@ -1225,4 +1249,5 @@ export const notesScript = (i: {
     }
     bring(); fit(); draw(); tick();
     if (location.protocol.startsWith("http")) finalMade();
+    stepsOpen(() => leave());
   })();`;

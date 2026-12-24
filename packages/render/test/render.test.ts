@@ -407,7 +407,7 @@ describe("the angle page", () => {
     expect(html).toContain('fetch("choice"');
     // The table every decision shares with the draft's notes: its step, its side and its Send.
     expect(html).toContain(
-      '<li aria-current="step" data-of="1 of 5">Message</li><li>Material</li>',
+      '<li data-step="message" aria-current="step" data-of="1 of 5">Message</li><li data-step="material">Material</li>',
     );
     expect(html).toContain('<aside class="notes"');
     expect(html).toContain('<button class="key main send" disabled>Send</button>');

@@ -73,7 +73,7 @@ type Subject = {
 
 type Ff = ChildProcess & { stdin: Writable; stdout: Readable; stderr: Readable };
 
-function ff(bin: "ffmpeg" | "ffprobe", args: string[]): Ff {
+export function ff(bin: "ffmpeg" | "ffprobe", args: string[]): Ff {
   const child = RenderInternals.callFf({
     bin,
     args,
@@ -99,7 +99,7 @@ async function said(stream: Readable): Promise<string> {
 type Running = { child: ChildProcess; done: Promise<string> };
 
 /** Follows a process to its end: resolves with what it said on stderr, fails when it fails. */
-function follow(child: ChildProcess, what: string): Running {
+export function follow(child: ChildProcess, what: string): Running {
   const heard = child.stderr ? said(child.stderr) : Promise.resolve("");
   const done = new Promise<string>((resolve, reject) => {
     child.on("error", reject);

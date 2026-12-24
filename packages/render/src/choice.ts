@@ -13,13 +13,33 @@ export type Step = (typeof STEPS)[number];
 export const stepsHtml = (now: Step) =>
   `<ol class="steps" aria-label="Steps">${STEPS.map((s, i) => {
     const at = STEPS.indexOf(now);
-    return `<li${i === at ? ` aria-current="step" data-of="${String(i + 1)} of ${String(STEPS.length)}"` : i < at ? ' class="past"' : ""}>${s}</li>`;
+    return `<li data-step="${s.toLowerCase()}"${i === at ? ` aria-current="step" data-of="${String(i + 1)} of ${String(STEPS.length)}"` : i < at ? ' class="past"' : ""}>${s}</li>`;
   }).join("")}</ol>`;
+
+/**
+ * The steps that have a page lead to it: the agent's server says which. Opened as a file, they are
+ * only words. `leave` is called before the tab goes.
+ */
+export const stepsScript = `
+    const stepsOpen = async (leave) => {
+      if (!location.protocol.startsWith("http") || parent !== window) return [];
+      let open = [];
+      try { const r = await fetch("steps", { cache: "no-store" }); open = r.ok ? await r.json() : []; } catch {}
+      if (!Array.isArray(open)) return [];
+      for (const li of document.querySelectorAll(".steps [data-step]")) {
+        if (li.hasAttribute("aria-current") || !open.includes(li.dataset.step) || li.querySelector("a")) continue;
+        const a = document.createElement("a");
+        a.href = "step-" + li.dataset.step; a.textContent = li.textContent; a.addEventListener("click", () => leave());
+        li.replaceChildren(a); li.className = "past";
+      }
+      return open;
+    };`;
 
 export const stepsCss = `
   .steps { display: flex; gap: 2px; margin: 0 0 0 auto; padding: 3px; list-style: none; border-radius: 9px; background: var(--well); font-size: 13px; line-height: 1; color: #94938b; }
   .steps li { padding: 7px 10px; border-radius: 7px; white-space: nowrap; } .steps .past { color: var(--text); } .steps [aria-current] { background: var(--key); color: var(--text); font-weight: 500; }
-  @media (max-width: 1000px) { .steps li:not([aria-current]) { display: none; } .steps [aria-current]::after { content: attr(data-of); margin-left: 6px; font-weight: 400; color: #94938b; } } @media (max-width: 819px) { .bar p { display: none; } }`;
+  .steps li:has(a) { padding: 0; } .steps a { display: block; padding: 7px 10px; border-radius: 7px; color: inherit; text-decoration: none; transition: background-color 120ms ease; } .steps a:focus-visible { outline: 2px solid #6ea2ff; outline-offset: 1px; } @media (hover: hover) { .steps a:hover { background: var(--key); } }
+  @media (max-width: 1000px) { .steps li:not([aria-current], :has(a)) { display: none; } .steps [aria-current]::after { content: attr(data-of); margin-left: 6px; font-weight: 400; color: #94938b; } } @media (max-width: 819px) { .bar p { display: none; } }`;
 
 const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
 export const CHECK = icon('<path d="M3.5 8.500l3 3 6-7"/>');
@@ -61,6 +81,7 @@ export const choiceCss = `
   .choice .mine .end { display: flex; align-items: center; gap: 4px; }
   .own label { display: block; padding: 2px 2px 8px; font-size: 14px; font-weight: 500; } .own label span { display: block; margin-top: 2px; font-weight: 400; font-size: 13px; line-height: 1.45; color: var(--muted); }
   .own textarea { display: block; width: 100%; min-height: 76px; max-height: 200px; padding: 9px 11px; field-sizing: content; resize: none; color: var(--text); border: 1px solid #34342f; font: 400 15px/1.45 var(--sans); } .tool .own textarea:focus-visible { outline: 0; border-color: var(--you); } .own textarea:disabled { opacity: 0.45; }
+  .again ul { margin: 8px 0 0; padding: 2px 11px; list-style: none; } .again li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 13px; line-height: 1.3; } .again li + li { border-top: 1px solid #22221f; } .again li span { color: #ffc46b; } .again li.kept span { color: var(--muted); } .again > b { font-size: 14px; font-weight: 500; } .again > p { margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 1.45; }
   .choice .foot .sum { margin-right: auto; padding: 0 2px; min-width: 0; font-size: 13px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
   .choice.sent:not(.working) .face i { background: var(--done); }
   .choice details.card > summary { padding: 2px; font: 500 13px/1.4 var(--sans); } .choice details.card { margin: 0; } .choice details dl { margin: 10px 2px 2px; display: grid; gap: 2px; font-size: 13px; line-height: 1.45; } .choice details dt { color: var(--muted); } .choice details dd { margin: 0 0 8px; }
@@ -96,6 +117,8 @@ export type ChoicePage = {
   says?: string;
   /** What the side says until something is picked. */
   blank: { title: string; text: string };
+  /** Ready HTML for the top of the side, over what is picked. */
+  side?: string;
   /** What they can add in their words. */
   own?: {
     name: string;
@@ -109,7 +132,8 @@ export type ChoicePage = {
   /**
    * The page's own part of the script: an object with `picks()` (what the side lists), `state()`
    * ({ ready, sum }), `body()` (what is sent), `words(body)` (the same, to paste in the chat),
-   * and, if it needs them, `wrong(body)` and `drop(id)`. Null when there is nothing to pick yet.
+   * `given(body)` (picks again what they had sent), and, if it needs them, `wrong(body)` and
+   * `drop(id)`. Null when there is nothing to pick yet.
    */
   script: string | null;
   faces: boolean;
@@ -119,7 +143,8 @@ export function choicePage(i: ChoicePage): string {
   const ask = i.script !== null;
   const side = `<aside class="notes" aria-label="Your choice"><div class="stack">
     ${i.says ? `<div class="card says"><b>The film says</b>${esc(i.says)}</div>` : ""}
-    ${ask ? `<div class="card blank"><b>${esc(i.blank.title)}</b>${esc(i.blank.text)}</div><ol class="mine" aria-label="Picked"></ol>` : ""}
+    ${ask && i.side ? i.side : ""}
+    ${ask ? `<div class="card again" role="status" hidden><b>If you send this change</b><ul class="well"></ul><p></p></div><div class="card blank"><b>${esc(i.blank.title)}</b>${esc(i.blank.text)}</div><ol class="mine" aria-label="Picked"></ol>` : ""}
     ${
       ask && i.own
         ? `<div class="card own"><label for="own">${esc(i.own.label)}<span>${esc(i.own.help)}</span></label><textarea id="own" class="well" name="${esc(i.own.name)}" rows="3" maxlength="${String(i.own.most)}"${i.own.after ? " disabled" : ""}></textarea></div>`
@@ -162,12 +187,15 @@ export function choicePage(i: ChoicePage): string {
  * Sends what was picked to the agent that proposed it: its tool serves this page, on this computer.
  * Opened as a file, or once that tool has stopped, the choice becomes words to paste instead.
  */
-const shared = `${liveScript}
+const shared = `${liveScript}${stepsScript}
     const form = document.getElementById("choice"), tool = form.querySelector(".tool"), $ = (s) => form.querySelector(s);
     const send = $(".send"), said = $(".said"), copy = $(".copy"), list = $(".mine"), blank = $(".blank");
     const say = (t, bad) => { said.textContent = t; said.className = bad ? "said bad" : "said"; };
     const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t !== undefined) e.textContent = t; return e; };
     let show = () => {}, touched = false;
+    // What they had sent from here, and the steps that came from it.
+    let had = null, reached = [];
+    const STEPS = ${JSON.stringify(STEPS)}, step = document.querySelector(".steps [aria-current]").dataset.step;
     const KEEP = "cutside-picks-" + location.pathname + document.lastModified;
     const start = (page) => {
       const offer = (body) => {
@@ -192,10 +220,23 @@ const shared = `${liveScript}
           $(".foot").before(card);
         },
       });
+      const same = () => had !== null && JSON.stringify(page.body()) === had;
+      const cost = () => {
+        const box = $(".again"), at = STEPS.findIndex((s) => s.toLowerCase() === step);
+        const later = STEPS.slice(at + 1).filter((s) => reached.includes(s.toLowerCase()));
+        box.hidden = had === null || agent.isSent || !later.length || !page.state().ready || same();
+        if (box.hidden) return;
+        // The message doesn't change what they picked of the page.
+        const kept = [...STEPS.slice(0, at), ...(at === 0 ? later.filter((s) => s === "Material") : [])], redone = later.filter((s) => !kept.includes(s));
+        const line = (s, cls, says) => { const li = el("li", cls, s); li.append(el("span", "", says)); return li; };
+        box.querySelector("ul").replaceChildren(...(kept.length ? [line(kept.join(", "), "kept", "Stays")] : []), ...redone.map((s) => line(s, "", "Made again")));
+        box.querySelector("p").textContent = redone.includes("Draft") ? "The draft you have stays until the new one is ready." : "Nothing changes until you send it.";
+      };
       show = () => {
         const { ready, sum } = page.state(), picks = page.picks();
-        if (!agent.isSent) send.disabled = !ready;
-        $(".sum").textContent = sum;
+        if (!agent.isSent) send.disabled = !ready || same();
+        $(".sum").textContent = !agent.isSent && same() ? "What you sent" : sum;
+        cost();
         blank.style.display = picks.length ? "none" : "";
         list.replaceChildren(...picks.map((p, n) => {
           const li = el("li", "card"), what = el("div"), end = el("div", "end");
@@ -220,7 +261,7 @@ const shared = `${liveScript}
       const store = () => { try { sessionStorage.setItem(KEEP, JSON.stringify({ sent: agent.isSent, on: [...form.querySelectorAll("[type=radio]:checked, [type=checkbox]:checked")].map((x) => [x.name, x.value]), own: $("#own") ? $("#own").value : "", more: page.keep ? page.keep() : null })); } catch {} };
       const changed = () => { touched = true; agent.again(); say(""); show(); store(); };
       form.addEventListener("change", (e) => { if (e.target.matches("[type=radio], [type=checkbox]")) { page.picked?.(e.target); changed(); } });
-      form.addEventListener("input", (e) => { if (e.target.matches("textarea")) { touched = true; if (agent.isSent) changed(); store(); } });
+      form.addEventListener("input", (e) => { if (e.target.matches("textarea")) { touched = true; if (agent.isSent) changed(); else if (had !== null) show(); store(); } });
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         if (!page.state().ready || send.disabled) return;
@@ -233,17 +274,19 @@ const shared = `${liveScript}
           const answer = await r.json().catch(() => null);
           if (r.ok && answer && answer.ok) {
             copy.hidden = true;
-            agent.sent(answer.heard); store();
+            agent.sent(answer.heard); had = JSON.stringify(body); show(); store();
           } else say(answer && answer.errors ? answer.errors.map((x) => x.message).join(" ") : "Your agent didn't take it. Try again.", true);
         } catch {
           offer(body);
         } finally {
-          if (!agent.isSent) { send.textContent = "Send"; send.disabled = !page.state().ready; }
+          if (!agent.isSent) { send.textContent = "Send"; send.disabled = !page.state().ready || same(); }
         }
       });
+      let kept = false;
       try {
         const was = JSON.parse(sessionStorage.getItem(KEEP));
         if (was) {
+          kept = was.on.length > 0;
           for (const [name, value] of was.on) for (const x of form.elements) if (x.name === name && x.value === value) x.checked = true;
           if (page.restore) page.restore(was.more);
           if ($("#own") && was.own) { $("#own").value = was.own; $("#own").disabled = false; }
@@ -253,4 +296,14 @@ const shared = `${liveScript}
       // A reload can bring back what was picked.
       for (const x of form.querySelectorAll("[type=radio]:checked, [type=checkbox]:checked")) page.picked?.(x);
       show();
+      // Back on a step from before: it is as they sent it, and says what a change would make again.
+      stepsOpen(() => {}).then(async (open) => {
+        reached = open;
+        if (!open.length) return;
+        const r = await fetch("chosen", { cache: "no-store" }), sent = r.ok ? await r.json() : null;
+        if (!sent) return;
+        had = JSON.stringify(sent);
+        if (!kept && !touched) page.given(sent);
+        show();
+      }).catch(() => {});
     };`;
