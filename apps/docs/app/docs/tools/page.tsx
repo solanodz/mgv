@@ -83,8 +83,8 @@ const deciding: Tool[] = [
   },
   {
     name: "propose_sketches",
-    takes: ["reference", "sketches"],
-    does: "Compiles, plays and measures every sketch, and lays them all out, playing, once they are clean.",
+    takes: ["reference", "sketches", "changes"],
+    does: "Compiles, plays and measures every sketch, and lays them all out, playing, once they are clean. To fix some of them, it takes only what changes in those: the others stay and aren't played again.",
     returns: "The page's address and each sketch as a picture of its frames, or the findings.",
   },
   {
@@ -124,8 +124,8 @@ const filming: Tool[] = [
   },
   {
     name: "write_film_code",
-    takes: ["name", "reference", "code", "music"],
-    does: "Compiles and saves the film. Refused until you picked its sketches.",
+    takes: ["name", "reference", "code", "edits", "music"],
+    does: "Compiles and saves the film. Refused until you picked its sketches. To change a film already written, it takes only the pieces of code that change.",
     returns: "Where it was saved and what you picked, or each error with its line.",
   },
   {

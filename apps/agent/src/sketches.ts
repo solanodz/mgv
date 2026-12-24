@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { compileFilm } from "./code.ts";
+import { applyEdits, Edit } from "./edits.ts";
 import { Choice } from "./proposal.ts";
 import { seal, sealed } from "./seal.ts";
 import type { Material, Storyboard } from "./story.ts";
@@ -60,6 +61,28 @@ export const Sketches = z.strictObject({
 });
 export type Sketches = z.infer<typeof Sketches>;
 
+/** A change to one of the sketches already sent: the others stay as they are. */
+export const SketchChange = z
+  .strictObject({
+    id: z.string().describe("The id of the sketch to change, one you already sent."),
+    edits: z
+      .array(Edit)
+      .min(1)
+      .max(60)
+      .optional()
+      .describe("Pieces of its code to replace: the way to fix something small."),
+    code: Way.shape.code.optional().describe("Its whole code again, for a sketch done anew."),
+    title: Way.shape.title.optional(),
+    moves: Way.shape.moves.optional(),
+  })
+  .refine((c) => !(c.edits && c.code !== undefined), {
+    error: "Give edits or the whole code, not both.",
+  })
+  .refine((c) => c.edits ?? c.code ?? c.title ?? c.moves, {
+    error: "Say what changes: edits, code, title or moves.",
+  });
+export type SketchChange = z.infer<typeof SketchChange>;
+
 /** What the person picked: one sketch for every beat, and an ending. */
 export const SketchChoice = Choice.extend({
   ways: z
@@ -85,6 +108,83 @@ export const sketchesDir = (workDir: string, reference: string) =>
   join(workDir, ".sketches", reference);
 const record = (workDir: string, reference: string) =>
   join(sketchesDir(workDir, reference), "sketches.json");
+
+// ── What was sent, to change a part of it ──────────────────────────────────────
+
+const sentFile = (workDir: string, reference: string) =>
+  join(sketchesDir(workDir, reference), "sent.json");
+
+/** Enough of a set to change a part of it, however wrong the rest is. */
+const Sent = z.looseObject({
+  beats: z.array(
+    z.looseObject({
+      beat: z.string(),
+      ways: z.array(z.looseObject({ id: z.string(), code: z.string() })),
+    }),
+  ),
+  endings: z.array(z.looseObject({ id: z.string(), code: z.string() })),
+});
+type Sent = z.infer<typeof Sent>;
+const sentWays = (s: Sent) => [...s.beats.flatMap((b) => b.ways), ...s.endings];
+
+/** Keeps a whole set as it was sent, even one with errors: fixing it takes only what changes. */
+export function keepSent(
+  workDir: string,
+  reference: string,
+  input: unknown,
+  story: SketchBeat[],
+): boolean {
+  const s = Sent.safeParse(input);
+  if (!s.success) return false;
+  const ids = sentWays(s.data).map((w) => w.id);
+  if (
+    new Set(ids).size !== ids.length ||
+    s.data.beats.map((b) => b.beat).join() !== story.map((b) => b.id).join()
+  )
+    return false;
+  mkdirSync(sketchesDir(workDir, reference), { recursive: true });
+  writeWhole(sentFile(workDir, reference), JSON.stringify(s.data) + "\n");
+  return true;
+}
+
+/** The set last sent, with some of its sketches changed. All the changes or none. */
+export function changeSent(
+  workDir: string,
+  reference: string,
+  changes: SketchChange[],
+): { ok: true; sketches: unknown } | { ok: false; errors: { path: string; message: string }[] } {
+  const file = sentFile(workDir, reference);
+  const s = Sent.safeParse(existsSync(file) ? readJson(file, "Send every sketch again.") : null);
+  if (!s.success)
+    return {
+      ok: false,
+      errors: [
+        { path: "changes", message: "There are no sketches to change yet: send them all first." },
+      ],
+    };
+  const ways = sentWays(s.data);
+  const errors: { path: string; message: string }[] = [];
+  changes.forEach((c, i) => {
+    const path = `changes.${String(i)}`;
+    const w = ways.find((x) => x.id === c.id);
+    if (!w) {
+      errors.push({
+        path: `${path}.id`,
+        message: `There is no sketch "${c.id}": ${ways.map((x) => x.id).join(", ")}.`,
+      });
+      return;
+    }
+    if (c.edits) {
+      const r = applyEdits(w.code, c.edits);
+      if (r.ok) w.code = r.source;
+      else errors.push(...r.errors.map((e) => ({ ...e, path: `${path}.${e.path}` })));
+    }
+    if (c.code !== undefined) w.code = c.code;
+    if (c.title !== undefined) w.title = c.title;
+    if (c.moves !== undefined) w.moves = c.moves;
+  });
+  return errors.length ? { ok: false, errors } : { ok: true, sketches: s.data };
+}
 
 /**
  * Checks the sketches against the story the person kept, and compiles each with the page's
@@ -255,6 +355,7 @@ export function loadSketches(workDir: string, reference: string): SavedSketches 
 /** What was sketched for a story that is no longer theirs, or a page read again, goes. */
 export function dropSketches(workDir: string, reference: string) {
   rmSync(record(workDir, reference), { force: true });
+  rmSync(sentFile(workDir, reference), { force: true });
 }
 
 /** The person's picks, said to them: one line per beat, and the ending. */
