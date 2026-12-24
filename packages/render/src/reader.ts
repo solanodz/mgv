@@ -70,7 +70,12 @@ export async function installBrowser(
   });
 }
 
-export async function launch(): Promise<Browser> {
+/**
+ * With `graphics` it draws with the computer's graphics, for pages that move in 3D: without them
+ * each frame of one takes most of a second. Only for those: a picture taller than what the
+ * graphics can hold at once (16384 px) never comes back.
+ */
+export async function launch({ graphics = false } = {}): Promise<Browser> {
   const status = await installBrowser();
   if (
     !status.path ||
@@ -81,13 +86,11 @@ export async function launch(): Promise<Browser> {
   return puppeteer.launch({
     executablePath: status.path,
     headless: "shell",
-    // A page that draws in 3D needs the computer's graphics: without them each frame of one takes
-    // most of a second. Where there are none, the browser draws by itself, slower.
     args: [
       "--no-sandbox",
-      ...(process.platform === "darwin"
+      ...(graphics && process.platform === "darwin"
         ? ["--enable-gpu", "--use-gl=angle", "--use-angle=metal"]
-        : process.platform === "win32"
+        : graphics && process.platform === "win32"
           ? ["--enable-gpu", "--use-gl=angle", "--use-angle=d3d11"]
           : []),
     ],

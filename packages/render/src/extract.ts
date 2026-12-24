@@ -251,7 +251,7 @@ async function readInto(
   signal?: AbortSignal,
 ) {
   goOn(signal);
-  const browser = await launch();
+  const browser = await launch({ graphics: true });
   // A page that never settles (a script in a loop, a request that never answers) can't hold the
   // extraction, nor leave a browser running: past the deadline the browser is closed under it,
   // and what was waiting on it fails with the reason.
