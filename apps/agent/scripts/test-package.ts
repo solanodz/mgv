@@ -44,14 +44,22 @@ const LINES = [
   "Every boat is checked at dawn",
   "The lake is yours by noon",
 ] as const;
+// Enough of a page for its board to be taller than what a graphics card holds in one picture:
+// drawn with one, the board never came back.
+const BOATS = Array.from(
+  { length: 24 },
+  (_, i) =>
+    `<section style="height:1800px"><h2 style="font-size:${String(100 + i * 8)}px">Boat number ${String(i + 1)}</h2><p style="font-size:${String(20 + i)}px">${`Boat ${String(i + 1)} has two oars and a dry seat. `.repeat(20)}</p><div class="card" style="width:${String(360 + i * 20)}px;background:linear-gradient(${String(i * 15)}deg,#fff,#cde)"><h3>Boat ${String(i + 1)}, by the hour</h3><p>Two oars, a dry seat and a map of the lake.</p><button>Book boat ${String(i + 1)}</button></div></section>`,
+).join("");
+const TALLEST = 16_384;
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lakeside</title>
 <style>body{margin:0;font-family:Inter,Arial,sans-serif;background:#f7f6f2;color:#14140f}
-section{padding:120px 80px}h1{font-size:88px}h2{font-size:56px}video{width:960px;display:block}</style>
+section{padding:120px 80px}.card{height:420px;padding:32px;border-radius:16px;background:#fff;border:1px solid #ccc;box-shadow:0 8px 24px #0002}button{padding:14px 24px;border:0;border-radius:10px;background:#14140f;color:#fff}h1{font-size:88px}h2{font-size:56px}video{width:960px;display:block}</style>
 </head><body><section><h1>${LINES[0]}</h1><p>Rent a rowing boat for an hour or a day.</p>
 <video src="/boat.mp4" autoplay muted loop playsinline></video></section>
 ${LINES.slice(1)
   .map((l) => `<section><h2>${l}</h2><p>Rowing boats, canoes and two small sails.</p></section>`)
-  .join("")}</body></html>`;
+  .join("")}${BOATS}</body></html>`;
 // Any video does: one of the films the docs show.
 const clip = join(agent, "..", "docs", "public", "films", "linear.mp4");
 
@@ -127,6 +135,10 @@ async function drive(client: Client, url: string) {
   };
 
   await call("extract_reference", { name: reference, url });
+  // A PNG says its height in its first bytes.
+  const picture = readFileSync(join(home, "videos", ".references", reference, "board.png"));
+  if (picture.readUInt32BE(20) <= TALLEST)
+    throw new Error(`The board is too short to test: ${String(picture.readUInt32BE(20))} px.`);
   const dna = JSON.parse(
     readFileSync(join(home, "videos", ".references", reference, "dna.json"), "utf8"),
   ) as { media: { videos: { file?: string | null }[] } };
