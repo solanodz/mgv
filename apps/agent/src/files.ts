@@ -43,7 +43,7 @@ export async function orAsBefore<T>(dir: string, run: () => Promise<T>): Promise
 }
 
 /** What makes a page's reading again. */
-export const DNA_AGAIN = "Read the page again with extract_reference.";
+export const DNA_AGAIN = "Start the film again with start_film.";
 
 /** Reads a JSON file, or says which one is damaged and what makes it again. */
 export function readJson(file: string, again: string): unknown {

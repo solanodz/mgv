@@ -58,11 +58,11 @@ export function allowedFor(dir: string, reference: string) {
 /** The files of an extraction a film may show, by folder: what `asset()` takes. */
 export function assetsOf(dir: string): Record<string, string[]> {
   const out: Record<string, string[]> = {};
-  for (const folder of ["images", "videos", "components"]) {
+  for (const folder of ["images", "videos", "components", "footage"]) {
     const at = join(dir, folder);
     if (existsSync(at))
       out[folder] = readdirSync(at)
-        .filter((f) => !f.startsWith("."))
+        .filter((f) => !f.startsWith(".") && !f.endsWith(".json"))
         .sort();
   }
   return out;

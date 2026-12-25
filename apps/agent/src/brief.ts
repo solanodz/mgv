@@ -108,8 +108,18 @@ export const Brief = z
     evidence: z
       .array(
         z.object({
-          quote: z.string().min(2).max(200).describe("The page's own words, as it writes them."),
-          shows: z.string().min(4).max(160).describe("What they tell about the brand."),
+          quote: z
+            .string()
+            .min(2)
+            .max(200)
+            .describe(
+              "The page's own words, as it writes them. With no page: what the person said, or what is seen in what they gave.",
+            ),
+          shows: z
+            .string()
+            .min(4)
+            .max(160)
+            .describe("What they tell about the brand, or about the video."),
         }),
       )
       .min(3)
@@ -139,8 +149,8 @@ const briefFile = (dir: string) => join(dir, "brief.json");
 export type BriefCheck =
   { ok: true; brief: Brief } | { ok: false; errors: { path: string; message: string }[] };
 
-/** Checks a brief's shape, and that each piece of evidence is words the page has. */
-export function checkBrief(input: unknown, pageText: string): BriefCheck {
+/** Checks a brief's shape, and that each piece of evidence is words the page has, when there is one. */
+export function checkBrief(input: unknown, pageText: string | null): BriefCheck {
   const r = Brief.safeParse(input);
   if (!r.success) {
     return {
@@ -148,9 +158,9 @@ export function checkBrief(input: unknown, pageText: string): BriefCheck {
       errors: r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     };
   }
-  const page = normText(pageText);
+  const page = pageText === null ? null : normText(pageText);
   const errors = r.data.evidence.flatMap((e, i) =>
-    page.includes(normText(e.quote))
+    page === null || page.includes(normText(e.quote))
       ? []
       : [
           {
@@ -170,7 +180,7 @@ export function saveBrief(dir: string, brief: Brief) {
  * The brief written for an extraction, if it still stands: one whose evidence the page no
  * longer has (the page was read again and changed) is dropped, to be written again.
  */
-export function loadBrief(dir: string, pageText: string): Brief | null {
+export function loadBrief(dir: string, pageText: string | null): Brief | null {
   const file = briefFile(dir);
   if (!existsSync(file)) return null;
   try {

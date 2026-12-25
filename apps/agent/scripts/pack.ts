@@ -163,7 +163,7 @@ writeFileSync(
       // Its name in the official MCP registry, which checks it against server.json.
       mcpName: "io.github.solanodz/cutside",
       description:
-        "Motion graphics films made from your own web page, through your agent: an MCP server that reads the page, checks every film against rules and renders only after a person approves.",
+        "Motion graphics films through your agent, from your web page, your videos, your pictures or an idea: an MCP server that works from what you give it, checks every film against rules and renders only after a person approves.",
       type: "module",
       bin: { cutside: "cli.js" },
       files: ["cli.js", "cutter.js", ...RUNTIME, "cutout-macos", "render", "ideas", "LICENSE.md"],

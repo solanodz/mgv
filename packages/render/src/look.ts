@@ -239,7 +239,7 @@ export function lookPage(i: LookInput): string {
     }</p>
   </header>
   ${film}
-  ${readBlock("Read in the page, before the film was written", i.read)}
+  ${readBlock("What it stands on, from before the film was written", i.read)}
   ${findings}
   ${
     i.scenes.length > 0

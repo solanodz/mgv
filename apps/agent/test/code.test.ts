@@ -918,7 +918,7 @@ describe("a film written as code", () => {
   it("is refused without an extraction", async () => {
     const { ctx } = setup();
     expect(await writeCodeFilm(ctx, "acme-film", "nobody", FILM)).toMatchObject({
-      error: expect.stringContaining("no extraction") as string,
+      error: expect.stringContaining("start_film") as string,
     });
   });
 

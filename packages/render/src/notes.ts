@@ -215,7 +215,7 @@ export function toolHtml(i: {
     <div class="foot card${i.answers ? " answered" : ""}"><div class="head"><span class="face" aria-hidden="true">${"<i></i>".repeat(9)}</span><p class="who"><b>Your agent</b> <span class="doing"></span></p></div><p class="said" role="status"></p>
       <div class="copy" hidden><textarea readonly aria-label="Your notes, to paste in the chat"></textarea><button type="button" class="key">Copy</button></div>
       <div class="feet"><button type="button" class="key none">Make the final video</button><button type="button" class="key main send" disabled>Send</button></div>
-      <div class="final" role="group" aria-label="The final video" hidden><p>Make the final video from this draft, in full quality?</p><div class="claims" hidden><p>It says this, and your page doesn't. By approving, you say it is right:</p><ul class="well"></ul></div><div class="feet"><button type="button" class="key bare not-yet">Not yet</button><button type="button" class="key main yes">Approve and make it</button></div></div></div>
+      <div class="final" role="group" aria-label="The final video" hidden><p>Make the final video from this draft, in full quality?</p><div class="claims" hidden><p>It says this, and neither you nor your page did. By approving, you say it is right:</p><ul class="well"></ul></div><div class="feet"><button type="button" class="key bare not-yet">Not yet</button><button type="button" class="key main yes">Approve and make it</button></div></div></div>
   </aside>
   ${composeHtml}
   ${i.captions ? `<dialog class="capsheet" aria-label="Captions"><header><h2>Captions</h2><button type="button" class="key only shut" aria-label="Close" title="Close">${CROSS}</button></header><iframe title="Captions"></iframe></dialog>` : ""}

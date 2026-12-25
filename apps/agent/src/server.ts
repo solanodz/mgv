@@ -7,6 +7,7 @@ import { SketchChange } from "./sketches.ts";
 import { Fits, MaterialChoice } from "./material.ts";
 import { Answer } from "./notes.ts";
 import { Brief } from "./brief.ts";
+import { GOALS, Look } from "./start.ts";
 import { StoryChoice, Storyboards } from "./story.ts";
 import { getIdeas } from "./ideas.ts";
 import { Choice, Proposal, Redo } from "./proposal.ts";
@@ -30,7 +31,9 @@ import {
   waitForChoice,
   waitForNotes,
   renderStills,
-  extractReference,
+  startFilm,
+  readPage,
+  addImage,
   getFilmSchema,
   getReference,
   renderVideo,
@@ -61,11 +64,20 @@ import { SaidWord, TranscriptChoice } from "./transcript.ts";
 declare const PACKAGE_VERSION: string | undefined;
 
 /** What a client shows its agent about the server before any tool: the one way a film is made. */
-const INSTRUCTIONS = `Cutside makes a promo film of a web page from that page's own material: its words, colors, faces, images, videos and components, and any video the person gives you for it. Nothing else goes in, no templates and no stock parts.
+const INSTRUCTIONS = `Cutside makes and edits videos with motion graphics, from whatever the person has: a web page, their own videos, their own pictures, any of those together, or only what they tell you. Nothing else goes in, no templates and no stock parts.
 
-The flow, always in this order:
-1. extract_reference with the page's URL. Read its guide: it says how a film is written.
-2. Look at the board and the components' pictures it returns.
+First understand what they want. Read their request again and settle two things:
+- The goal. "edit": they gave a video and want that same video with things done to it (captions, words behind or beside something in it, graphics, cuts). "film": they want a film made anew, and what they gave is what it is made of.
+- What it is made from: only what they named or gave in this request. A web page only if they named it. Never look for one, never take the project you are in or an earlier film for one, and never use Cutside's own page.
+If their words could mean either goal, or you can't tell which file or page they mean, ask one short question before anything else. Otherwise don't ask what they already said. Anything they asked for that Cutside doesn't make (a recorded or generated voice, music, a transcript) you do with your own tools, or tell them you can't.
+
+Then start_film, with their request word for word. It says what it understood, for you to tell them so they can correct it, and "next" in every answer says the step that follows for this film: go by it.
+
+An edit goes: start_film, look_at_video, write_brief, propose_story (one plan of their video, moment by moment), get_film_craft and propose_sketches, write_film_code, render_stills, wait_for_notes. There are no readings to pick and no material page: what it says is what they asked. Their video plays whole and in its order, unless they asked for something else.
+
+A film goes through these steps. With no page, step 5 is skipped, and where a step says the page's words, it is what the person said and gave:
+1. start_film, with the page's URL if they named one, and their videos and pictures if they gave any. With a page, read the guide it returns.
+2. Look at what it returns: the board and the components' pictures of a page, each video with look_at_video, each picture.
 3. Read the brand and propose_angles: two or three readings of what the film says, each one sentence (its message, to whom, what the viewer remembers) with the page's own words it stands on, different enough to be different films. It makes a page for the person: they pick one, rewrite its sentence if they want, and press Send. Call wait_for_choice with step "angle" right away; if they answer in the chat, record it with choose_angle. Nothing is drawn before they pick.
 4. write_brief, carrying the angle they picked: its message and audience as they are, what the viewer remembers first in attention, then the promise, the tone and the evidence from the page.
 5. show_material: everything the page has that a film can show (its components, the graphics and videos it moves, its pictures) on a page for the person, first the few you say go with the message (fits), who picks what the film is made of and presses Send. Call wait_for_choice with step "material"; an answer in the chat goes to choose_material. Nothing they didn't pick goes in.
@@ -77,13 +89,13 @@ The flow, always in this order:
 11. Tell the person in a few lines what the film does and ask what they would change: they point at it on the Look page, write notes and press Send, or ask there for the final video, so call wait_for_notes right away. What they say in the chat counts the same. Answer each note in the next render_stills: they read what you did next to the new draft. Change film.tsx and render the stills again as often as they ask. When they want a beat to move another way, propose_sketches again.
 12. Only when they ask for the final video: render_video. If they asked for it on the draft's page, wait_for_notes returns approved: true, and it renders at once. If they asked in the chat, it asks them to approve, with Accept and Decline. You can't approve it. It renders in full quality. They can ask on that page for the same film vertical, square or wide: call wait_for_notes once after rendering to hear it. Each shape is a film of its own, set again for its frame, with a draft they approve.
 
-A video of the person's (someone explaining the service, the product in use) goes in with add_video, before show_material. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole. When someone talks in it, transcribe it yourself and give the words with add_transcript, any time before the sketches: the person corrects them, picks how the captions look, and strikes what they want cut out of the video itself.
+A video of the person's (someone explaining the service, the product in use) goes in with start_film, or with add_video when they give it later; a picture, with add_image. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole. When someone talks in it, transcribe it yourself and give the words with add_transcript, any time before the sketches: the person corrects them, picks how the captions look, and strikes what they want cut out of the video itself.
 
 A vertical film can keep its words out of what Instagram, TikTok or YouTube Shorts puts over it. The person chooses it on the draft's page, or not at all; when they say in the chat where they will publish it, record it with choose_publish. Never choose it for them.
 
 The person works in one tab of their browser. What you propose and each draft stay unseen until you call wait_for_choice or wait_for_notes: then that same tab goes to it. So look at what you made and fix it first, as many times as it takes, and wait only when it is ready to be seen. After they send, the page tells them what you are doing until the next one comes up: don't ask them to open or reload anything.
 
-Before you start, ask the person what they have not said yet: how long the film should be (around 30 seconds unless they say), which format they want (16:9 unless they say), and whether they have a music track of their own.`;
+Before you start, ask the person what they have not said yet, all in one message: how long the film should be (around 30 seconds unless they say), which format they want (16:9 unless they say), and whether they have a music track of their own. For an edit, don't ask length or format: it keeps those of their video.`;
 
 const reply = (value: unknown) => ({
   // Compact: an agent's client caps what it shows from one call, and indentation counts.
@@ -91,8 +103,23 @@ const reply = (value: unknown) => ({
 });
 const NOT_A_NAME =
   "Two to 41 lowercase letters, digits and dashes, starting with a letter: like my-site.";
-/** An extraction, by the name given to extract_reference. */
-const extraction = z.string().regex(VIDEO_NAME, NOT_A_NAME).describe("The extraction's name.");
+/** A film's material, by the name given to start_film. */
+const extraction = z
+  .string()
+  .regex(VIDEO_NAME, NOT_A_NAME)
+  .describe("The film's reference: the name given to start_film.");
+const given = (what: string) =>
+  z.array(
+    z.strictObject({
+      path: z.string().describe(`The ${what}'s full path on this computer, as the person gave it.`),
+      label: z
+        .string()
+        .trim()
+        .max(80)
+        .optional()
+        .describe("What it shows, in a few words the person reads: 'Ana explains the service'."),
+    }),
+  );
 const name = z
   .string()
   .regex(VIDEO_NAME, NOT_A_NAME)
@@ -234,26 +261,90 @@ export function createServer(ctx: ToolContext): McpServer {
   server.registerTool = tellsOfItself as unknown as typeof server.registerTool;
 
   server.registerTool(
-    "extract_reference",
+    "start_film",
     {
       description:
-        "Start here with the page's URL. Extracts everything the landing page is made of (colors by area, its type scale and faces, corners, shadows, its motion: curves, durations, reveals and hovers; its images, icons, videos and logo; its own components as pictures and standalone HTML, each with what it can do) and returns a digest, a reading of what the page says and how it feels, a board to look at and how a film is written. Then write_brief.",
+        "Every film starts here, once you understand what the person wants. Takes their request in their own words, the goal (edit their video, or make a film), and only what they named or gave: a page, videos, pictures, any of them together or none. Returns what it understood, for you to tell them, everything there is to work with, and the step that comes next for this film. A page they didn't name is refused: a film needs none. Called again with the same name, it adds to that film.",
       inputSchema: {
         name: z
           .string()
           .regex(VIDEO_NAME, NOT_A_NAME)
-          .describe("A name for the extraction, like the site's: the film's `reference`."),
+          .describe(
+            "A name for this film's material, new for a new request: every tool's `reference`.",
+          ),
+        goal: z
+          .enum(GOALS)
+          .describe(
+            "edit: the video they gave is the film, with things done to it. film: a film made anew, from what they gave or said. If you can't tell which, ask them first.",
+          ),
+        asked: z
+          .string()
+          .trim()
+          .min(4)
+          .max(8000)
+          .describe("What the person asked for, word for word, with what they answered since."),
         url: z
           .string()
-          .describe("The landing page, by its whole address: https://example.com/product."),
+          .optional()
+          .describe(
+            "The page's whole address, only if the person named that page. Leave it out otherwise.",
+          ),
+        videos: given("video").max(12).optional().describe("The videos they gave."),
+        images: given("picture").max(24).optional().describe("The pictures they gave."),
+        look: Look.optional().describe(
+          "For a film with no page: its colors, from what they asked or what is seen in what they gave. White on near black if left out.",
+        ),
       },
     },
-    async ({ name, url }, extra) =>
+    async (input, extra) =>
+      reply(
+        await working(
+          extra,
+          { place: `page:${input.name}`, kind: "start", doing: "Taking in what you gave" },
+          () => startFilm(ctx, input),
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "add_image",
+    {
+      description:
+        "Takes in a picture the person gave for a film already started (png, jpg, webp or gif): it joins the film's material. Only one they gave you, by its full path: never look for one yourself.",
+      inputSchema: {
+        reference: extraction,
+        path: z.string().describe("The picture's full path on this computer."),
+        label: z.string().trim().max(80).optional().describe("What it shows, in a few words."),
+      },
+    },
+    async ({ reference, path, label }) => reply(await addImage(ctx, reference, path, label)),
+  );
+
+  server.registerTool(
+    "extract_reference",
+    {
+      description:
+        "Reads a page for a film already started with start_film: the same page again after it changed, or one the person names later. Extracts everything the landing page is made of (colors by area, its type scale and faces, corners, shadows, its motion: curves, durations, reveals and hovers; its images, icons, videos and logo; its own components as pictures and standalone HTML, each with what it can do) and returns a digest, a reading of what the page says and how it feels, a board to look at and how a film is written.",
+      inputSchema: {
+        name: z
+          .string()
+          .regex(VIDEO_NAME, NOT_A_NAME)
+          .describe("The film's reference: the name given to start_film."),
+        url: z.string().describe("The page, by its whole address: https://example.com/product."),
+        asked: z
+          .string()
+          .trim()
+          .max(2000)
+          .optional()
+          .describe("For a page they named after the start: their words naming it."),
+      },
+    },
+    async ({ name, url, asked }, extra) =>
       reply(
         await working(
           extra,
           { place: `page:${name}`, kind: "extract", doing: "Reading the page" },
-          () => extractReference(ctx, name, url),
+          () => readPage(ctx, name, url, asked),
         ),
       ),
   );
@@ -275,12 +366,12 @@ export function createServer(ctx: ToolContext): McpServer {
     "propose_angles",
     {
       description:
-        "Right after reading the page, before anything is drawn: two or three readings of what the film says, each one sentence of yours (its message, to whom, the one thing the viewer remembers) with two or three of the page's own words it stands on. They must be different films, not one reading in other words. Quotes the page doesn't have are refused. Makes a page for the person to pick one, and rewrite its sentence if they want; then call wait_for_choice with step \"angle\". Proposing again replaces them and drops what was picked.",
+        "For a film, not an edit. Right after start_film, before anything is drawn: two or three readings of what the film says, each one sentence of yours (its message, to whom, the one thing the viewer remembers) with two or three of the page's own words it stands on (with no page: what the person said, or what is seen in what they gave). They must be different films, not one reading in other words. Quotes the page doesn't have are refused. Makes a page for the person to pick one, and rewrite its sentence if they want; then call wait_for_choice with step \"angle\". Proposing again replaces them and drops what was picked.",
       inputSchema: {
         reference: z
           .string()
           .regex(VIDEO_NAME, NOT_A_NAME)
-          .describe("The extraction's name, as given to extract_reference."),
+          .describe("The film's reference: the name given to start_film."),
         angles: Angles,
       },
     },
@@ -304,7 +395,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "show_material",
     {
       description:
-        'After the brief, before the story: lays out everything the page has that a film can show (its components with HTML copies, the graphics and videos it moves, recorded as clips, its pictures) on a page for the person, who picks what the film is made of. You show it all; you never pick. In fits, say which few of them go with the message they picked, each with why: they come first on the page, still theirs to use or not. Then call wait_for_choice with step "material". The story is told only with what they pick, and the page\'s own words.',
+        'After the brief, before the story, when there is a page or more than a film can hold: lays out everything the page has that a film can show (its components with HTML copies, the graphics and videos it moves, recorded as clips, its pictures) on a page for the person, who picks what the film is made of. You show it all; you never pick. In fits, say which few of them go with the message they picked, each with why: they come first on the page, still theirs to use or not. Then call wait_for_choice with step "material". The story is told only with what they pick, and the page\'s own words.',
       inputSchema: {
         reference: extraction,
         fits: Fits.optional().describe(
@@ -332,12 +423,12 @@ export function createServer(ctx: ToolContext): McpServer {
     "propose_story",
     {
       description:
-        "After the brief, before any motion: two storyboards of four to six beats that differ in what the viewer watches. Each beat says what the viewer watches in one line, its role (hook, product, proof, payoff), the part of the angle it carries, and the page's own material on screen: what the person picked with show_material (components, images, videos), all of it, and the page's words. A beat may hand on one of its components or moving graphics that the next beat shows too (handsOn): it stays on screen from one beat into the next, and the film carries it across. Material they didn't pick is refused; each storyboard lands what the viewer remembers and shows the product. Makes a page for the person to pick one and edit it; then call wait_for_choice with step \"story\". Proposing again replaces them and drops the proposal.",
+        "After the brief, before any motion: two storyboards of four to six beats that differ in what the viewer watches; for an edit, one, with their video in its beats. Each beat says what the viewer watches in one line, its role (hook, product, proof, payoff), the part of the angle it carries, and the page's own material on screen: what the person picked with show_material (components, images, videos), all of it, and the page's words. A beat may hand on one of its components or moving graphics that the next beat shows too (handsOn): it stays on screen from one beat into the next, and the film carries it across. Material they didn't pick is refused; each storyboard lands what the viewer remembers and shows the product. Makes a page for the person to pick one and edit it; then call wait_for_choice with step \"story\". Proposing again replaces them and drops the proposal.",
       inputSchema: {
         reference: z
           .string()
           .regex(VIDEO_NAME, NOT_A_NAME)
-          .describe("The extraction's name, as given to extract_reference."),
+          .describe("The film's reference: the name given to start_film."),
         stories: Storyboards,
       },
     },
@@ -348,7 +439,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "choose_story",
     {
       description:
-        "Records the storyboard the person picked in the chat and how they edited it: the beats they keep, in their order, with any line they rewrote. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Then propose, telling that story.",
+        "Records the storyboard the person picked in the chat and how they edited it: the beats they keep, in their order, with any line they rewrote. Only with their answer, never your own pick: when they pick on the page, wait_for_choice returns it instead. Then propose_sketches, telling that story.",
       inputSchema: {
         reference: extraction,
         choice: StoryChoice,
@@ -361,12 +452,12 @@ export function createServer(ctx: ToolContext): McpServer {
     "write_brief",
     {
       description:
-        "Saves what you read in the page, after the person picked its angle: its message and audience are the angle's, and what the viewer remembers leads its attention. Then what it tells its visitor, to whom, what it promises, in what tone, with the page's own words as evidence, and what the film must make the viewer notice. Read it from the digest's reading, feel and content. Evidence that isn't the page's words is refused. Answers with how the brief's tones move, and comes back with every later answer. Nothing is proposed or written for a page without its brief. Writing it again replaces it.",
+        "Saves what the film has to say, before anything is told or drawn. For an edit, it comes right after start_film: what they asked, whom it is for, and the moments that matter. For a film, after the person picked its angle: its message and audience are the angle's, and what the viewer remembers leads its attention. Then what it tells its visitor, to whom, what it promises, in what tone, with the page's own words as evidence, and what the film must make the viewer notice. Read it from the digest's reading, feel and content. With a page, evidence that isn't its words is refused. Answers with how the brief's tones move, and comes back with every later answer. Nothing is proposed or written for a page without its brief. Writing it again replaces it.",
       inputSchema: {
         reference: z
           .string()
           .regex(VIDEO_NAME, NOT_A_NAME)
-          .describe("The extraction's name, as given to extract_reference."),
+          .describe("The film's reference: the name given to start_film."),
         brief: Brief,
       },
     },
@@ -382,7 +473,7 @@ export function createServer(ctx: ToolContext): McpServer {
         reference: z
           .string()
           .regex(VIDEO_NAME, NOT_A_NAME)
-          .describe("The extraction's name, as given to extract_reference."),
+          .describe("The film's reference: the name given to start_film."),
         proposal: Proposal,
       },
     },
@@ -578,7 +669,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "look_at_video",
     {
       description:
-        "Plays one of the page's videos as a single picture of its frames with their times. Before a sketch uses a video: what it shows, when, and where a button appears in it (a film shows none, and no check reads inside a video), to choose the stretch that plays.",
+        "Plays one of the film's videos, the page's or the person's, as a single picture of its frames with their times. Before a sketch uses a video: what it shows, when, and where a button appears in it (a film shows none, and no check reads inside a video), to choose the stretch that plays.",
       inputSchema: {
         reference: extraction,
         src: z.string().describe('The video as the extraction names it: "videos/abc.webm".'),
@@ -598,7 +689,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "add_video",
     {
       description:
-        "Takes in a video the person gave you for their film, such as someone explaining the service or the product in use: turned upright, in a film's colors and rate, with its sound. It joins the page's material, and show_material offers it with the rest. Only a video the person gave you, by its full path: never look for one yourself.",
+        "Takes in a video the person gave you for their film, such as someone explaining the service or the product in use: turned upright, in a film's colors and rate, with its sound. For one given after start_film. It joins the film's material. Only a video the person gave you, by its full path: never look for one yourself.",
       inputSchema: {
         reference: extraction,
         path: z.string().describe("The video's full path on this computer, as the person gave it."),
@@ -709,7 +800,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "get_film_craft",
     {
       description:
-        "How a film is written here, before any sketch: motion graphics in code, made of the page's own material. The file's shape, what cutside:brand and cutside:kit give, the craft (type as the lead, components redrawn to act, shapes and color, no cuts, rhythm), what the frames are checked for, and a worked example made by hand.",
+        "How a film is written here, before any sketch: motion graphics in code, made of the page's own material, or of what the person gave. The file's shape, what cutside:brand and cutside:kit give, the craft (type as the lead, components redrawn to act, shapes and color, no cuts, rhythm), what the frames are checked for, and a worked example made by hand.",
       inputSchema: {},
     },
     () => ({ content: [{ type: "text" as const, text: CRAFT }] }),
@@ -719,7 +810,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "propose_sketches",
     {
       description:
-        "After the person kept a story: every beat of it, in its order, in two or three ways, and two or three endings, each a small film.tsx of three to eight seconds (" +
+        "After the person kept a story: every beat of it, in its order, in two or three ways, and two or three endings (none for an edit that ends with its video), each a small film.tsx of three to eight seconds (" +
         CODE_FILM_SHAPE +
         ") made of the beat's own material and ending the way it hands on. Each is compiled, played and measured: compile errors come back with their line, findings with their frame, and a sketch must show what the person put in its beat. Once all are clean, one page is ready for the person, each sketch playing, to pick one per row. To fix or redo some of them after that, send only those, in changes: the others stay, and aren't played again. Then wait_for_choice with step \"sketches\".",
       inputSchema: {
@@ -754,7 +845,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "choose_sketches",
     {
       description:
-        "Records what the person picked from the sketches when they answered in the chat: one sketch for every beat and one ending, by id, and what they asked to change. Returns each picked sketch's source, to write the film from.",
+        "Records what the person picked from the sketches when they answered in the chat: one sketch for every beat, and an ending when there are endings, by id, and what they asked to change. Returns each picked sketch's source, to write the film from.",
       inputSchema: {
         reference: extraction,
         choice: z

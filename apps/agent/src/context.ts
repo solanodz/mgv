@@ -48,7 +48,7 @@ import { brands } from "@repo/tokens";
 import { syncBrands } from "./brand.ts";
 import { allowedFor } from "./code.ts";
 import { briefForPerson, loadBrief } from "./brief.ts";
-import { pageText, referenceDir } from "./film.ts";
+import { quotable, referenceDir } from "./film.ts";
 import { saveAngleChoice } from "./angles.ts";
 import { saveMaterialChoice } from "./material.ts";
 import { answeredNotes, saveNotes, shownDraft } from "./notes.ts";
@@ -73,6 +73,7 @@ import {
   finalVideo,
   recordStory,
   stepPage,
+  skippedSteps,
   stepsOf,
   VIDEO_NAME,
   type ProposalReport,
@@ -301,7 +302,11 @@ export function createContext(setup: Setup): ToolContext {
     // asks which steps it can lead back to, and what they had sent from it.
     (key, what) => {
       const [kind = "", name = ""] = key.split(":");
-      if (what === "steps") return stepsOf(ctx, kind, name).map((s) => s.step);
+      if (what === "steps")
+        return {
+          open: stepsOf(ctx, kind, name).map((s) => s.step),
+          skipped: skippedSteps(ctx, kind, name),
+        };
       if (what === "chosen") return chosenOn(ctx, kind, name);
       return kind === "notes"
         ? {
@@ -364,7 +369,7 @@ export function createContext(setup: Setup): ToolContext {
           ? referenceDir(setup.workDir, input.reference)
           : null;
       const brief =
-        from && existsSync(join(from, "dna.json")) ? loadBrief(from, pageText(from)) : null;
+        from && existsSync(join(from, "dna.json")) ? loadBrief(from, quotable(from)) : null;
       // And what the person chose from the proposal: the film is theirs before it is watched.
       const chosen =
         from && input.kind !== "code" && typeof input.reference === "string"

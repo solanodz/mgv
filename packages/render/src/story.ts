@@ -89,9 +89,12 @@ export function storyPage(i: StoryPageInput): string {
     name: i.name,
     title: "the story",
     step: "Story",
-    meta: `${String(i.stories.length)} storyboards`,
+    meta: i.stories.length === 1 ? "1 storyboard" : `${String(i.stories.length)} storyboards`,
     question: "How should the film go?",
-    help: "<p>Two ways to tell it, beat by beat, each made of what you picked. Pick one, then make it yours: move beats, remove them, rewrite what each shows.</p>",
+    help:
+      i.stories.length === 1
+        ? "<p>What happens in it, moment by moment. Pick it if it is what you asked for, and make it yours: move beats, remove them, rewrite what each shows.</p>"
+        : "<p>Two ways to tell it, beat by beat, each made of what you picked. Pick one, then make it yours: move beats, remove them, rewrite what each shows.</p>",
     table: boards,
     css,
     says: i.angle,
@@ -160,7 +163,8 @@ const script = `
       if (what === "down" && beat.nextElementSibling) beat.nextElementSibling.after(beat);
       if (what === "drop") {
         const dropping = !beat.classList.contains("dropped");
-        if (dropping && kept(board).length <= 3) return say("A story keeps three beats at least.", true);
+        const least = Math.min(3, board.querySelectorAll(".beat").length);
+        if (dropping && kept(board).length <= least) return say(least === 3 ? "A story keeps three beats at least." : "It is too short to lose a beat: rewrite it instead.", true);
         beat.classList.toggle("dropped", dropping);
         b.title = dropping ? "Put back" : "Remove";
         b.setAttribute("aria-label", dropping ? "Put this beat back" : "Remove this beat");

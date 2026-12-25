@@ -25,7 +25,12 @@ export const stepsScript = `
       if (!location.protocol.startsWith("http") || parent !== window) return [];
       let open = [];
       try { const r = await fetch("steps", { cache: "no-store" }); open = r.ok ? await r.json() : []; } catch {}
-      if (!Array.isArray(open)) return [];
+      // The steps nobody was asked in this film aren't in its line.
+      const skipped = Array.isArray(open?.skipped) ? open.skipped : [];
+      open = Array.isArray(open?.open) ? open.open : [];
+      const all = [...document.querySelectorAll(".steps [data-step]")], left = all.filter((li) => !skipped.includes(li.dataset.step));
+      for (const li of all) li.hidden = !left.includes(li);
+      left.forEach((li, i) => { if (li.dataset.of) li.dataset.of = (i + 1) + " of " + left.length; });
       for (const li of document.querySelectorAll(".steps [data-step]")) {
         if (li.hasAttribute("aria-current") || !open.includes(li.dataset.step) || li.querySelector("a")) continue;
         const a = document.createElement("a");
@@ -37,7 +42,7 @@ export const stepsScript = `
 
 export const stepsCss = `
   .steps { display: flex; gap: 2px; margin: 0 0 0 auto; padding: 3px; list-style: none; border-radius: 9px; background: var(--well); font-size: 13px; line-height: 1; color: #94938b; }
-  .steps li { padding: 7px 10px; border-radius: 7px; white-space: nowrap; } .steps .past { color: var(--text); } .steps [aria-current] { background: var(--key); color: var(--text); font-weight: 500; }
+  .steps li { padding: 7px 10px; border-radius: 7px; white-space: nowrap; } .steps li[hidden] { display: none; } .steps .past { color: var(--text); } .steps [aria-current] { background: var(--key); color: var(--text); font-weight: 500; }
   .steps li:has(a) { padding: 0; } .steps a { display: block; padding: 7px 10px; border-radius: 7px; color: inherit; text-decoration: none; transition: background-color 120ms ease; } .steps a:focus-visible { outline: 2px solid #6ea2ff; outline-offset: 1px; } @media (hover: hover) { .steps a:hover { background: var(--key); } }
   @media (max-width: 1000px) { .steps li:not([aria-current], :has(a)) { display: none; } .steps [aria-current]::after { content: attr(data-of); margin-left: 6px; font-weight: 400; color: #94938b; } } @media (max-width: 819px) { .bar p { display: none; } }`;
 
@@ -150,7 +155,7 @@ export function choicePage(i: ChoicePage): string {
         ? `<div class="card own"><label for="own">${esc(i.own.label)}<span>${esc(i.own.help)}</span></label><textarea id="own" class="well" name="${esc(i.own.name)}" rows="3" maxlength="${String(i.own.most)}"${i.own.after ? " disabled" : ""}></textarea></div>`
         : ""
     }
-    ${i.read?.length ? `<details class="card"><summary>Read in the page</summary><dl>${i.read.map((r) => `<dt>${esc(r.label)}</dt><dd>${esc(r.text)}</dd>`).join("")}</dl></details>` : ""}
+    ${i.read?.length ? `<details class="card"><summary>What it stands on</summary><dl>${i.read.map((r) => `<dt>${esc(r.label)}</dt><dd>${esc(r.text)}</dd>`).join("")}</dl></details>` : ""}
     </div>${
       ask
         ? `<div class="foot card"><div class="head"><span class="face" aria-hidden="true">${"<i></i>".repeat(9)}</span><p class="who"><b>Your agent</b> <span class="doing">is waiting for you</span></p></div><p class="said" role="status"></p>

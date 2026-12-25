@@ -25,7 +25,9 @@ const Material = z.discriminatedUnion("kind", [
     kind: z.literal("image"),
     src: z
       .string()
-      .describe('One of the page\'s images, as the extraction has it: "images/globe.png".'),
+      .describe(
+        'One of the page\'s images, as the extraction has it: "images/globe.png". Or a picture the person gave: "footage/shop-1a2b3c4d-picture.jpg".',
+      ),
   }),
   z.strictObject({
     kind: z.literal("video"),
@@ -37,7 +39,9 @@ const Material = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("words"),
-    quote: line(2, 160).describe("The page's own words, as it writes them."),
+    quote: line(2, 160).describe(
+      "The page's own words, as it writes them. With no page, the words the film puts on screen: the person's, or yours for them to read here and change.",
+    ),
   }),
 ]);
 export type Material = z.infer<typeof Material>;
@@ -84,15 +88,20 @@ export const Storyboard = z.strictObject({
   title: line(4, 60).describe(
     "Named by what the viewer sees, not by a genre: 'The queue empties itself'.",
   ),
-  beats: z.array(Beat).min(4).max(6).describe("Four to six beats, in the order they play."),
+  beats: z
+    .array(Beat)
+    .min(1)
+    .max(6)
+    .describe("Four to six beats, in the order they play. For an edit of a video, one to six."),
 });
 export type Storyboard = z.infer<typeof Storyboard>;
 
 export const Storyboards = z
   .array(Storyboard)
-  .length(2)
+  .min(1)
+  .max(2)
   .describe(
-    "Two storyboards that differ in what the viewer watches: other material, or the same material in another order with another beat first.",
+    "One for an edit of the person's video. For any other film, two storyboards that differ in what the viewer watches: other material, or the same material in another order with another beat first.",
   );
 
 export const StoryChoice = z.strictObject({
@@ -106,7 +115,7 @@ export const StoryChoice = z.strictObject({
           .describe("The beat's line in the person's own words, when they rewrote it."),
       }),
     )
-    .min(3)
+    .min(1)
     .max(6)
     .describe("The beats they kept, in the order they want them. Leaving one out deletes it."),
 });
@@ -130,7 +139,10 @@ type Errors = { path: string; message: string }[];
 export type PageMaterial = {
   components: string[];
   files: string[];
-  text: string;
+  /** Its words; null for a film with no page, whose words the person reads on the story itself. */
+  text: string | null;
+  /** The person's own video, edited: one plan, as long as it needs, with no product to show. */
+  edit?: boolean;
   /** What the person picked for the film, by id: only it goes in. Words are free. */
   picked?: string[];
 };
@@ -165,10 +177,14 @@ export function checkStories(
       ok: false,
       errors: r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     };
-  const text = normText(page.text);
+  const text = page.text === null ? null : normText(page.text);
   const errors: Errors = [];
+  if (!page.edit && r.data.length < 2)
+    errors.push({ path: "", message: "Two storyboards, for the person to pick one." });
   r.data.forEach((s, i) => {
     const at = String(i);
+    if (!page.edit && s.beats.length < 4)
+      errors.push({ path: `${at}.beats`, message: `"${s.id}" needs four beats at least.` });
     s.beats.forEach((b, j) => {
       const p = `${at}.beats.${String(j)}`;
       if (s.beats.findIndex((x) => x.id === b.id) < j)
@@ -201,15 +217,15 @@ export function checkStories(
         if ((m.kind === "image" || m.kind === "video") && !page.files.includes(m.src))
           errors.push({
             path: `${mp}.src`,
-            message: `The page has no file "${m.src}". ${m.kind === "image" ? 'Images are named as the extraction has them: "images/<file>".' : 'Videos are named as the extraction has them: "videos/<file>", or "footage/<file>" for the person\'s own.'}`,
+            message: `There is no file "${m.src}". ${m.kind === "image" ? 'Images are named as the extraction has them: "images/<file>", or "footage/<file>" for the person\'s own.' : 'Videos are named as the extraction has them: "videos/<file>", or "footage/<file>" for the person\'s own.'}`,
           });
         const id = m.kind === "component" ? m.name : m.kind === "words" ? null : m.src;
         if (id && page.picked && !page.picked.includes(id))
           errors.push({
             path: mp,
-            message: `The person didn't pick "${id}" for the film. It is made of ${page.picked.length ? `what they picked: ${page.picked.join(", ")}` : "the page's words alone"}.`,
+            message: `The person didn't pick "${id}" for the film. It is made of ${page.picked.length ? `what they picked: ${page.picked.join(", ")}` : "words alone"}.`,
           });
-        if (m.kind === "words" && !text.includes(normText(m.quote)))
+        if (m.kind === "words" && text !== null && !text.includes(normText(m.quote)))
           errors.push({
             path: `${mp}.quote`,
             message: `The page doesn't say "${m.quote}". Words on screen are the page's own, as it writes them.`,
@@ -230,7 +246,7 @@ export function checkStories(
         path: `${at}.beats`,
         message: `No beat of "${s.id}" lands what the viewer must remember: "${angle.remember}". One beat carries it.`,
       });
-    if (!s.beats.some((b) => b.role === "product"))
+    if (text !== null && !page.edit && !s.beats.some((b) => b.role === "product"))
       errors.push({
         path: `${at}.beats`,
         message: `"${s.id}" never shows the product: one beat at least is the product acting.`,
@@ -326,6 +342,11 @@ export function saveStoryChoice(
       ],
     };
   const errors: Errors = [];
+  if (c.beats.length < Math.min(3, board.beats.length))
+    errors.push({
+      path: "beats",
+      message: "A story keeps three beats at least, or all of them when it has fewer.",
+    });
   c.beats.forEach((b, i) => {
     if (!board.beats.some((x) => x.id === b.id))
       errors.push({

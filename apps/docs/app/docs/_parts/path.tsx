@@ -8,7 +8,7 @@ type Step = { who: "agent" | "person"; title: string; does: string; href: Href }
 const steps: Step[] = [
   {
     who: "agent",
-    title: "Reads your page",
+    title: "Takes in what you gave",
     does: "Its words, colors, faces, components, pictures and videos are taken apart and kept.",
     href: "/docs/extraction",
   },

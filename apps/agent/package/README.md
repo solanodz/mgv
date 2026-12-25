@@ -1,8 +1,8 @@
 # Cutside
 
-Motion graphics films made from your own web page, through your agent. Its words, colors, faces and pictures
-come from the page, and what the film says that the page doesn't is pointed out; rules check every
-film; and nothing renders until you approve it.
+Motion graphics films made through your agent, from what you have: your web page, a video to edit,
+your own footage and pictures, or just the idea. What the film says that neither you nor your page
+said is pointed out; rules check every film; and nothing renders until you approve it.
 
 ## Set it up
 
@@ -49,7 +49,13 @@ Then tell your agent:
 > long it should be, in which format, and if I have music. Show me the options at each step and wait
 > for me to pick. Render the final only when I say so.
 
-Reading the page takes a few minutes; the sketches and the draft, about a minute each or more.
+It works the same without a page. Say what you want, and give the full path of what you have:
+
+> Use Cutside to edit /Users/me/talk.mov: captions, and the key words behind me.
+
+> Use Cutside to make a film for my shop from these photos: …
+
+Reading a page takes a few minutes; the sketches and the draft, about a minute each or more.
 
 ## Your part
 
@@ -57,7 +63,9 @@ The agent does the work and you make the decisions, all in one tab of your brows
 and it goes straight back to your agent. The page says what the agent is doing meanwhile, and goes to
 what comes next by itself once it is ready for you. You can also just answer in the chat.
 
-1. **What it says.** Two or three readings of your page, each in one sentence. Pick one, or rewrite it.
+An edit of your video goes straight to its story, and with no page, everything you gave goes in.
+
+1. **What it says.** Two or three readings, each in one sentence. Pick one, or rewrite it.
 2. **What it's made of.** Everything your page has that a film can show: its components, videos and
    pictures. Nothing you leave out goes in.
 3. **Its story.** Two storyboards, beat by beat. Pick one, then move, remove or rewrite its beats.

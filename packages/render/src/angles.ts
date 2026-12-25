@@ -19,6 +19,8 @@ export type AnglesPageInput = {
   angles: AngleShown[];
   /** Whether our faces sit next to the page, in fonts/. */
   faces: boolean;
+  /** False for a film with no page: its readings stand on what the person said and gave. */
+  page?: boolean;
 };
 
 const css = `
@@ -39,7 +41,7 @@ export function anglesPage(i: AnglesPageInput): string {
         <dt>The viewer remembers</dt><dd>${esc(a.remember)}</dd>
         ${a.ask ? `<dt>It asks them to</dt><dd>${esc(a.ask)}</dd>` : ""}
       </dl>
-      <ul class="well quotes" aria-label="The page's own words">${a.evidence.map((q) => `<li>“${esc(q)}”</li>`).join("")}</ul>
+      <ul class="well quotes" aria-label="${i.page === false ? "What it stands on" : "The page's own words"}">${a.evidence.map((q) => `<li>${i.page === false ? esc(q) : `“${esc(q)}”`}</li>`).join("")}</ul>
       ${pickHtml(`<input type="radio" name="angle" value="${esc(a.id)}" data-message="${esc(a.message)}" aria-label="${esc(a.message)}">`)}
     </article>`,
     )
@@ -50,7 +52,7 @@ export function anglesPage(i: AnglesPageInput): string {
     step: "Message",
     meta: `${String(i.angles.length)} readings`,
     question: "What should the film say?",
-    help: "<p>Each reading stands on the page's own words, and each would be a different film. Pick the one that is right. Nothing is drawn until you do.</p>",
+    help: `<p>Each reading stands on ${i.page === false ? "what you asked and gave" : "the page's own words"}, and each would be a different film. Pick the one that is right. Nothing is drawn until you do.</p>`,
     table: `<section class="angles">${cards}</section>`,
     css,
     blank: {

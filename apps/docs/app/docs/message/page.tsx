@@ -12,7 +12,7 @@ export default function Message() {
     <Doc
       href="/docs/message"
       title="What it says"
-      lead="Before anything is drawn, the agent reads your page two or three ways, and you pick the one that is right. Each would be a different film."
+      lead="Before anything is drawn, the agent lays out two or three things the film could say, from your page or from what you asked, and you pick the one that is right. An edit of your video skips this: you already said what you want."
       parts={[
         {
           id: "readings",

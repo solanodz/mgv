@@ -12,9 +12,16 @@ type Tool = { name: string; takes: readonly string[]; does: ReactNode; returns: 
 
 const reading: Tool[] = [
   {
+    name: "start_film",
+    takes: ["name", "goal", "asked", "url", "videos", "images", "look"],
+    does: "The start of every film: what you asked, in your words, and what you gave for it. A page, videos, pictures, any of them together, or nothing else.",
+    returns:
+      "What it understood, for you to correct, what there is to work with, and the step that comes next for that film.",
+  },
+  {
     name: "extract_reference",
-    takes: ["name", "url"],
-    does: "Takes everything the page is made of. The start of every film.",
+    takes: ["name", "url", "asked"],
+    does: "Reads a page again after it changed, or one you name once the film has started.",
     returns:
       "The digest, the board to look at, a guide to reading it, and a warning when the page looks like a login or has no words.",
   },
@@ -41,6 +48,12 @@ const reading: Tool[] = [
     takes: ["reference", "path", "label"],
     does: "Takes in a video you give for the film, such as someone explaining your service.",
     returns: "Its name in the material, its size, its length and a picture of it.",
+  },
+  {
+    name: "add_image",
+    takes: ["reference", "path", "label"],
+    does: "Takes in a picture you give once the film has started.",
+    returns: "Its name in the material and its size.",
   },
   {
     name: "separate_video",

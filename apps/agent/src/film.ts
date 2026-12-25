@@ -11,7 +11,8 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { filmTimeline, validateFilm, type Film, type FilmFacts } from "@repo/schema";
 import { LIKE } from "@repo/render";
 import { DNA_AGAIN, readJson } from "./files.ts";
-import { footageIn } from "./footage.ts";
+import { footageIn, picturesIn } from "./footage.ts";
+import { hasPage, isEdit, startOf } from "./start.ts";
 import { canDo, timelinesOf } from "./can.ts";
 import { feelOf, saysOf } from "./reading.ts";
 
@@ -94,12 +95,20 @@ export type DnaLike = {
   screens?: { file: string; heading: string }[];
 };
 
-/** What was read in the page, with the videos the person added to it. */
+/** What was read in the page, with the videos and pictures the person added to it. */
 export const readDna = (dir: string): DnaLike => {
   const dna = readJson(join(dir, "dna.json"), DNA_AGAIN) as DnaLike;
   const own = footageIn(dir);
-  return own.length
-    ? { ...dna, media: { ...dna.media, videos: [...own, ...dna.media.videos] } }
+  const pictures = picturesIn(dir);
+  return own.length || pictures.length
+    ? {
+        ...dna,
+        media: {
+          ...dna.media,
+          videos: [...own, ...dna.media.videos],
+          images: [...pictures, ...dna.media.images],
+        },
+      }
     : dna;
 };
 
@@ -220,6 +229,13 @@ const allText = (dir: string, dna: DnaLike) =>
 export const pageText = (dir: string) => allText(dir, readDna(dir));
 
 /**
+ * What evidence is held against: the page's words and what the person asked. Null when there is no
+ * page to quote, or when the film is their own video edited, which says what they want it to say.
+ */
+export const quotable = (dir: string) =>
+  hasPage(dir) && !isEdit(dir) ? `${pageText(dir)}\n${startOf(dir)?.asked ?? ""}` : null;
+
+/**
  * Which ink the page sets on which ground. A picture or video ground is named by the page's
  * address for it, and here by its file in the extraction, the name a film gives it.
  */
@@ -299,11 +315,40 @@ export function figuresIn(text: string): { value: string; said: string }[] {
   return out;
 }
 
+/** What a film with no page is made from: what the person asked, and what they gave. */
+function ownDigest(dir: string, dna: DnaLike) {
+  const start = startOf(dir);
+  return {
+    ...(start ? { goal: start.goal, asked: start.asked } : {}),
+    page: null,
+    colors: { roles: roles(dna) },
+    faces: dna.fonts.map((f) => `${f.family} ${f.weight} ${f.style}`),
+    media: {
+      videos: dna.media.videos.map((v) => ({
+        src: v.file,
+        label: v.label ?? "",
+        size: `${String(v.w)}x${String(v.h)}`,
+        seconds: v.seconds ?? null,
+        poster: v.poster ? join(dir, v.poster) : null,
+      })),
+      images: dna.media.images.map((i) => ({
+        src: i.file,
+        label: i.alt,
+        size: `${String(i.w)}x${String(i.h)}`,
+        picture: join(dir, i.file ?? ""),
+      })),
+    },
+  };
+}
+
 export function digest(dir: string) {
   const dna = readDna(dir);
+  if (!hasPage(dir)) return ownDigest(dir, dna);
+  const start = startOf(dir);
   const text = writtenText(dir);
   const figuresInText = figuresIn(text);
   return {
+    ...(start ? { goal: start.goal, asked: start.asked } : {}),
     url: dna.url,
     board: join(dir, "board.png"),
     dna: join(dir, "dna.json"),
