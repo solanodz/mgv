@@ -7,6 +7,7 @@ const DURING: Record<string, string> = {
   start_film: "is taking in what you gave",
   extract_reference: "is reading your page",
   add_image: "is bringing in your picture",
+  ask_basics: "is getting a few questions ready",
   propose_angles: "is laying out what the film could say",
   write_brief: "is writing the brief",
   show_material: "is gathering what the film can show",
@@ -29,7 +30,8 @@ const DURING: Record<string, string> = {
 
 /** What comes after each: the agent thinks and writes it, with no tool to tell of it. */
 const AFTER: Record<string, string> = {
-  start_film: "is working out what the film could say",
+  start_film: "is working out what you need",
+  ask_basics: "is checking it before you see it",
   extract_reference: "is working out what the film could say",
   write_brief: "is working out what goes in the film",
   propose_angles: "is checking it before you see it",
@@ -50,6 +52,7 @@ const AFTER: Record<string, string> = {
 
 /** After the person answered, by what they answered. */
 const ANSWERED: Record<string, string> = {
+  basics: "is starting from your answers",
   angle: "is writing the brief",
   material: "is writing the story with it",
   transcript: "has your captions, and goes on with the film",

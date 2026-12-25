@@ -172,6 +172,10 @@ export function checkBrief(input: unknown, pageText: string | null): BriefCheck 
   return errors.length ? { ok: false, errors } : { ok: true, brief: r.data };
 }
 
+export function dropBrief(dir: string) {
+  rmSync(briefFile(dir), { force: true });
+}
+
 export function saveBrief(dir: string, brief: Brief) {
   writeWhole(briefFile(dir), JSON.stringify(brief, null, 2) + "\n");
 }

@@ -20,8 +20,9 @@ export default function Story() {
           body: (
             <>
               <P>
-                A storyboard has four to six beats. A beat is one thing the viewer watches, said in
-                a line you can picture, with the page&apos;s material that is on screen.
+                A storyboard has four to six beats, and up to sixteen in a longer film. A beat is
+                one thing the viewer watches, said in a line you can picture, with the page&apos;s
+                material that is on screen.
               </P>
               <Block label="One beat, as propose_story takes it" lang="json">{`{
   "id": "the-week",

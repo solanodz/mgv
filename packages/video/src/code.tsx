@@ -106,6 +106,8 @@ export type CodeProps = {
   marks?: Mark[];
   /** The person's track, under the bundle's public folder. */
   music?: string;
+  /** Who narrates it, under the bundle's public folder: the music goes down under them. */
+  voice?: string;
   /** Filled from the module's exports when the composition is selected. */
   beats?: CodeBeat[];
 };
@@ -346,13 +348,13 @@ function CodePart({
 }
 
 /** The person's track under the film: in over half a second, out over the last second and a half. */
-function Music({ src }: { src: string }): ReactElement {
+function Music({ src, under }: { src: string; under: boolean }): ReactElement {
   const { durationInFrames, fps } = useVideoConfig();
   return (
     <Audio
       src={staticFile(src)}
       volume={(f: number) =>
-        0.55 *
+        (under ? 0.16 : 0.55) *
         interpolate(f, [0, fps / 2], [0, 1], { extrapolateRight: "clamp" }) *
         interpolate(f, [durationInFrames - fps * 1.5, durationInFrames], [1, 0], {
           extrapolateLeft: "clamp",
@@ -375,6 +377,7 @@ export function CodeComposition({
   outline,
   marks,
   music,
+  voice,
 }: CodeProps): ReactElement {
   const root = useRef<HTMLDivElement>(null);
   const [film, setFilm] = useState<CodeFilm | null>(null);
@@ -403,7 +406,8 @@ export function CodeComposition({
           </kit.Reading.Provider>
         </kit.Muted.Provider>
       </AbsoluteFill>
-      {music && !inspect && <Music src={music} />}
+      {music && !inspect && <Music src={music} under={voice !== undefined} />}
+      {voice && !inspect && <Audio src={staticFile(voice)} />}
       {layers && allowed && <CodeLayers root={root} base={allowed.base} />}
       {part && allowed && <CodePart root={root} base={allowed.base} part={part} />}
       {inspect && allowed && (

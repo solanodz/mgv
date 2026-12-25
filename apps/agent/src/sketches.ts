@@ -10,6 +10,7 @@ import { applyEdits, Edit } from "./edits.ts";
 import { Choice } from "./proposal.ts";
 import { seal, sealed } from "./seal.ts";
 import type { Material, Storyboard } from "./story.ts";
+import { MOST_BEATS } from "./basics.ts";
 import { DNA_AGAIN, readJson, writeWhole } from "./files.ts";
 
 const id = z
@@ -47,11 +48,15 @@ export const Sketches = z.strictObject({
     .array(
       z.strictObject({
         beat: z.string().describe("The id of a beat of the person's story."),
-        ways: z.array(Way).min(2).max(3),
+        ways: z
+          .array(Way)
+          .min(1)
+          .max(3)
+          .describe("Two or three. One is enough in a story of more than six beats."),
       }),
     )
     .min(1)
-    .max(6)
+    .max(MOST_BEATS)
     .describe("Every beat of the story, in its order, each in two or three ways."),
   endings: z
     .array(Way)
@@ -89,7 +94,7 @@ export const SketchChoice = Choice.extend({
   ways: z
     .array(z.string())
     .min(1)
-    .max(7)
+    .max(MOST_BEATS + 1)
     .describe("The id of the sketch the person picked for each beat, and for the ending."),
 });
 
@@ -217,6 +222,14 @@ export async function checkSketches(
     errors.push({
       path: "beats",
       message: `The sketches follow the person's story, every beat in its order: ${order.join(", ")}.`,
+    });
+  if (story.length <= 6)
+    s.beats.forEach((b, i) => {
+      if (b.ways.length < 2)
+        errors.push({
+          path: `beats.${String(i)}.ways`,
+          message: `Two or three ways for "${b.beat}", for the person to pick one.`,
+        });
     });
   const all = [
     ...s.beats.flatMap((b, i) =>

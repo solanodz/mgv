@@ -16,7 +16,7 @@ Where this guide says the page, read what the person asked and gave. \`colors\` 
 
 ## Editing their video
 
-The video is the film. Its \`meta\` takes the video's size and length, and it plays from the first frame to the last, with its sound, in one \`OffthreadVideo\` at the root of the film that no beat interrupts. Beats are stretches of that video: a sketch plays its own stretch, with \`trimBefore\` at the frame it starts.
+The video is the film. Its \`meta\` takes the frame and the length they asked for (the video's own, unless they said otherwise), and it plays from the first frame to the last, with its sound, in one \`OffthreadVideo\` at the root of the film that no beat interrupts. Beats are stretches of that video: a sketch plays its own stretch, with \`trimBefore\` at the frame it starts.
 
 What you add serves what is seen: look_at_video says when and where each thing appears. Put words where the picture is empty, never over a face or over what is being shown, and give them an ink that reads on that part of the picture (a soft shade under them if it needs one). To put a word behind someone or something, see Behind the person. Add only what they asked for: no title, logo or closing of your own.
 
@@ -186,7 +186,7 @@ A video of someone talking is watched without sound more often than with it. Whe
 
 ### Where it is published
 
-On a vertical film, the person may say on the draft's page, or in the chat (choose_publish), that it goes to Instagram Reels, TikTok or YouTube Shorts. Each puts its own things over the film: a bar at the top, the name and the description at the bottom, buttons down the right. What has to be read or seen stays out of there; the person, their video and any ground still fill the whole frame. It is theirs to say: never pick an app for them. If they say nothing, nothing changes.
+On a vertical film, the person may say before starting, on the draft's page, or in the chat (choose_publish), that it goes to Instagram Reels, TikTok or YouTube Shorts. Each puts its own things over the film: a bar at the top, the name and the description at the bottom, buttons down the right. What has to be read or seen stays out of there; the person, their video and any ground still fill the whole frame. It is theirs to say: never pick an app for them. If they say nothing, nothing changes.
 
 \`<Captions>\` move by themselves. For your own words and drawings, \`useSafeArea()\` gives what is covered from each side, in the film's pixels, and 0 with no app: written with it from the start, a film follows whatever they choose later.
 
@@ -282,7 +282,7 @@ One person talking to one fixed camera looks still. \`<Zoom>\` moves in a little
 
 A film sounds where it moves. Put \`<Sound>\` on the few moments that carry it: a block landing, a sheet crossing, a figure settling, the last thing arriving. Six to twelve in a film, none on every word, each starting on the frame its motion does (a riser ends on its arrival, so it starts before). Keep volumes between 0.2 and 0.6.
 
-Music comes only from the person: ask whether they have a track, and give its path to write_film_code as \`music\`. Sketches have no music. The effects there are:
+Music comes only from the person, who said before starting whether they have a track: give its path to write_film_code as \`music\`. When they asked for a voice that narrates it, its recording goes in as \`voice\`: it plays from the first frame, and the film is timed to it. Sketches have neither. The effects there are:
 
 ${soundCatalog()
   .map((s) => `- \`${s.sound}\`: ${s.use}`)
@@ -378,7 +378,7 @@ Then, each step picked by the person before the next:
 1. propose_angles: two or three readings of what the film says, each with the page's own words, different enough to be different films.
 2. write_brief, carrying the angle they picked, each claim with the page's words as evidence. What you make later is looked at against it.
 3. show_material: they pick what the film is made of.
-4. propose_story: two storyboards of four to six beats, each beat one thing the viewer watches.
+4. propose_story: two storyboards of four to six beats (as many as next says when they asked for a length), each beat one thing the viewer watches.
 5. get_film_craft, then propose_sketches: each beat moving in two or three ways, and the endings, written as code.
 6. write_film_code from the sketches they picked, then render_stills.
 

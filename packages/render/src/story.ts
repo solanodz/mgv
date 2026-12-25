@@ -81,7 +81,7 @@ export function storyPage(i: StoryPageInput): string {
         <h2>${esc(s.title)}</h2>
         ${pickHtml(`<input type="radio" name="story" value="${esc(s.id)}" aria-label="${esc(s.title)}">`)}
       </header>
-      <ol class="beats" style="--n:${String(s.beats.length === 6 ? 3 : s.beats.length)}">${s.beats.map((b, n) => beat(b, n + 1)).join("")}</ol>
+      <ol class="beats" style="--n:${String(s.beats.length > 5 ? (s.beats.length % 3 ? 4 : 3) : s.beats.length)}">${s.beats.map((b, n) => beat(b, n + 1)).join("")}</ol>
     </section>`,
     )
     .join("");

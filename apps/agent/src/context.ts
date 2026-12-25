@@ -71,6 +71,7 @@ import {
   FINAL_FILE,
   finalOf,
   finalVideo,
+  recordBasics,
   recordStory,
   stepPage,
   skippedSteps,
@@ -128,10 +129,10 @@ function brandProps(input: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** The person's track, put where the bundle serves it. */
-function serveMusic(from: string, to: string): void {
+function serveMusic(from: string, to: string, what = "music"): void {
   if (!existsSync(from))
     throw new PlainError(
-      `The film's music isn't there any more: "${from}". Ask the person for the track, or write the film again without it.`,
+      `The film's ${what} isn't there any more: "${from}". Ask the person for it, or write the film again without it.`,
     );
   copyFileSync(from, to);
 }
@@ -228,17 +229,20 @@ export function createContext(setup: Setup): ToolContext {
     const served = `code/${name}/${code}`;
     mkdirSync(join(await publicDir(), "code", name), { recursive: true });
     copyFileSync(join(dirname(file), code), join(await publicDir(), served));
-    const track = typeof input.music === "string" ? input.music : null;
-    const music = track ? `music/${name}${extname(track)}` : null;
-    if (track && music) {
+    const tracks: { music?: string; voice?: string } = {};
+    for (const kind of ["music", "voice"] as const) {
+      const track = input[kind];
+      if (typeof track !== "string") continue;
+      const at = `music/${name}${kind === "voice" ? "-voice" : ""}${extname(track)}`;
       mkdirSync(join(await publicDir(), "music"), { recursive: true });
-      serveMusic(resolve(dirname(file), track), join(await publicDir(), music));
+      serveMusic(resolve(dirname(file), track), join(await publicDir(), at), kind);
+      tracks[kind] = at;
     }
     return {
       code: served,
       allowed: allowedFor(referenceDir(setup.workDir, ref), ref),
       ...(goes.length ? { apps: goes } : {}),
-      ...(music ? { music } : {}),
+      ...tracks,
     };
   };
 
@@ -272,23 +276,25 @@ export function createContext(setup: Setup): ToolContext {
       if (kind === "notes" && asksForShape(body))
         return askForShape(ctx, reference, body.shape, fromPage);
       const r =
-        kind === "angle"
-          ? saveAngleChoice(setup.workDir, reference, body, "page")
-          : kind === "material"
-            ? saveMaterialChoice(setup.workDir, reference, body, "page")
-            : kind === "transcript"
-              ? keepTranscript(setup.workDir, reference, body, "page")
-              : kind === "story"
-                ? recordStory(setup.workDir, reference, body, "page")
-                : kind === "ending"
-                  ? saveEndingChoice(setup.workDir, reference, body, "page")
-                  : kind === "sketches"
-                    ? saveSketchesChoice(setup.workDir, reference, body, "page")
-                    : kind === "redo"
-                      ? saveRedoChoice(setup.workDir, reference, body, "page")
-                      : kind === "notes"
-                        ? saveNotes(setup.workDir, reference, body)
-                        : saveChoice(setup.workDir, reference, body, "page");
+        kind === "basics"
+          ? recordBasics(ctx, reference, body, "page")
+          : kind === "angle"
+            ? saveAngleChoice(setup.workDir, reference, body, "page")
+            : kind === "material"
+              ? saveMaterialChoice(setup.workDir, reference, body, "page")
+              : kind === "transcript"
+                ? keepTranscript(setup.workDir, reference, body, "page")
+                : kind === "story"
+                  ? recordStory(setup.workDir, reference, body, "page")
+                  : kind === "ending"
+                    ? saveEndingChoice(setup.workDir, reference, body, "page")
+                    : kind === "sketches"
+                      ? saveSketchesChoice(setup.workDir, reference, body, "page")
+                      : kind === "redo"
+                        ? saveRedoChoice(setup.workDir, reference, body, "page")
+                        : kind === "notes"
+                          ? saveNotes(setup.workDir, reference, body)
+                          : saveChoice(setup.workDir, reference, body, "page");
       return r.ok ? { ok: true } : { ok: false, errors: r.errors };
     },
     drawPart,

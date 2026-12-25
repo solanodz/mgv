@@ -39,6 +39,7 @@ import {
   checkBrief,
   loadBrief,
   motionFor,
+  dropBrief,
   saveBrief,
 } from "./brief.ts";
 import {
@@ -46,6 +47,7 @@ import {
   PlainError,
   SketchError,
   anglesPage,
+  basicsPage,
   copyFaces,
   materialPage,
   storyPage,
@@ -93,6 +95,7 @@ import {
   castOf,
   checkStories,
   chosenStory,
+  dropStories,
   loadStories,
   saveStories,
   saveStoryChoice,
@@ -207,7 +210,26 @@ import {
   type SketchBeat,
   type SketchChange,
 } from "./sketches.ts";
-import { appNames, Apps, appsOf, saveApps } from "./publish.ts";
+import { appNames, Apps, appsOf, appsSaidAt, saveApps } from "./publish.ts";
+import {
+  appsIn,
+  askedOf,
+  type BasicsBy,
+  basicsDir,
+  basicsInWords,
+  basicsWords,
+  beatsFor,
+  chosenBasics,
+  type Facts,
+  frameFor,
+  loadBasics,
+  otherShapes,
+  redoneBy,
+  saveBasicsChoice,
+  saveUnderstood,
+  shapesFor,
+  spanOf,
+} from "./basics.ts";
 import { keepSeen, seenBefore } from "./drafts.ts";
 import { askShape, SHAPES, shapeOf, shapesAsked, type Shape } from "./shapes.ts";
 import type { Doing } from "./choice-server.ts";
@@ -625,6 +647,10 @@ export function writeStoryboard(
 
 // The schema is kept out of the digest: with it, the answer runs past what an agent's client
 // shows from one tool call. It has its own tool.
+const NEXT_BASICS =
+  "Before anything else, ask_basics: what you understood of their request, and what you would answer for them, on a page where they go through it one question at a time (where it is published, how long, how it is heard, for whom). Mark as said only what they said themself. Every step after goes by what they answer: don't ask any of it in the chat.";
+const NEXT_WAIT_BASICS =
+  'The questions are waiting for the person: call wait_for_choice with step "basics". If they answer in the chat, record it with choose_basics.';
 const NEXT_ANGLES =
   "Look at the board and the components' pictures. Then read the brand (reading, feel, content) and propose_angles: two or three readings of what the film says, each with the page's own words, for the person to pick from before anything is drawn.";
 const NEXT_EDIT_BRIEF =
@@ -632,7 +658,7 @@ const NEXT_EDIT_BRIEF =
 const NEXT_EDIT_STORY =
   "propose_story with one storyboard: their video in stretches, each a beat with what is put over it, behind something in it or beside it (words are material of kind words). Keep the order and the length of the video unless they asked to change them, and add nothing they didn't ask for. If someone or something is to have words behind it, separate_video first. If it is spoken, add_transcript, any time before the sketches.";
 const NEXT_EDIT_SKETCHES =
-  "The person kept the plan. Read get_film_craft, then propose_sketches: every beat over its own stretch of their video, at the video's size, in two or three ways that differ in what happens. An edit ends where its video ends: leave endings empty, unless they asked for a closing.";
+  "The person kept the plan. Read get_film_craft, then propose_sketches: every beat over its own stretch of their video, in the frame said below, in two or three ways that differ in what happens. An edit ends where its video ends: leave endings empty, unless they asked for a closing.";
 const NEXT_EDIT_FILM =
   "The person picked a sketch for every beat. Write the film with write_film_code: their video playing on without a break, each beat the way of the sketch they picked (its source is where to start), and an ending only if one was picked. Then render_stills.";
 /** Added to what comes next in a film with no page, where the rest speaks of one. */
@@ -649,11 +675,11 @@ const NEXT_WORDS_ONLY =
 const NEXT_WAIT_MATERIAL =
   'The material is waiting for the person: give them the page show_material opened and call wait_for_choice with step "material". If they answer in the chat, record it with choose_material.';
 const NEXT_STORY =
-  "The person picked the material. propose_story: two storyboards of four to six beats, each beat one thing the viewer watches, made of the material the person picked (and the page's own words), and the part of the angle it carries. Everything they picked is in the story. The two differ in what the viewer watches. The person picks one and edits it before anything moves.";
+  "The person picked the material. propose_story: two storyboards of four to six beats (or as many as the length they asked for takes, below), each beat one thing the viewer watches, made of the material the person picked (and the page's own words), and the part of the angle it carries. Everything they picked is in the story. The two differ in what the viewer watches. The person picks one and edits it before anything moves.";
 const NEXT_WAIT_STORY =
   'Storyboards are waiting for the person: give them the page propose_story opened and call wait_for_choice with step "story". If they answer in the chat, record it with choose_story.';
 const NEXT_PROPOSE =
-  "The person kept a story. Read get_film_craft (how a film is written as code, as motion graphics), read_component for each component its beats put on screen, then propose_sketches: every beat of their story, in its order, in two or three ways that differ in what happens, each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. The person picks one per row.";
+  "The person kept a story. Read get_film_craft (how a film is written as code, as motion graphics), read_component for each component its beats put on screen, then propose_sketches: every beat of their story, in its order, in two or three ways that differ in what happens (one is enough when the story has more than six beats), each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. The person picks one per row.";
 const NEXT_WAIT_SKETCHES =
   'Sketches are waiting for the person: give them the page propose_sketches opened and call wait_for_choice with step "sketches". If they answer in the chat, record it with choose_sketches.';
 const NEXT_FILM_CODE =
@@ -706,17 +732,28 @@ function nextFor(
     sketches: edit ? NEXT_EDIT_SKETCHES : NEXT_PROPOSE,
     film: edit ? NEXT_EDIT_FILM : NEXT_FILM_CODE,
   }[step];
-  return hasPage(dir) ? text : text + NO_PAGE;
+  const asked = askedOf(workDir, reference, step);
+  return (hasPage(dir) ? text : text + NO_PAGE) + asked;
+}
+
+/** What to do while the person hasn't answered what the film goes by; null when it can go on. */
+function basicsFirst(workDir: string, reference: string): string | null {
+  const start = startOf(referenceDir(workDir, reference));
+  if (!start?.asks || chosenBasics(workDir, reference)) return null;
+  return loadBasics(workDir, reference) ? NEXT_WAIT_BASICS : NEXT_BASICS;
 }
 
 /** What to do when the person hasn't said what the film says: an edit's brief says it for them. */
 function angleFirst(workDir: string, reference: string): string {
   const dir = referenceDir(workDir, reference);
+  const basics = basicsFirst(workDir, reference);
+  if (basics) return basics;
   if (isEdit(dir)) return nextFor(workDir, reference, "brief");
   if (loadAngles(workDir, reference)) return NEXT_WAIT_ANGLE;
+  const asked = askedOf(workDir, reference, "message");
   return hasPage(dir)
-    ? NEXT_ANGLES
-    : `Look at what the person gave (look_at_video, and the pictures themselves), then propose_angles: two or three things the film could say, from what they asked. Evidence is what they said or what is seen.${NO_PAGE}`;
+    ? NEXT_ANGLES + asked
+    : `Look at what the person gave (look_at_video, and the pictures themselves), then propose_angles: two or three things the film could say, from what they asked. Evidence is what they said or what is seen.${NO_PAGE}${asked}`;
 }
 
 /** Whether the page has nothing to show but its words: there is nothing to pick from it. */
@@ -741,8 +778,11 @@ function storyNow(workDir: string, reference: string) {
 function standing(ctx: ToolContext, reference: string) {
   const angles = loadAngles(ctx.workDir, reference);
   const picked = chosenAngle(ctx.workDir, reference);
-  if (!picked)
+  const basics = chosenBasics(ctx.workDir, reference);
+  const answered = basics ? { basics: basics.basics } : {};
+  if (!picked || basicsFirst(ctx.workDir, reference))
     return {
+      ...answered,
       ...(angles
         ? {
             angles: {
@@ -764,6 +804,7 @@ function standing(ctx: ToolContext, reference: string) {
   const sketches = story ? loadSketches(ctx.workDir, reference) : null;
   const chosen = sketches ? sketchesInFull(ctx, reference) : null;
   return {
+    ...answered,
     angle: picked.angle,
     ...(brief ? { brief } : {}),
     ...(story ? { story: story.story } : {}),
@@ -924,9 +965,14 @@ export async function startFilm(ctx: ToolContext, input: StartInput) {
     if ("error" in read) return { started: false, error: read.error };
   } else if (!again || (look && !hasPage(dir)))
     writeOwn(dir, join(await ctx.publicDir(), "fonts"), look);
-  saveStart(dir, goal, asked);
+  // A film already on its way from before they were asked goes on as it was.
+  const asks = !again || was?.asks === true || chosenAngle(ctx.workDir, name) === null;
+  saveStart(dir, goal, asked, asks);
   // What it says was decided for another kind of film.
-  if (was && was.goal !== goal) dropAngles(ctx.workDir, name);
+  if (was && was.goal !== goal) {
+    dropAngles(ctx.workDir, name);
+    dropBasics(ctx.workDir, name);
+  }
 
   for (const v of videos) {
     const r = await addVideo(ctx, name, v.path, v.label);
@@ -994,7 +1040,7 @@ export async function readPage(ctx: ToolContext, name: string, url: string, aske
   if (!known && !namesPage(`${start?.asked ?? ""}\n${asked}`, url)) return { error: notNamed(url) };
   const read = await extractReference(ctx, name, url);
   if (!("error" in read) && start && !known && asked)
-    saveStart(dir, start.goal, `${start.asked}\n${asked}`);
+    saveStart(dir, start.goal, `${start.asked}\n${asked}`, start.asks === true);
   return read;
 }
 
@@ -1051,6 +1097,12 @@ export function writeBrief(ctx: ToolContext, reference: string, brief: unknown) 
       error: notStarted(reference),
     };
   const edit = isEdit(dir);
+  const first = basicsFirst(ctx.workDir, reference);
+  if (first)
+    return {
+      saved: false,
+      error: `The person hasn't answered what the film of "${reference}" goes by. ${first}`,
+    };
   const picked = chosenAngle(ctx.workDir, reference);
   if (!picked && !edit)
     return {
@@ -1069,6 +1121,18 @@ export function writeBrief(ctx: ToolContext, reference: string, brief: unknown) 
       errors: off,
       next: "Carry the angle the person picked, and write the brief again.",
     };
+  const tone = chosenBasics(ctx.workDir, reference)?.basics.tone ?? [];
+  if (tone.some((t, i) => r.brief.tone[i] !== t))
+    return {
+      saved: false,
+      errors: [
+        {
+          path: "tone",
+          message: `The person picked how it feels: the brief's tone starts with ${tone.join(", ")}.`,
+        },
+      ],
+      next: "Write the brief again with their tone.",
+    };
   if (edit) saveAskedAngle(ctx.workDir, reference, r.brief);
   saveBrief(dir, r.brief);
   return {
@@ -1078,6 +1142,159 @@ export function writeBrief(ctx: ToolContext, reference: string, brief: unknown) 
     toThePerson: briefInWords(r.brief),
     next: `Tell the person, in the lines of toThePerson, what you ${hasPage(dir) ? "read in their page" : "understood they want"}, so they can correct it before anything is made from it. ${hasPage(dir) ? NEXT_MATERIAL : standing(ctx, reference).next}`,
   };
+}
+
+// ── The basics ─────────────────────────────────────────────────────────────────
+
+const dropBasics = (workDir: string, reference: string) => {
+  rmSync(basicsDir(workDir, reference), { recursive: true, force: true });
+};
+
+/** A color as the page's reading has it, whole or in an object; null for anything else. */
+function colorOf(v: unknown): string | null {
+  const c = typeof v === "object" && v !== null && "color" in v ? v.color : v;
+  return typeof c === "string" &&
+    /^(#[0-9a-f]{3,8}|(rgb|hsl|oklch|oklab|lab|lch|color)a?\([^;"<>]*\))$/i.test(c)
+    ? c
+    : null;
+}
+
+/** What the film is made from so far, said to the person. */
+function madeFrom(dir: string): string[] {
+  const own = footageIn(dir);
+  const pictures = picturesIn(dir);
+  const named = (label: string, w: string) => (label ? `${w}: ${label}` : w);
+  const made = [
+    ...(hasPage(dir) ? [`Your page, ${readDna(dir).url}`] : []),
+    ...own.map(
+      (v) =>
+        `${named(v.label, "Your video")}, ${String(Math.round(v.seconds))} s, ${String(v.w)}x${String(v.h)}`,
+    ),
+    ...pictures.map((v) => named(v.alt, "Your picture")),
+  ];
+  return made.length ? made : ["What you said"];
+}
+
+/**
+ * Before anything else: what the person needs from the film, asked on a page one question at a
+ * time, from what the agent understood. Asking again starts over from what it understands now.
+ */
+export async function askBasics(ctx: ToolContext, reference: string, understood: unknown) {
+  if (!VIDEO_NAME.test(reference))
+    return {
+      proposed: false,
+      error: `"${reference}" is not a name: lowercase letters, digits and dashes.`,
+    };
+  const dir = referenceDir(ctx.workDir, reference);
+  if (!existsSync(join(dir, "dna.json"))) return { proposed: false, error: notStarted(reference) };
+  const edit = isEdit(dir);
+  const [main] = footageIn(dir);
+  // A film made from a page has a page's shape; one made from their video, their video's.
+  const own =
+    main && (edit || !hasPage(dir)) ? { w: main.w, h: main.h, seconds: main.seconds } : null;
+  const facts: Facts = { edit, own };
+  const r = saveUnderstood(ctx.workDir, reference, understood, facts);
+  if (!r.ok)
+    return { proposed: false, errors: r.errors, next: "Fix the errors and ask_basics again." };
+  const out = basicsDir(ctx.workDir, reference);
+  const page = join(out, "index.html");
+  const poster = edit ? main?.poster : null;
+  const picture = poster && existsSync(join(dir, poster)) ? "video.png" : undefined;
+  if (poster && picture) copyFileSync(join(dir, poster), join(out, picture));
+  const { measured } = readDna(dir);
+  const faces = copyFaces(dirname(await ctx.publicDir()), out);
+  writeWhole(
+    page,
+    basicsPage({
+      name: reference,
+      edit,
+      own,
+      start: r.saved.start,
+      said: r.saved.said,
+      made: madeFrom(dir),
+      line: r.saved.line ?? (edit ? "Your words" : "Your film"),
+      ground: colorOf(measured?.bg) ?? "#111111",
+      ink: colorOf(measured?.headingInk) ?? colorOf(measured?.ink) ?? "#ffffff",
+      ...(picture ? { picture } : {}),
+      faces,
+    }),
+  );
+  const served = await servePage(ctx, reference, page, "basics");
+  if (!served) openNow(ctx, page);
+  const address = served ?? pathToFileURL(page).href;
+  return {
+    proposed: true,
+    page: address,
+    toThePerson: [
+      `Before starting ${reference}, a few questions, one at a time: ${address}`,
+      ...basicsInWords(r.saved.start, facts),
+      served
+        ? "That is what I understood. Change what you like on the page and press Start: it comes straight back to me. You can also just tell me here."
+        : "That is what I understood. Tell me what you would change, or that it is right.",
+    ],
+    next: served
+      ? `Give the person the lines of toThePerson, in their language, with the link as it is. ${COMES_UP} Call wait_for_choice with step "basics" right away: it returns what they answered. If they answer in the chat instead, record it with choose_basics. Never answer for them.`
+      : "Give the person the lines of toThePerson, in their language, and stop there. When they answer, record it with choose_basics. Never answer for them.",
+  };
+}
+
+/**
+ * Records what the person answered, from the page or the chat. What had been made from another
+ * answer goes, from the first step it changes; sent again as it was, nothing does.
+ */
+export function recordBasics(ctx: ToolContext, reference: string, input: unknown, by: BasicsBy) {
+  const { workDir } = ctx;
+  const before = chosenBasics(workDir, reference);
+  const r = saveBasicsChoice(workDir, reference, input, by);
+  if (!r.ok) return r;
+  const now = chosenBasics(workDir, reference);
+  if (!now || !before) return { ...r, before: null, redo: null };
+  const redo = redoneBy(before.basics, r.basics, now.facts);
+  if (redo) {
+    const dir = referenceDir(workDir, reference);
+    if (redo === "message") dropAngles(workDir, reference);
+    if (redo === "message" || redo === "brief") dropBrief(dir);
+    if (redo === "message" || redo === "story") dropStories(workDir, reference);
+    dropProposal(workDir, reference);
+    dropSketches(workDir, reference);
+  }
+  // Where it goes counts for the draft they have too.
+  const draft = draftOfReference(ctx, reference);
+  if (draft && appsIn(before.basics).join() !== appsIn(r.basics).join())
+    saveApps(workDir, draft, appsIn(r.basics), by);
+  return { ...r, before: before.basics, redo };
+}
+
+/** What the person answered, as the agent gets it, with the step it leads to. */
+function basicsAnswer(ctx: ToolContext, reference: string) {
+  const c = chosenBasics(ctx.workDir, reference);
+  if (!c) return null;
+  const more = otherShapes(c.basics, c.facts).map((s) => SHAPES[s].called);
+  return {
+    chosen: true,
+    step: "basics" as const,
+    by: c.by,
+    basics: c.basics,
+    frame: frameFor(c.basics, c.facts),
+    ...(more.length
+      ? {
+          shapes: `It is also wanted ${more.join(" and ")}: make only this frame now. Once its final video is approved, wait_for_notes returns the others to make from it.`,
+        }
+      : {}),
+    next: standing(ctx, reference).next,
+  };
+}
+
+/** Records, from the chat, what the person answered: only what they said. */
+export function chooseBasics(ctx: ToolContext, reference: string, choice: unknown) {
+  if (!VIDEO_NAME.test(reference))
+    return {
+      chosen: false,
+      error: `"${reference}" is not a name: lowercase letters, digits and dashes.`,
+    };
+  const r = recordBasics(ctx, reference, choice, "chat");
+  if (!r.ok) return { chosen: false, errors: r.errors, next: "Fix the errors and choose again." };
+  return basicsAnswer(ctx, reference) ?? { chosen: false, error: notStarted(reference) };
 }
 
 // ── The angle ──────────────────────────────────────────────────────────────────
@@ -1102,6 +1319,12 @@ export async function proposeAngles(ctx: ToolContext, reference: string, angles:
     return {
       proposed: false,
       error: `"${reference}" is an edit of the person's video: they already said what they want, and there is nothing to pick here. ${angleFirst(ctx.workDir, reference)}`,
+    };
+  const first = basicsFirst(ctx.workDir, reference);
+  if (first)
+    return {
+      proposed: false,
+      error: `The person hasn't answered what the film of "${reference}" goes by. ${first}`,
     };
   const r = checkAngles(angles, quotable(dir));
   if (!r.ok)
@@ -1172,7 +1395,16 @@ export function chooseAngle(ctx: ToolContext, reference: string, choice: unknown
 // ── The story ──────────────────────────────────────────────────────────────────
 
 export type PageKind =
-  "angle" | "material" | "transcript" | "story" | "film" | "ending" | "redo" | "sketches" | "notes";
+  | "basics"
+  | "angle"
+  | "material"
+  | "transcript"
+  | "story"
+  | "film"
+  | "ending"
+  | "redo"
+  | "sketches"
+  | "notes";
 
 /**
  * After the brief: everything the page has that a film can show, laid out for the person to pick
@@ -1314,6 +1546,13 @@ export function chooseMaterial(ctx: ToolContext, reference: string, choice: unkn
   };
 }
 
+/** The fewest beats of a story that lasts what the person asked, when that is little. */
+function leastBeats(workDir: string, reference: string): { least?: number } {
+  const c = chosenBasics(workDir, reference);
+  const span = c && spanOf(c.basics, c.facts);
+  return span ? { least: Math.min(4, beatsFor(span)[0]) } : {};
+}
+
 const CARRIES_IN_WORDS: Record<Carries, string> = {
   message: "its message",
   remember: "what the viewer remembers",
@@ -1363,6 +1602,7 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
       text: quotable(dir),
       picked: material,
       edit: isEdit(dir),
+      ...leastBeats(ctx.workDir, reference),
     },
     picked.angle,
   );
@@ -2015,7 +2255,7 @@ export async function waitForChoice(
   };
 }
 
-const DECISIONS = ["angle", "material", "story", "sketches"] as const;
+const DECISIONS = ["basics", "angle", "material", "story", "sketches"] as const;
 
 /**
  * Tells when the person goes back and sends something else for a decision that comes before the
@@ -2026,6 +2266,7 @@ function changedBefore(ctx: ToolContext, reference: string, step: Step | "notes"
   const before = DECISIONS.slice(0, at < 0 ? DECISIONS.length : at);
   const read = (d: (typeof DECISIONS)[number]): string | undefined => {
     const { workDir } = ctx;
+    if (d === "basics") return JSON.stringify(chosenBasics(workDir, reference)?.basics);
     if (d === "angle") return JSON.stringify(chosenAngle(workDir, reference)?.angle);
     if (d === "material") {
       const m = chosenMaterial(workDir, reference);
@@ -2067,6 +2308,15 @@ function waitedOn(ctx: ToolContext, reference: string, step: Step): WaitedOn | {
     error: `Nothing was proposed for "${reference}" yet: ${tool} first.`,
   });
   const { workDir } = ctx;
+  if (step === "basics") {
+    if (!loadBasics(workDir, reference)) return nothing("ask_basics");
+    return {
+      page: join(basicsDir(workDir, reference), "index.html"),
+      what: "their answers",
+      record: "choose_basics",
+      answer: () => basicsAnswer(ctx, reference),
+    };
+  }
   if (step === "angle") {
     if (!loadAngles(workDir, reference)) return nothing("propose_angles");
     return {
@@ -2400,6 +2650,7 @@ const askedFor = (ctx: ToolContext, reference: string, name?: string) => [
         ...b.material.flatMap((m) => (m.kind === "words" ? [m.quote] : [])),
       ])),
   chosenAngle(ctx.workDir, reference)?.angle.message ?? "",
+  ...basicsWords(ctx.workDir, reference),
   chosenSketches(ctx.workDir, reference)?.changes ?? "",
   ...(name ? (notesOn(ctx.workDir, name)?.notes ?? []).map((n) => n.text) : []),
 ];
@@ -2640,26 +2891,41 @@ function outdated(ctx: ToolContext, name: string, reference: string): string | n
   return null;
 }
 
-/** The person's track, copied next to the film and named by what is in it. */
-const MUSIC = /^music-[0-9a-f]{16}\.[a-z0-9]+$/;
+/** What a film plays besides its own sounds: the person's track, and who narrates it. */
+type Tracks = { music?: string | undefined; voice?: string | undefined };
+const TRACKS = ["music", "voice"] as const;
+/** Each is copied next to the film and named by what is in it. */
+const MUSIC = /^(?:music|voice)-[0-9a-f]{16}\.[a-z0-9]+$/;
 const contentOf = (file: string) =>
   createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 16);
-function keepMusic(dir: string, from: string): string {
-  const kept = `music-${contentOf(from)}${extname(from).toLowerCase()}`;
+function keepTrack(dir: string, kind: keyof Tracks, from: string): string {
+  const kept = `${kind}-${contentOf(from)}${extname(from).toLowerCase()}`;
   if (resolve(from) !== join(dir, kept)) copyFileSync(from, join(dir, kept));
   return kept;
 }
 
 /** Why the track a film plays can't be trusted to be the one the person heard, or null. */
 function musicChanged(dir: string, text: string): string | null {
-  const { music } = JSON.parse(text) as { music?: string };
-  if (!music) return null;
-  // Kept by its path alone, by a version before this one.
-  if (!MUSIC.test(music)) return "The film's music isn't kept with it yet: render_stills first.";
-  const file = join(dir, music);
-  if (!existsSync(file) || !music.startsWith(`music-${contentOf(file)}.`))
-    return "The film's music isn't the one it was written with: write it again with write_film_code, giving the track.";
+  const tracks = JSON.parse(text) as Tracks;
+  for (const kind of TRACKS) {
+    const track = tracks[kind];
+    if (!track) continue;
+    // Kept by its path alone, by a version before this one.
+    if (!MUSIC.test(track))
+      return `The film's ${kind} isn't kept with it yet: render_stills first.`;
+    const file = join(dir, track);
+    if (!existsSync(file) || !track.startsWith(`${kind}-${contentOf(file)}.`))
+      return `The film's ${kind} isn't the one it was written with: write it again with write_film_code, giving the file.`;
+  }
   return null;
+}
+/** The tracks of a film as it is saved, by their full paths. */
+function tracksAt(dir: string, text: string): Tracks {
+  const { music, voice } = JSON.parse(text) as Tracks;
+  return {
+    ...(music ? { music: resolve(dir, music) } : {}),
+    ...(voice ? { voice: resolve(dir, voice) } : {}),
+  };
 }
 const picksOf = (c: NonNullable<ReturnType<typeof chosenSketches>>): Picks => ({
   ways: c.picked.map((w) => ({ beat: w.beat, id: w.id })),
@@ -3220,7 +3486,7 @@ export async function writeCodeFilm(
   name: string,
   reference: string,
   source: string,
-  music?: string,
+  tracks: Tracks = {},
 ) {
   if (!VIDEO_NAME.test(name))
     return { error: `"${name}" is not a film name: lowercase letters, digits and dashes.` };
@@ -3240,13 +3506,16 @@ export async function writeCodeFilm(
     return {
       error: `The sketches of "${reference}" tell another story than the one the person kept. ${nextFor(ctx.workDir, reference, "sketches")}`,
     };
-  if (
-    music !== undefined &&
-    (!isAbsolute(music) || !/\.(mp3|wav|m4a|aac|ogg)$/i.test(music) || !existsSync(music))
-  )
-    return {
-      error: `No track at "${music}". Give the full path of the music file the person gave you (mp3, wav, m4a, aac or ogg), or leave it out.`,
-    };
+  for (const kind of TRACKS) {
+    const track = tracks[kind];
+    if (
+      track !== undefined &&
+      (!isAbsolute(track) || !/\.(mp3|wav|m4a|aac|ogg)$/i.test(track) || !existsSync(track))
+    )
+      return {
+        error: `No track at "${track}". Give the full path of ${kind === "music" ? "the music file the person gave you" : "the recording of the voice"} (mp3, wav, m4a, aac or ogg), or leave it out.`,
+      };
+  }
   const p = paths(ctx, name);
   mkdirSync(p.dir, { recursive: true });
   const entry = join(p.dir, "film.tsx");
@@ -3266,15 +3535,16 @@ export async function writeCodeFilm(
   for (const f of readdirSync(p.dir))
     if (/^film-[0-9a-f]+\.js$/.test(f) && f !== code) rmSync(join(p.dir, f));
   writeWhole(join(p.dir, code), compiled.code);
-  const track = music ? keepMusic(p.dir, music) : null;
-  for (const f of readdirSync(p.dir)) if (MUSIC.test(f) && f !== track) rmSync(join(p.dir, f));
+  const kept: Tracks = {};
+  for (const kind of TRACKS) {
+    const track = tracks[kind];
+    if (track) kept[kind] = keepTrack(p.dir, kind, track);
+  }
+  for (const f of readdirSync(p.dir))
+    if (MUSIC.test(f) && !Object.values(kept).includes(f)) rmSync(join(p.dir, f));
   const before = hashBefore(ctx, name);
   const text =
-    JSON.stringify(
-      { kind: "code", reference, source: "film.tsx", code, ...(track ? { music: track } : {}) },
-      null,
-      2,
-    ) + "\n";
+    JSON.stringify({ kind: "code", reference, source: "film.tsx", code, ...kept }, null, 2) + "\n";
   writeWhole(p.storyboard, text);
   if (before !== hashOf(text)) {
     rmSync(p.stills, { force: true });
@@ -3293,10 +3563,28 @@ export async function writeCodeFilm(
         2,
       ) + "\n",
     );
+  const basics = chosenBasics(ctx.workDir, reference);
+  // Where they said it goes counts from the first draft, until they say something else of the film.
+  if (basics && (appsSaidAt(ctx.workDir, name) ?? "") < basics.at) {
+    const apps = appsIn(basics.basics);
+    if (apps.join() !== appsOf(ctx.workDir, name).join())
+      saveApps(ctx.workDir, name, apps, basics.by);
+  }
+  const missing = [
+    ...(basics?.basics.sound === "voice" && !kept.voice
+      ? ["the voice that narrates it (voice)"]
+      : []),
+    ...(basics?.basics.music && !kept.music ? ["the person's own track (music)"] : []),
+  ];
   return {
     saved: true,
     source: entry,
     chosen,
+    ...(missing.length
+      ? {
+          missing: `The person asked for ${missing.join(" and ")}, and the film doesn't have it yet. Add it before they see the draft, or tell them why it isn't there.`,
+        }
+      : {}),
     ...(changed.length
       ? {
           changed: `The person changed their picks since you last wrote this film: ${changed.join("; ")}. Make sure the film you just wrote follows them.`,
@@ -3315,7 +3603,7 @@ export async function editCodeFilm(
   name: string,
   reference: string,
   edits: Edit[],
-  music?: string,
+  tracks: Tracks = {},
 ) {
   if (!VIDEO_NAME.test(name))
     return { error: `"${name}" is not a film name: lowercase letters, digits and dashes.` };
@@ -3330,8 +3618,11 @@ export async function editCodeFilm(
       errors: r.errors,
     };
   const film = current(ctx, name);
-  const had = film ? (JSON.parse(film.text) as { music?: string }).music : undefined;
-  return writeCodeFilm(ctx, name, reference, r.source, music ?? (had && resolve(p.dir, had)));
+  const had = film ? tracksAt(p.dir, film.text) : {};
+  return writeCodeFilm(ctx, name, reference, r.source, {
+    music: tracks.music ?? had.music,
+    voice: tracks.voice ?? had.voice,
+  });
 }
 
 /** Whether film.tsx isn't the code the film was compiled from: someone changed the file itself. */
@@ -3494,9 +3785,9 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     const old = outdated(ctx, name, ref);
     if (old) return { error: old };
   }
-  const { music } = JSON.parse(story.text) as { music?: string };
+  const tracks = JSON.parse(story.text) as Tracks;
   // So is one whose track is still where the person had it: it is kept with the film from now on.
-  const loose = music !== undefined && !MUSIC.test(music);
+  const loose = TRACKS.some((k) => tracks[k] !== undefined && !MUSIC.test(tracks[k]));
   if (
     ref &&
     isCode(story.text) &&
@@ -3508,7 +3799,7 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
       name,
       ref,
       readFileSync(source, "utf8"),
-      music && resolve(p.dir, music),
+      tracksAt(p.dir, story.text),
     );
     if ("error" in again) return again;
     story = current(ctx, name) ?? story;
@@ -3612,6 +3903,21 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
           `The beat "${b.id}" doesn't show ${missing.join(", ")}, which the person put in it: show it, held long enough to see.`,
         );
     }
+    // The frame is the one their answers give, unless this is the same film in another shape.
+    const basics = chosenBasics(ctx.workDir, ref);
+    const shape = firstShape(ctx, name);
+    const wanted = first
+      ? shapeOf(ctx.workDir, name)?.shape
+      : basics
+        ? shapesFor(basics.basics, basics.facts)[0]
+        : undefined;
+    if (basics && shape && wanted && shape !== wanted) {
+      const size = first ? SHAPES[wanted] : frameFor(basics.basics, basics.facts);
+      say(
+        "frame",
+        `The film is ${SHAPES[shape].called}, and the person needs it ${SHAPES[wanted].called}: ${String(size.width)} by ${String(size.height)} in meta, each scene set for it. If they said otherwise since, record it with choose_basics.`,
+      );
+    }
     const unsaid = unsaidIn(
       (report.looks ?? []).map((l) => l.seen),
       knownWords(referenceDir(ctx.workDir, ref), askedFor(ctx, ref, name)),
@@ -3648,8 +3954,10 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
   const lengths = noteBeats(ctx.workDir, name, report.beats ?? []);
   const code = ref !== null && isCode(story.text);
   const picked = code ? chosenSketches(ctx.workDir, ref) : null;
+  const off = code ? lengthOff(ctx, name, ref) : null;
   return {
     ...shown,
+    ...(off ? { length: off } : {}),
     ...(served ? { page: served } : {}),
     ...(lengths.length ? { lengths } : {}),
     ...(look.length ? { look } : {}),
@@ -3666,6 +3974,18 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
           ? `Fix the findings with write_film_code and render the stills again. ${ONLY_EDITS} Each says the frames it holds for. The draft is rendered all the same: look at film and handoffs (the film as pictures of its frames) to judge each finding, and fix what looks weak too. The person hasn't been shown this version.`
           : `Fix what the stills report, ${ref ? "write the film again with write_film" : "write the storyboard again"} and render the stills again.`,
   };
+}
+
+/** How far a film is from the length the person asked for, when it is; null when it holds. */
+function lengthOff(ctx: ToolContext, name: string, reference: string): string | null {
+  const basics = chosenBasics(ctx.workDir, reference);
+  const span = basics && basics.basics.length !== "own" && spanOf(basics.basics, basics.facts);
+  const file = join(paths(ctx, name).dir, "sheet", "report.json");
+  const lasts = existsSync(file) ? (whole(file) as { lasts?: number } | null)?.lasts : undefined;
+  if (!span || !lasts) return null;
+  const [from, to] = span;
+  if (lasts >= from * 0.9 - 0.5 && lasts <= to * 1.1 + 0.5) return null;
+  return `The film lasts ${lasts.toFixed(1)} seconds, and the person asked for ${from === to ? String(from) : `${String(from)} to ${String(to)}`}: ${lasts > to ? "shorten" : "lengthen"} it before they see it, unless they asked for this since.`;
 }
 
 /** The frames of the person's notes, or null: their words reach the agent even without them. */
@@ -3957,8 +4277,10 @@ function shapeToMake(ctx: ToolContext, name: string) {
   const film = next && current(ctx, name);
   if (!next || !film || !isCode(film.text)) return null;
   const { width, height, called } = SHAPES[next.shape];
-  const { reference, music } = JSON.parse(film.text) as { reference: string; music?: string };
+  const { reference } = JSON.parse(film.text) as { reference: string };
   const { dir } = paths(ctx, name);
+  const tracks = tracksAt(dir, film.text);
+  const same = TRACKS.filter((k) => tracks[k]);
   return {
     sent: true,
     notes: [],
@@ -3967,8 +4289,8 @@ function shapeToMake(ctx: ToolContext, name: string) {
     film: next.film,
     reference,
     source: join(dir, "film.tsx"),
-    ...(music ? { music: resolve(dir, music) } : {}),
-    next: `The person asked for the same film ${called}, ${next.shape}. It is a film of its own: read source and write_film_code with name "${next.film}", the same reference${music ? " and music" : ""}, and meta of ${String(width)} by ${String(height)}. Keep its beats, their order, their words, their lengths and what moves: they approved them. Set each scene again for this frame instead of cropping or shrinking it: ${height > width ? "stack what was side by side, one component at a time, close to the part that matters, and type larger against the narrower frame" : height === width ? "bring things to the middle, stack what no longer fits side by side, one component at a time" : "use the width: words beside what they talk about"}. Don't propose sketches again: their picks stand. Then render_stills with that name, look at its film and handoffs, fix what looks weak, and call wait_for_notes with it: they see its draft and ask for its final video there. "${name}" stays as it is.`,
+    ...tracks,
+    next: `The person asked for the same film ${called}, ${next.shape}. It is a film of its own: read source and write_film_code with name "${next.film}", the same reference${same.length ? ` and ${same.join(" and ")}` : ""}, and meta of ${String(width)} by ${String(height)}. Keep its beats, their order, their words, their lengths and what moves: they approved them. Set each scene again for this frame instead of cropping or shrinking it: ${height > width ? "stack what was side by side, one component at a time, close to the part that matters, and type larger against the narrower frame" : height === width ? "bring things to the middle, stack what no longer fits side by side, one component at a time" : "use the width: words beside what they talk about"}. Don't propose sketches again: their picks stand. Then render_stills with that name, look at its film and handoffs, fix what looks weak, and call wait_for_notes with it: they see its draft and ask for its final video there. "${name}" stays as it is.`,
   };
 }
 
@@ -4006,6 +4328,7 @@ export function stepsOf(ctx: ToolContext, kind: string, name: string): StepAt[] 
     const page = join(dir, "index.html");
     if (answered && existsSync(page)) steps.push({ step, kind: of, name: whose, page });
   };
+  add("start", "basics", basicsDir(workDir, reference), chosenBasics(workDir, reference) !== null);
   add("message", "angle", anglesDir(workDir, reference), chosenAngle(workDir, reference) !== null);
   add(
     "material",
@@ -4029,6 +4352,7 @@ export function skippedSteps(ctx: ToolContext, kind: string, name: string): stri
   const reference = kind === "notes" ? film && filmReference(film.text) : name;
   if (!reference) return [];
   return [
+    ...(chosenBasics(ctx.workDir, reference) ? [] : ["start"]),
     ...(isEdit(referenceDir(ctx.workDir, reference)) ? ["message"] : []),
     ...(givenMaterial(ctx.workDir, reference) ? ["material"] : []),
   ];
@@ -4043,6 +4367,7 @@ export async function stepPage(ctx: ToolContext, kind: string, name: string, ste
 /** What the person had sent from a page, as that page sends it; null when nothing. */
 export function chosenOn(ctx: ToolContext, kind: string, name: string): unknown {
   const { workDir } = ctx;
+  if (kind === "basics") return chosenBasics(workDir, name)?.basics ?? null;
   if (kind === "angle") {
     const c = loadAngles(workDir, name)?.chosen;
     return c ? { angle: c.angle, ...(c.message ? { message: c.message } : {}) } : null;
@@ -4200,13 +4525,23 @@ export async function renderVideo(ctx: ToolContext, name: string, check = false,
       JSON.stringify({ hash: story.hash, stamp, at: new Date().toISOString() }),
     );
   const again = ref !== null && ref !== "" && isCode(story?.text ?? "{}");
+  // They said before starting that they need it in other shapes too: they come from this one.
+  const basics = again ? chosenBasics(ctx.workDir, ref) : null;
+  const more =
+    basics && !shapeOf(ctx.workDir, name)
+      ? otherShapes(basics.basics, basics.facts).filter((s) => !shapesMade(ctx, name)[s])
+      : [];
+  for (const s of more) askShape(ctx.workDir, name, s);
+  const left = again && shapeToMake(ctx, shapeOf(ctx.workDir, name)?.of ?? name) !== null;
   return {
     rendered: true,
     file: p.video,
     blockers: [],
     ...(again
       ? {
-          next: "Tell the person where the video is, and that on its page they can ask for the same film in another shape. Then call wait_for_notes once: it returns shape if they do. If it returns waiting, stop there.",
+          next: left
+            ? "Tell the person where the video is, and that the same film in the other shape they need comes now. Call wait_for_notes with the name of the first film: it returns shape, with all it takes to make it."
+            : "Tell the person where the video is, and that on its page they can ask for the same film in another shape. Then call wait_for_notes once: it returns shape if they do. If it returns waiting, stop there.",
         }
       : {}),
   };

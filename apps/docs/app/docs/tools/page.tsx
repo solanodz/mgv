@@ -71,6 +71,12 @@ const reading: Tool[] = [
 
 const deciding: Tool[] = [
   {
+    name: "ask_basics",
+    takes: ["reference", "understood"],
+    does: "Asks you, one question at a time, what the film goes by: where you publish it, how long it is, how it is heard, for whom. It starts from what the agent understood.",
+    returns: "The page's address and what was understood, or the errors.",
+  },
+  {
     name: "propose_angles",
     takes: ["reference", "angles"],
     does: "Checks two or three readings of what the film says and lays them out for you.",
@@ -106,15 +112,15 @@ const deciding: Tool[] = [
     does: (
       <>
         Brings a decision up in your tab and waits for you to press Send. <C>step</C> says which:{" "}
-        <C>angle</C>, <C>material</C>, <C>story</C>, <C>transcript</C> or <C>sketches</C>. A tab is
-        opened only when you have none.
+        <C>basics</C>, <C>angle</C>, <C>material</C>, <C>story</C>, <C>transcript</C> or{" "}
+        <C>sketches</C>. A tab is opened only when you have none.
       </>
     ),
     returns:
       "What you picked, in full. After about ten minutes without an answer it says it is still waiting, and is called again.",
   },
   {
-    name: "choose_angle, choose_material, choose_story, choose_sketches, choose_transcript",
+    name: "choose_basics, choose_angle, choose_material, choose_story, choose_sketches, choose_transcript",
     takes: ["reference", "choice"],
     does: "Record what you answered in the chat instead of on the page. Only ever with your answer.",
     returns:
@@ -137,7 +143,7 @@ const filming: Tool[] = [
   },
   {
     name: "write_film_code",
-    takes: ["name", "reference", "code", "edits", "music"],
+    takes: ["name", "reference", "code", "edits", "music", "voice"],
     does: "Compiles and saves the film. Refused until you picked its sketches. To change a film already written, it takes only the pieces of code that change.",
     returns: "Where it was saved and what you picked, or each error with its line.",
   },

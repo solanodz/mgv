@@ -12,8 +12,32 @@ export default function Message() {
     <Doc
       href="/docs/message"
       title="What it says"
-      lead="Before anything is drawn, the agent lays out two or three things the film could say, from your page or from what you asked, and you pick the one that is right. An edit of your video skips this: you already said what you want."
+      lead="First you answer what the film goes by. Then, before anything is drawn, the agent lays out two or three things the film could say, from your page or from what you asked, and you pick the one that is right. An edit of your video skips the readings: you already said what you want."
       parts={[
+        {
+          id: "basics",
+          title: "Before it starts",
+          body: (
+            <>
+              <P>
+                <C>ask_basics</C> opens a page with one question at a time, already answered with
+                what the agent understood. What you had said in your request isn&apos;t asked again.
+              </P>
+              <List
+                items={[
+                  "Where you publish it: it gives the shape of the video, and keeps its words out of what each app covers. Pick several and the other shapes are made from the first one, once you approve it.",
+                  "How long it is: any length from three seconds to ten minutes, or a range. The story has as many beats as it holds.",
+                  "How it is heard: with no sound, with a voice that narrates it, or with your video's own. Music only if you have a track.",
+                  "Its language, who it is for, how it feels, what can't be left out, what the viewer should do, and what you don't want to see.",
+                ]}
+              />
+              <P>
+                At the end you read it all, change what you like and start. Go back to it at any
+                time: only what depended on your change is made again.
+              </P>
+            </>
+          ),
+        },
         {
           id: "readings",
           title: "The readings",

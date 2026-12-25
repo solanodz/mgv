@@ -341,7 +341,7 @@ export function proposalPage(i: ProposalPageInput): string {
         b,
         n,
       ) => `<section class="group" id="${esc(b.id)}" data-role="${esc(b.role)}" aria-label="Beat ${String(n + 1)}: ${esc(b.shows)}">
-        <header><h3>${ending ? esc(b.role) : `${String(n + 1)} · ${esc(b.role)}`}</h3><h2>${esc(b.shows)}</h2><p class="note">${plural(b.ways.length, b.role === "ending" ? "ending" : "way")}: pick one.</p></header>
+        <header><h3>${ending ? esc(b.role) : `${String(n + 1)} · ${esc(b.role)}`}</h3><h2>${esc(b.shows)}</h2><p class="note">${b.ways.length === 1 ? "One way, already picked." : `${plural(b.ways.length, b.role === "ending" ? "ending" : "way")}: pick one.`}</p></header>
         <div class="cards">${b.ways
           .map(
             (
@@ -349,7 +349,7 @@ export function proposalPage(i: ProposalPageInput): string {
             ) => `<article class="card option whole component${tall(w) ? " tall" : ""}" id="${esc(w.id)}">
           <div class="well clip">${clip(w, `${w.title}: the sketch`)}</div>
           <h2>${esc(w.title)}</h2>
-          ${ask ? pickHtml(`<input type="radio" name="b:${esc(b.id)}" value="${esc(w.id)}"${w.coming ? " disabled" : ""} data-title="${esc(w.title)}" data-seconds="${w.seconds.toFixed(2)}"${w.poster ? ` data-image="${esc(w.poster)}"` : ""} aria-label="${esc(`${b.shows}: ${w.title}`)}">`) : ""}
+          ${ask ? pickHtml(`<input type="radio" name="b:${esc(b.id)}" value="${esc(w.id)}"${w.coming ? " disabled" : ""}${b.ways.length === 1 && !w.coming ? " checked" : ""} data-title="${esc(w.title)}" data-seconds="${w.seconds.toFixed(2)}"${w.poster ? ` data-image="${esc(w.poster)}"` : ""} aria-label="${esc(`${b.shows}: ${w.title}`)}">`) : ""}
           <p class="idea">${esc(w.idea)}</p>
           ${found(w)}
           <p class="time">${w.seconds.toFixed(1)} s</p>
@@ -373,7 +373,7 @@ export function proposalPage(i: ProposalPageInput): string {
             ? i.beats.length > 1
               ? "How your film goes from beat to beat, and how it ends. Pick one way for each handoff, and the ending."
               : "How your film ends. Pick the ending: it closes the story you kept."
-            : "Every beat of your story, already moving. Pick one in every row: the film is the ways you pick, one after another."
+            : "Every beat of your story, already moving. Pick one in every row that has several: the film is the ways you pick, one after another."
         }</p>`;
   return choicePage({
     name: i.name,
@@ -507,7 +507,10 @@ const comingScript = `
           const made = now.done.includes(card.id);
           if (!made && !now.failed.includes(card.id)) continue;
           COMING.splice(COMING.indexOf(card), 1);
-          card.querySelector(".soon").remove(); card.querySelector("input").disabled = false;
+          const input = card.querySelector("input");
+          card.querySelector(".soon").remove(); input.disabled = false;
+          // The only way of its beat needs no picking.
+          if (card.parentElement.childElementCount === 1) input.checked = true;
           const v = card.querySelector("video");
           // One that couldn't be made still has its frame, and can be picked by it.
           if (made) { v.src = card.id + ".mp4"; if (seen) { seen.unobserve(v); seen.observe(v); } }
