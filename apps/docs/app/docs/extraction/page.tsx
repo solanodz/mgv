@@ -12,7 +12,7 @@ export default function Extraction() {
     <Doc
       href="/docs/extraction"
       title="Reading the page"
-      lead="A film can only use what was found on the page, so the reading is thorough. It keeps the page's own files and measures, not a description of them."
+      lead="When a film starts from a web page, it uses what was found there, so the reading is thorough. It keeps the page's own files and measures, not a description of them."
       parts={[
         {
           id: "taken",
@@ -20,8 +20,8 @@ export default function Extraction() {
           body: (
             <>
               <P>
-                <C>extract_reference</C> opens the URL in a headless Chrome, scrolls through it, and
-                takes:
+                <C>start_film</C> opens the URL you named in a headless Chrome, scrolls through it,
+                and takes:
               </P>
               <Defs
                 items={[

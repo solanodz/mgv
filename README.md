@@ -2,13 +2,13 @@
 
 [![CI](https://github.com/solanodz/mgv/actions/workflows/ci.yml/badge.svg)](https://github.com/solanodz/mgv/actions/workflows/ci.yml) [![Cutside MCP server on Glama](https://glama.ai/mcp/servers/solanodz/mgv/badges/score.svg)](https://glama.ai/mcp/servers/solanodz/mgv)
 
-**Motion graphics films made from a web page, through your agent.** Give your agent a URL. It reads the page, you pick what the film says and how it moves, and the final render waits for your approval.
+**Motion graphics films made through your agent, from what you have.** Give it a web page, a video to edit, your own footage and pictures, or just the idea. It works out what you want, you pick how it moves, and the final render waits for your approval.
 
 <a href="https://mgv-films.vercel.app/films/mgv.mp4"><img src=".github/assets/mgv.gif" width="720" alt="The opening of Cutside's own film: a wheel of films made from public pages turns under the line Motion graphics from your web page, then the word page comes apart in blue."></a>
 
 [Watch the film](https://mgv-films.vercel.app/films/mgv.mp4) (37 s, made with Cutside from its own landing) · [Site](https://mgv-films.vercel.app) · [Docs](https://mgv-films.vercel.app/docs)
 
-Cutside is an MCP server that keeps you between every frame. It was called mgv before. The film is made from what the page already has: its words, colors, fonts, pictures, videos and components, redrawn to move. It works with Claude Code, Cursor, Codex, VS Code and Claude Desktop.
+Cutside is an MCP server that keeps you between every frame. It was called mgv before. A film from a page is made from what the page already has: its words, colors, fonts, pictures, videos and components, redrawn to move. An edit keeps your video whole and puts on it what you asked for. It works with Claude Code, Cursor, Codex, VS Code and Claude Desktop.
 
 ## Use it with your agent
 
@@ -21,10 +21,12 @@ claude mcp add cutside -- npx -y cutside
 
 For Cursor, VS Code, Codex and Claude Desktop, see [the package's README](apps/agent/package/README.md).
 
-Then give your agent a URL and ask for a film:
+Then ask your agent for what you want:
 
 ```text
 Use Cutside to make a motion graphics film from https://your-site.com
+Use Cutside to edit ~/Downloads/talk.mov: captions, and the key words behind me
+Use Cutside to make a film for my shop from these six photos
 ```
 
 When you like the draft, press Make the final video on its page. If you can't approve there or in your agent, do it in a terminal after looking at the draft:

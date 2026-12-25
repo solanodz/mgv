@@ -6,9 +6,19 @@ import { soundCatalog } from "@repo/schema";
 
 export const CRAFT = `# Writing a film as motion graphics
 
-A film here is motion graphics made of one web page's material: its words set in its own faces, its colors, its components redrawn to act, its pictures and videos. It is designed to move. It is not a slideshow of screenshots, and not a template.
+A film here is motion graphics made of one web page's material: its words set in its own faces, its colors, its components redrawn to act, its pictures and videos. Or of what the person gave: see With no page, and Editing their video. It is designed to move. It is not a slideshow of screenshots, and not a template.
 
 The bar: a film as good as one a skilled motion designer would write by hand in Remotion from the same page. Write it the way they would.
+
+## With no page
+
+Where this guide says the page, read what the person asked and gave. \`colors\` and \`type\` are the look the film was started with, in plain faces; \`components\` and \`radius\` are empty. The film is made of their videos, their pictures and the words of the story they kept. With nothing but words, it is type, shapes and drawings of your own in inline SVG that act out what is said. Never bring in a brand, a logo or a figure nobody gave.
+
+## Editing their video
+
+The video is the film. Its \`meta\` takes the video's size and length, and it plays from the first frame to the last, with its sound, in one \`OffthreadVideo\` at the root of the film that no beat interrupts. Beats are stretches of that video: a sketch plays its own stretch, with \`trimBefore\` at the frame it starts.
+
+What you add serves what is seen: look_at_video says when and where each thing appears. Put words where the picture is empty, never over a face or over what is being shown, and give them an ink that reads on that part of the picture (a soft shade under them if it needs one). To put a word behind someone or something, see Behind the person. Add only what they asked for: no title, logo or closing of your own.
 
 ## The file
 
@@ -51,7 +61,7 @@ The page you are making the film of:
 - \`type\`: \`{ heading, headingWeight, text }\`. These are the page's families, already loaded. Set every word in them.
 - \`radius\`: the page's corners.
 - \`components\`: each one's \`{ id, kind, text, png, html }\`. Its words are \`text\`. read_component gives its parts, its HTML file and its picture, to redraw it.
-- \`files\`: \`{ images[], videos[], components[] }\`, what the extraction holds.
+- \`files\`: \`{ images[], videos[], components[], footage[] }\`, what the extraction holds; \`footage\` is what the person gave.
 - \`layers\`: the videos separate_video took apart, by their file: \`layers["footage/talk-1a2b3c4d.mp4"]\`. See Behind the person.
 - \`captions\`: what is said in the videos with a transcript (add_transcript), by their file: \`captions["footage/talk-1a2b3c4d.mp4"]\`, with its \`lines\`, each a list of words \`{ text, from, to }\` in seconds of the video. See Captions.
 - \`cuts\`: what the person cut out of those same videos, by their file: \`cuts["footage/talk-1a2b3c4d.mp4"]\`. With nothing cut it is there too. See Cuts.
@@ -360,7 +370,7 @@ const stage = { x: 240, y: 200, w: 1440, h: 780, r: 28 };
 `;
 
 /** How the extraction is read, from the page to the person's story: what comes before any motion. */
-export const READING_GUIDE = `A film is made only from the extraction: the page's colors, faces, corners, media, components and words. Nothing else goes in.
+export const READING_GUIDE = `A film is made only from the extraction: the page's colors, faces, corners, media, components and words, and what the person asked and gave. Nothing else goes in.
 
 Read the brand first. content.hero and the sections' headings, in order, are the page's argument. reading.repeats and reading.phrases are the words it keeps saying; reading.asks is what it wants its visitor to do; reading.standsOn is how it backs its claims. feel is how the page looks and moves, measured, and feel.inFilm says what that means for the film.
 

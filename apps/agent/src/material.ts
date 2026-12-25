@@ -70,12 +70,14 @@ export function materialOf(dna: DnaLike): MaterialItem[] {
       : [],
   );
   const images = dna.media.images.flatMap((i, n) =>
-    i.file && (i.w >= SMALLEST || i.h >= SMALLEST)
+    i.file && (i.file.startsWith("footage/") || i.w >= SMALLEST || i.h >= SMALLEST)
       ? [
           {
             id: i.file,
             kind: "image" as const,
-            label: i.alt.trim() || `Picture ${String(n + 1)}`,
+            label: i.file.startsWith("footage/")
+              ? `Your picture${i.alt ? `: ${i.alt}` : ""}`
+              : i.alt.trim() || `Picture ${String(n + 1)}`,
             picture: i.file,
             size: `${String(Math.round(i.w))}x${String(Math.round(i.h))}`,
           },

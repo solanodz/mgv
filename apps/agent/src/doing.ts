@@ -4,11 +4,13 @@ import type { Doing } from "./choice-server.ts";
 
 /** While each tool runs, after "Your agent". */
 const DURING: Record<string, string> = {
+  start_film: "is taking in what you gave",
   extract_reference: "is reading your page",
+  add_image: "is bringing in your picture",
   propose_angles: "is laying out what the film could say",
   write_brief: "is writing the brief",
-  show_material: "is gathering what your page has",
-  propose_story: "is laying out two stories",
+  show_material: "is gathering what the film can show",
+  propose_story: "is laying out the story",
   get_film_craft: "is getting ready to sketch",
   read_component: "is studying your components",
   look_at_video: "is watching your videos",
@@ -27,8 +29,9 @@ const DURING: Record<string, string> = {
 
 /** What comes after each: the agent thinks and writes it, with no tool to tell of it. */
 const AFTER: Record<string, string> = {
+  start_film: "is working out what the film could say",
   extract_reference: "is working out what the film could say",
-  write_brief: "is gathering what your page has",
+  write_brief: "is working out what goes in the film",
   propose_angles: "is checking it before you see it",
   show_material: "is checking it before you see it",
   propose_story: "is checking it before you see it",
@@ -48,7 +51,7 @@ const AFTER: Record<string, string> = {
 /** After the person answered, by what they answered. */
 const ANSWERED: Record<string, string> = {
   angle: "is writing the brief",
-  material: "is writing two stories with it",
+  material: "is writing the story with it",
   transcript: "has your captions, and goes on with the film",
   story: "is getting ready to sketch your story",
   sketches: "is writing your film",

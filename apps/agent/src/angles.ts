@@ -30,7 +30,9 @@ export const Angle = z.strictObject({
     .array(sentence(2, 200))
     .min(2)
     .max(3)
-    .describe("Two or three of the page's own words this reading stands on, as it writes them."),
+    .describe(
+      "Two or three of the page's own words this reading stands on, as it writes them. For a film with no page: what the person said, or what is seen in what they gave.",
+    ),
 });
 export type Angle = z.infer<typeof Angle>;
 
@@ -65,7 +67,7 @@ type Errors = { path: string; message: string }[];
 /** Checks two or three angles: their shape, that each quote is the page's, that they differ. */
 export function checkAngles(
   input: unknown,
-  pageText: string,
+  pageText: string | null,
 ): { ok: true; angles: Angle[] } | { ok: false; errors: Errors } {
   const r = Angles.safeParse(input);
   if (!r.success)
@@ -73,11 +75,12 @@ export function checkAngles(
       ok: false,
       errors: r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     };
-  const page = normText(pageText);
+  // With no page, evidence is what the person said and gave, in the agent's words: they judge it.
+  const page = pageText === null ? null : normText(pageText);
   const errors: Errors = [];
   r.data.forEach((a, i) => {
     a.evidence.forEach((q, j) => {
-      if (!page.includes(normText(q)))
+      if (page !== null && !page.includes(normText(q)))
         errors.push({
           path: `${String(i)}.evidence.${String(j)}`,
           message: `The page doesn't say "${q}". Evidence is the page's own words, as it writes them.`,
@@ -113,10 +116,31 @@ export function loadAngles(workDir: string, reference: string): SavedAngles | nu
   if (!existsSync(file)) return null;
   try {
     const v = JSON.parse(readFileSync(file, "utf8")) as SavedAngles;
-    return Angles.safeParse(v.angles).success ? v : null;
+    return z.array(Angle).min(1).max(3).safeParse(v.angles).success ? v : null;
   } catch {
     return null;
   }
+}
+
+/** The id of the angle of an edit, which is what the person asked for: there is none to pick. */
+const ASKED = "as-asked";
+
+/** Keeps what an edit says, from its brief, as the angle every later step stands on. */
+export function saveAskedAngle(workDir: string, reference: string, brief: Brief): void {
+  saveAngles(workDir, reference, [
+    {
+      id: ASKED,
+      message: brief.message,
+      audience: brief.audience,
+      remember: brief.attention[0] ?? brief.message,
+      evidence: brief.evidence.slice(0, 3).map((e) => e.quote),
+    },
+  ]);
+  saveAngleChoice(workDir, reference, { angle: ASKED }, "chat");
+}
+
+export function dropAngles(workDir: string, reference: string) {
+  rmSync(anglesDir(workDir, reference), { recursive: true, force: true });
 }
 
 const statement = (reference: string, at: string, c: AngleChoice) =>

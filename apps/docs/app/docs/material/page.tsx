@@ -30,9 +30,16 @@ export default function Material() {
                     "The page's videos, and the canvases it moves, recorded as clips and playing.",
                   ],
                   ["Components", "Each with its picture: the ones with an HTML copy to redraw."],
-                  ["Pictures", "Its images, from 160 pixels on a side. Smaller ones are icons."],
+                  [
+                    "Pictures",
+                    "Its images, from 160 pixels on a side. Smaller ones are icons. Yours, at any size.",
+                  ],
                 ]}
               />
+              <P>
+                With no page, all there is came from you, so nothing is asked here: everything you
+                gave goes in, unless it is more than twelve things.
+              </P>
               <P>
                 Buttons, navigation bars and lone fields are never offered. A video can&apos;t be
                 clicked, has no site to navigate, and an empty field says nothing by itself.

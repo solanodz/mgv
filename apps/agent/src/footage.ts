@@ -1,11 +1,12 @@
-// Videos a person gives for their film (someone explaining the service, the product in use), and
-// videos taken apart into who is in them and what is behind. Both live beside the extraction, in
-// folders of their own: reading the page again keeps them.
+// Videos and pictures a person gives for their film (someone explaining the service, the product in
+// use), and videos taken apart into who is in them and what is behind. All live beside the
+// extraction, in folders of their own: reading the page again keeps them.
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import type { CutVideo, VideoFacts } from "@repo/render";
 import { writeWhole } from "./files.ts";
+import { sizeOf } from "./picture-size.ts";
 
 /** A video of the person's, in the shape of the page's own. */
 export type Footage = {
@@ -78,6 +79,48 @@ export function saveFootage(
   mkdirSync(join(dir, "footage"), { recursive: true });
   const all = [...footageIn(dir).filter((f) => f.file !== one.file), one];
   writeWhole(list(dir), JSON.stringify(all, null, 2) + "\n");
+  return one;
+}
+
+// ── Pictures ───────────────────────────────────────────────────────────────────
+
+/** A picture of the person's, in the shape of the page's own. */
+export type OwnPicture = { file: string; alt: string; w: number; h: number };
+
+const pictures = (dir: string) => join(dir, "footage", "pictures.json");
+
+/** The person's pictures, only those whose file is there. */
+export const picturesIn = (dir: string): OwnPicture[] =>
+  readJson<OwnPicture[]>(pictures(dir), []).filter((p) => existsSync(join(dir, p.file)));
+
+/** What a browser draws. */
+const DRAWN = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
+
+/** Why a path isn't a picture that can be taken in, or null. */
+export const pictureProblem = (path: string): string | null => {
+  const ext = extname(path).toLowerCase();
+  if (ext === ".heic" || ext === ".heif")
+    return `"${basename(path)}" is a HEIC photo, which a film can't show. Make a .jpg copy of it (on a Mac: sips -s format jpeg <photo> --out <copy>.jpg) and give that one.`;
+  if (!DRAWN.has(ext))
+    return `A picture comes as ${[...DRAWN].join(", ")}: "${basename(path)}" isn't one.`;
+  return existsSync(path) ? null : `There is no file "${path}".`;
+};
+
+/** Takes in a picture of the person's. The same one given twice is the same file. */
+export async function savePicture(dir: string, path: string, label: string): Promise<OwnPicture> {
+  const size = sizeOf(readFileSync(path));
+  if (!size) throw new Error(`"${basename(path)}" can't be read as a picture.`);
+  const { file } = await footagePlace(path);
+  const one: OwnPicture = {
+    // Not the name a video's own picture would take.
+    file: file.replace(/\.mp4$/, `-picture${extname(path).toLowerCase()}`),
+    alt: label,
+    ...size,
+  };
+  mkdirSync(join(dir, "footage"), { recursive: true });
+  copyFileSync(path, join(dir, one.file));
+  const all = [...picturesIn(dir).filter((p) => p.file !== one.file), one];
+  writeWhole(pictures(dir), JSON.stringify(all, null, 2) + "\n");
   return one;
 }
 

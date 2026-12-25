@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { figuresIn, pageText } from "./film.ts";
+import { startOf } from "./start.ts";
 import { transcriptsIn } from "./transcript.ts";
 
 export type Unsaid = {
@@ -56,6 +57,7 @@ export const knownWords = (dir: string, more: string[] = []): string =>
   existsSync(join(dir, "dna.json"))
     ? [
         pageText(dir),
+        startOf(dir)?.asked ?? "",
         ...transcriptsIn(dir).flatMap((t) =>
           [t.lines, t.chosen?.lines ?? []].map((all) =>
             all.map((l) => l.map((w) => w.text).join(" ")).join(" "),

@@ -55,9 +55,10 @@ export const Sketches = z.strictObject({
     .describe("Every beat of the story, in its order, each in two or three ways."),
   endings: z
     .array(Way)
-    .min(2)
     .max(3)
-    .describe("Two or three ways the film ends: the last thing the viewer sees and keeps."),
+    .describe(
+      "Two or three ways the film ends: the last thing the viewer sees and keeps. Empty for an edit that ends where its video does.",
+    ),
 });
 export type Sketches = z.infer<typeof Sketches>;
 
@@ -94,6 +95,9 @@ export const SketchChoice = Choice.extend({
 
 /** The id of the row the endings are picked in. */
 export const ENDING = "ending";
+
+/** Whether the film closes with an ending of its own: an edit can end where its video does. */
+export const hasEnding = (s: { ways: { beat: string }[] }) => s.ways.some((w) => w.beat === ENDING);
 
 /** A beat of the story, as the sketches answer it. */
 export type SketchBeat = { id: string; role: string; shows: string; material: Material[] };
@@ -196,6 +200,7 @@ export async function checkSketches(
   dir: string,
   input: unknown,
   story: SketchBeat[],
+  edit = false,
 ): Promise<SketchesCheck> {
   const parsed = Sketches.safeParse(input);
   if (!parsed.success)
@@ -205,6 +210,8 @@ export async function checkSketches(
     };
   const s = parsed.data;
   const errors: { path: string; message: string }[] = [];
+  if (s.endings.length < 2 && !(edit && s.endings.length === 0))
+    errors.push({ path: "endings", message: "Two or three endings, for the person to pick one." });
   const order = story.map((b) => b.id);
   if (s.beats.map((b) => b.beat).join() !== order.join())
     errors.push({
@@ -398,7 +405,8 @@ export function saveSketchesChoice(
       ok: false,
       errors: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     };
-  const rows = [...saved.story.map((b) => b.id), ENDING];
+  const ends = hasEnding(saved);
+  const rows = [...saved.story.map((b) => b.id), ...(ends ? [ENDING] : [])];
   const rowOf = (w: string) => saved.ways.find((x) => x.id === w)?.beat;
   const errors: { path: string; message: string }[] = [];
   parsed.data.ways.forEach((w, i) => {
@@ -426,7 +434,7 @@ export function saveSketchesChoice(
   if (errors.length === 0 && missing.length)
     errors.push({
       path: "ways",
-      message: `Nothing was picked for ${missing.map((r) => `"${r}"`).join(", ")}: one sketch for every beat, and an ending.`,
+      message: `Nothing was picked for ${missing.map((r) => `"${r}"`).join(", ")}: one sketch for every beat${ends ? ", and an ending" : ""}.`,
     });
   if (errors.length) return { ok: false, errors };
   const ordered = rows.flatMap((r) => parsed.data.ways.filter((w) => rowOf(w) === r));

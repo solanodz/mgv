@@ -42,6 +42,7 @@ import {
   saveBrief,
 } from "./brief.ts";
 import {
+  MOST_MATERIAL,
   PlainError,
   SketchError,
   anglesPage,
@@ -106,7 +107,9 @@ import {
   briefAgainstAngle,
   checkAngles,
   chosenAngle,
+  dropAngles,
   keepAnglesIfStanding,
+  saveAskedAngle,
   loadAngles,
   saveAngleChoice,
   saveAngles,
@@ -117,6 +120,7 @@ import {
   FILM_GUIDE,
   filmFacts,
   pageText,
+  quotable,
   readDna,
   type DnaLike,
   referenceDir,
@@ -162,11 +166,24 @@ import {
   sameOptions,
 } from "./variety.ts";
 import { compileFilm } from "./code.ts";
+import {
+  hasPage,
+  isEdit,
+  type Goal,
+  type Look,
+  namesPage,
+  saveStart,
+  startOf,
+  writeOwn,
+} from "./start.ts";
 import { applyEdits, type Edit } from "./edits.ts";
 import {
   footageIn,
   footagePlace,
   footageProblem,
+  pictureProblem,
+  picturesIn,
+  savePicture,
   layersFolder,
   layersLook,
   saveFootage,
@@ -179,6 +196,7 @@ import {
   chosenSketches,
   dropSketches,
   ENDING,
+  hasEnding,
   keepSent,
   loadSketches,
   materialName,
@@ -404,7 +422,7 @@ export type ToolContext = {
 };
 
 const NOT_A_FILM = (name: string) =>
-  `"${name}" is not a film: only films made from a page are rendered. Extract the page with extract_reference and write the film with write_film.`;
+  `"${name}" is not a film: only films are rendered. Start it with start_film and write the film with write_film.`;
 
 export const VIDEO_NAME = /^[a-z][a-z0-9-]{1,40}$/;
 
@@ -609,6 +627,17 @@ export function writeStoryboard(
 // shows from one tool call. It has its own tool.
 const NEXT_ANGLES =
   "Look at the board and the components' pictures. Then read the brand (reading, feel, content) and propose_angles: two or three readings of what the film says, each with the page's own words, for the person to pick from before anything is drawn.";
+const NEXT_EDIT_BRIEF =
+  "The person asked for an edit of their own video: what it says is what they asked, so there is no angle to pick. look_at_video for each video, then write_brief from what they asked and what is seen: its message, who it is for, and in attention the moments that matter, the most important first. Evidence is what they said or what is seen, in plain words.";
+const NEXT_EDIT_STORY =
+  "propose_story with one storyboard: their video in stretches, each a beat with what is put over it, behind something in it or beside it (words are material of kind words). Keep the order and the length of the video unless they asked to change them, and add nothing they didn't ask for. If someone or something is to have words behind it, separate_video first. If it is spoken, add_transcript, any time before the sketches.";
+const NEXT_EDIT_SKETCHES =
+  "The person kept the plan. Read get_film_craft, then propose_sketches: every beat over its own stretch of their video, at the video's size, in two or three ways that differ in what happens. An edit ends where its video ends: leave endings empty, unless they asked for a closing.";
+const NEXT_EDIT_FILM =
+  "The person picked a sketch for every beat. Write the film with write_film_code: their video playing on without a break, each beat the way of the sketch they picked (its source is where to start), and an ending only if one was picked. Then render_stills.";
+/** Added to what comes next in a film with no page, where the rest speaks of one. */
+const NO_PAGE =
+  " There is no page in this film. Where a guide says the page, it means what the person asked and gave: never read a page to fill the gap, and never use Cutside's own.";
 const NEXT_WAIT_ANGLE =
   'Angles are waiting for the person: give them the page propose_angles opened and call wait_for_choice with step "angle". If they answer in the chat, record it with choose_angle.';
 const NEXT_BRIEF =
@@ -644,7 +673,50 @@ const NEXT_FILM =
 function materialNow(workDir: string, reference: string): string[] | null {
   const picked = chosenMaterial(workDir, reference);
   if (picked) return picked.picked.map((m) => m.id);
+  const given = givenMaterial(workDir, reference);
+  if (given) return given;
   return wordsOnly(workDir, reference) ? [] : null;
+}
+
+/**
+ * With no page, all there is came from the person, for this film: it is picked already. Null when
+ * there is a page to pick from, or more than a film can hold.
+ */
+function givenMaterial(workDir: string, reference: string): string[] | null {
+  const dir = referenceDir(workDir, reference);
+  if (!existsSync(join(dir, "dna.json")) || hasPage(dir)) return null;
+  const ids = materialOf(readDna(dir)).map((m) => m.id);
+  return ids.length <= MOST_MATERIAL ? ids : null;
+}
+
+const notStarted = (reference: string) =>
+  `There is no film "${reference}" yet. Start it with start_film, from what the person asked and gave.`;
+
+/** What comes next, said for the film this is: an edit has its own steps, and not every film a page. */
+function nextFor(
+  workDir: string,
+  reference: string,
+  step: "brief" | "story" | "sketches" | "film",
+) {
+  const dir = referenceDir(workDir, reference);
+  const edit = isEdit(dir);
+  const text = {
+    brief: edit ? NEXT_EDIT_BRIEF : NEXT_BRIEF,
+    story: edit ? NEXT_EDIT_STORY : NEXT_STORY,
+    sketches: edit ? NEXT_EDIT_SKETCHES : NEXT_PROPOSE,
+    film: edit ? NEXT_EDIT_FILM : NEXT_FILM_CODE,
+  }[step];
+  return hasPage(dir) ? text : text + NO_PAGE;
+}
+
+/** What to do when the person hasn't said what the film says: an edit's brief says it for them. */
+function angleFirst(workDir: string, reference: string): string {
+  const dir = referenceDir(workDir, reference);
+  if (isEdit(dir)) return nextFor(workDir, reference, "brief");
+  if (loadAngles(workDir, reference)) return NEXT_WAIT_ANGLE;
+  return hasPage(dir)
+    ? NEXT_ANGLES
+    : `Look at what the person gave (look_at_video, and the pictures themselves), then propose_angles: two or three things the film could say, from what they asked. Evidence is what they said or what is seen.${NO_PAGE}`;
 }
 
 /** Whether the page has nothing to show but its words: there is nothing to pick from it. */
@@ -679,11 +751,13 @@ function standing(ctx: ToolContext, reference: string) {
             },
           }
         : {}),
-      next: angles ? NEXT_WAIT_ANGLE : NEXT_ANGLES,
+      next: angleFirst(ctx.workDir, reference),
     };
   const brief = briefOf(referenceDir(ctx.workDir, reference));
   const material = brief ? chosenMaterial(ctx.workDir, reference) : null;
-  const words = brief !== null && wordsOnly(ctx.workDir, reference);
+  const given = givenMaterial(ctx.workDir, reference);
+  const words = brief !== null && given === null && wordsOnly(ctx.workDir, reference);
+  const next = (step: Parameters<typeof nextFor>[2]) => nextFor(ctx.workDir, reference, step);
   const basis = storyBasis(ctx.workDir, reference);
   const stories = brief ? loadStories(ctx.workDir, reference) : null;
   const story = brief ? storyNow(ctx.workDir, reference) : null;
@@ -704,8 +778,8 @@ function standing(ctx: ToolContext, reference: string) {
     ...(chosen ? { chosen } : {}),
     ...(material ? { material: material.picked.map((m) => m.id) } : {}),
     next: !brief
-      ? NEXT_BRIEF
-      : !material && !words
+      ? next("brief")
+      : !material && !words && !given
         ? loadMaterial(ctx.workDir, reference)
           ? NEXT_WAIT_MATERIAL
           : NEXT_MATERIAL
@@ -714,12 +788,12 @@ function standing(ctx: ToolContext, reference: string) {
             ? NEXT_WAIT_STORY
             : words
               ? NEXT_WORDS_ONLY
-              : NEXT_STORY
+              : next("story")
           : !sketches
-            ? NEXT_PROPOSE
+            ? next("sketches")
             : !chosen
               ? NEXT_WAIT_SKETCHES
-              : NEXT_FILM_CODE,
+              : next("film"),
   };
 }
 
@@ -729,7 +803,7 @@ function standing(ctx: ToolContext, reference: string) {
  */
 function briefOf(dir: string) {
   if (!existsSync(join(dir, "dna.json"))) return null;
-  const brief = loadBrief(dir, pageText(dir));
+  const brief = loadBrief(dir, quotable(dir));
   const picked = chosenAngle(dirname(dirname(dir)), basename(dir));
   return brief && picked && briefAgainstAngle(brief, picked.angle).length === 0 ? brief : null;
 }
@@ -776,7 +850,8 @@ export async function extractReference(ctx: ToolContext, name: string, url: stri
   // What was proposed for it doesn't: its sketches name the parts of a page that was read again.
   dropProposal(ctx.workDir, name);
   dropSketches(ctx.workDir, name);
-  keepAnglesIfStanding(ctx.workDir, name, pageText(dir));
+  // An edit says what the person asked, whatever the page says.
+  if (!isEdit(dir)) keepAnglesIfStanding(ctx.workDir, name, quotable(dir) ?? pageText(dir));
   const warnings = readDna(dir).warnings ?? [];
   return {
     reference: name,
@@ -793,17 +868,168 @@ export async function extractReference(ctx: ToolContext, name: string, url: stri
   };
 }
 
+export type StartInput = {
+  name: string;
+  goal: Goal;
+  asked: string;
+  url?: string | undefined;
+  videos?: { path: string; label?: string | undefined }[] | undefined;
+  images?: { path: string; label?: string | undefined }[] | undefined;
+  look?: Look | undefined;
+};
+
+/** Said when a page was going to be read that the person never named. */
+export const notNamed = (url: string) =>
+  `The person didn't name ${url}, so it isn't read. A film needs no page: start it from what they gave, or from what they said. If you think they mean a page, ask them which, and give their answer in asked. Never use Cutside's own page, or one you found, in its place.`;
+
+/**
+ * Starts a film from what the person asked: their own video to edit, or a film from a page, their
+ * videos, their pictures, any of them together, or only what they said.
+ */
+export async function startFilm(ctx: ToolContext, input: StartInput) {
+  const { name, goal, asked, url, videos = [], images = [], look } = input;
+  if (!VIDEO_NAME.test(name))
+    return {
+      started: false,
+      error: `"${name}" is not a name: lowercase letters, digits and dashes.`,
+    };
+  // Everything is looked at before anything is made: a wrong path costs nothing.
+  if (url !== undefined && !namesPage(asked, url)) return { started: false, error: notNamed(url) };
+  const dir = referenceDir(ctx.workDir, name);
+  const again = existsSync(join(dir, "dna.json"));
+  if (goal === "edit" && !videos.length && !(again && footageIn(dir).length))
+    return {
+      started: false,
+      error:
+        "An edit is of a video of the person's, and none was given. Ask them for its path. If they want a film made anew, the goal is film.",
+    };
+  const errors = [
+    ...videos.map((v, i) => ({ path: `videos.${String(i)}`, of: v.path, says: footageProblem })),
+    ...images.map((v, i) => ({ path: `images.${String(i)}`, of: v.path, says: pictureProblem })),
+  ].flatMap(({ path, of, says }) => {
+    const message = isAbsolute(of) ? says(of) : "Give its full path, as the person gave it.";
+    return message ? [{ path, message }] : [];
+  });
+  if (errors.length)
+    return { started: false, errors, next: "Fix the errors, or ask the person, and start again." };
+  if (again && url === undefined && hasPage(dir) && !startOf(dir))
+    return {
+      started: false,
+      error: `"${name}" is already the film of ${readDna(dir).url}. Start this one under another name.`,
+    };
+
+  const was = startOf(dir);
+  if (url !== undefined) {
+    const read = await extractReference(ctx, name, url);
+    if ("error" in read) return { started: false, error: read.error };
+  } else if (!again || (look && !hasPage(dir)))
+    writeOwn(dir, join(await ctx.publicDir(), "fonts"), look);
+  saveStart(dir, goal, asked);
+  // What it says was decided for another kind of film.
+  if (was && was.goal !== goal) dropAngles(ctx.workDir, name);
+
+  for (const v of videos) {
+    const r = await addVideo(ctx, name, v.path, v.label);
+    if ("error" in r) return { started: false, error: `${v.path}: ${r.error}` };
+  }
+  for (const v of images) {
+    try {
+      await savePicture(dir, v.path, v.label ?? "");
+    } catch (e) {
+      return { started: false, error: sayError(e) };
+    }
+  }
+
+  const own = footageIn(dir);
+  const pictures = picturesIn(dir);
+  const page = hasPage(dir);
+  const from = [
+    ...(page ? [`the page ${readDna(dir).url}`] : []),
+    ...(own.length ? [`your ${own.length === 1 ? "video" : `${String(own.length)} videos`}`] : []),
+    ...(pictures.length
+      ? [`your ${pictures.length === 1 ? "picture" : `${String(pictures.length)} pictures`}`]
+      : []),
+  ];
+  const main = own[0];
+  const warnings = readDna(dir).warnings ?? [];
+  return {
+    started: true,
+    reference: name,
+    ...(warnings.length
+      ? {
+          warnings,
+          beforeYouGoOn:
+            "This may not be the page the person meant. Tell them what warnings says, and ask if it is right before you propose anything.",
+        }
+      : {}),
+    ...(main && !page
+      ? {
+          format: `Unless the person says otherwise, the film has the ${goal === "edit" ? "size and the length" : "shape"} of their video: ${String(main.w)}x${String(main.h)}${goal === "edit" ? `, ${String(main.seconds)} seconds` : ""}.`,
+        }
+      : {}),
+    toThePerson: [
+      goal === "edit"
+        ? `I'm editing ${from.join(" and ")}. ${page ? "" : "Nothing else goes in but what you asked for."}`.trim()
+        : from.length
+          ? `I'm making a film from ${from.join(", ")}.`
+          : "I'm making a film from what you told me, with type and drawings in motion.",
+    ],
+    ...digest(dir),
+    ...(page ? { guide: READING_GUIDE } : {}),
+    ...standing(ctx, name),
+    first: "Say toThePerson in their language before you go on, so they can correct it.",
+  };
+}
+
+/**
+ * Reads a page for a film already started: again, or for the first time when the person names one
+ * later. A page they never named isn't read.
+ */
+export async function readPage(ctx: ToolContext, name: string, url: string, asked = "") {
+  if (!VIDEO_NAME.test(name)) return extractReference(ctx, name, url);
+  const dir = referenceDir(ctx.workDir, name);
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(name) };
+  const start = startOf(dir);
+  const known = hasPage(dir);
+  if (!known && !namesPage(`${start?.asked ?? ""}\n${asked}`, url)) return { error: notNamed(url) };
+  const read = await extractReference(ctx, name, url);
+  if (!("error" in read) && start && !known && asked)
+    saveStart(dir, start.goal, `${start.asked}\n${asked}`);
+  return read;
+}
+
+/** Takes in a picture the person gave for their film. */
+export async function addImage(ctx: ToolContext, reference: string, path: string, label = "") {
+  if (!VIDEO_NAME.test(reference))
+    return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
+  const dir = referenceDir(ctx.workDir, reference);
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(reference) };
+  if (!isAbsolute(path)) return { error: "Give the picture's full path, as the person gave it." };
+  const problem = pictureProblem(path);
+  if (problem) return { error: problem };
+  try {
+    const one = await savePicture(dir, path, label);
+    return {
+      added: true,
+      src: one.file,
+      size: `${String(one.w)}x${String(one.h)}`,
+      next: `It is part of the film's material now, as "${one.file}" (material of kind image). ${standing(ctx, reference).next}`,
+    };
+  } catch (e) {
+    return { error: sayError(e) };
+  }
+}
+
 /** What an extraction already made holds, without visiting the page again. */
 export function getReference(ctx: ToolContext, name: string) {
   if (!VIDEO_NAME.test(name))
     return { error: `"${name}" is not a name: lowercase letters, digits and dashes.` };
   const dir = referenceDir(ctx.workDir, name);
-  if (!existsSync(join(dir, "dna.json")))
-    return { error: `There is no extraction "${name}". Run extract_reference first.` };
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(name) };
   return {
     reference: name,
     ...digest(dir),
-    guide: READING_GUIDE,
+    ...(hasPage(dir) ? { guide: READING_GUIDE } : {}),
     ...standing(ctx, name),
   };
 }
@@ -822,32 +1048,35 @@ export function writeBrief(ctx: ToolContext, reference: string, brief: unknown) 
   if (!existsSync(join(dir, "dna.json")))
     return {
       saved: false,
-      error: `There is no extraction "${reference}". Run extract_reference first.`,
+      error: notStarted(reference),
     };
+  const edit = isEdit(dir);
   const picked = chosenAngle(ctx.workDir, reference);
-  if (!picked)
+  if (!picked && !edit)
     return {
       saved: false,
-      error: `The person hasn't picked what the film says for "${reference}" yet. ${loadAngles(ctx.workDir, reference) ? NEXT_WAIT_ANGLE : NEXT_ANGLES}`,
+      error: `The person hasn't picked what the film says for "${reference}" yet. ${angleFirst(ctx.workDir, reference)}`,
     };
-  const r = checkBrief(brief, pageText(dir));
+  const r = checkBrief(brief, quotable(dir));
   if (!r.ok) {
     return { saved: false, errors: r.errors, next: "Fix the errors and write the brief again." };
   }
-  const off = briefAgainstAngle(r.brief, picked.angle);
+  // An edit says what the person asked for: its brief is where that is written down.
+  const off = edit || !picked ? [] : briefAgainstAngle(r.brief, picked.angle);
   if (off.length)
     return {
       saved: false,
       errors: off,
       next: "Carry the angle the person picked, and write the brief again.",
     };
+  if (edit) saveAskedAngle(ctx.workDir, reference, r.brief);
   saveBrief(dir, r.brief);
   return {
     saved: true,
     brief: r.brief,
     motion: motionFor(r.brief),
     toThePerson: briefInWords(r.brief),
-    next: `Tell the person, in the lines of toThePerson, what you read in their page, so they can correct it before anything is made from it. ${NEXT_MATERIAL}`,
+    next: `Tell the person, in the lines of toThePerson, what you ${hasPage(dir) ? "read in their page" : "understood they want"}, so they can correct it before anything is made from it. ${hasPage(dir) ? NEXT_MATERIAL : standing(ctx, reference).next}`,
   };
 }
 
@@ -867,9 +1096,14 @@ export async function proposeAngles(ctx: ToolContext, reference: string, angles:
   if (!existsSync(join(dir, "dna.json")))
     return {
       proposed: false,
-      error: `There is no extraction "${reference}". Run extract_reference first.`,
+      error: notStarted(reference),
     };
-  const r = checkAngles(angles, pageText(dir));
+  if (isEdit(dir))
+    return {
+      proposed: false,
+      error: `"${reference}" is an edit of the person's video: they already said what they want, and there is nothing to pick here. ${angleFirst(ctx.workDir, reference)}`,
+    };
+  const r = checkAngles(angles, quotable(dir));
   if (!r.ok)
     return {
       proposed: false,
@@ -885,6 +1119,7 @@ export async function proposeAngles(ctx: ToolContext, reference: string, angles:
     anglesPage({
       name: reference,
       angles: r.angles.map(({ ask, ...a }) => (ask ? { ...a, ask } : a)),
+      page: hasPage(dir),
       faces,
     }),
   );
@@ -895,7 +1130,7 @@ export async function proposeAngles(ctx: ToolContext, reference: string, angles:
     proposed: true,
     page: address,
     toThePerson: [
-      `Before anything is drawn: what should the film of ${reference} say? ${String(r.angles.length)} readings of the page, each with its own words: ${address}`,
+      `Before anything is drawn: what should the film of ${reference} say? ${String(r.angles.length)} ${hasPage(dir) ? "readings of the page, each with its own words" : "ways to tell what you asked for"}: ${address}`,
       ...anglesInWords(r.angles),
       served
         ? "Pick one on the page, rewrite its sentence if you want, and press Send: it comes straight back to me. You can also just tell me here."
@@ -930,7 +1165,7 @@ export function chooseAngle(ctx: ToolContext, reference: string, choice: unknown
     by: r.by,
     angle: r.angle,
     ...replacing(before?.by, before?.angle, r.angle, before ? `"${before.angle.message}"` : ""),
-    next: NEXT_BRIEF,
+    next: nextFor(ctx.workDir, reference, "brief"),
   };
 }
 
@@ -953,18 +1188,23 @@ export async function showMaterial(ctx: ToolContext, reference: string, fits: Fi
   if (!existsSync(join(dir, "dna.json")))
     return {
       shown: false,
-      error: `There is no extraction "${reference}". Run extract_reference first.`,
+      error: notStarted(reference),
     };
   const picked = chosenAngle(ctx.workDir, reference);
   if (!picked)
     return {
       shown: false,
-      error: `The person hasn't picked what the film says for "${reference}". ${loadAngles(ctx.workDir, reference) ? NEXT_WAIT_ANGLE : NEXT_ANGLES}`,
+      error: `The person hasn't picked what the film says for "${reference}". ${angleFirst(ctx.workDir, reference)}`,
     };
   if (!briefOf(dir))
     return {
       shown: false,
-      error: `The page "${reference}" has no brief carrying the angle the person picked. ${NEXT_BRIEF}`,
+      error: `"${reference}" has no brief carrying what the film says. ${nextFor(ctx.workDir, reference, "brief")}`,
+    };
+  if (givenMaterial(ctx.workDir, reference))
+    return {
+      shown: false,
+      error: `Everything there is for "${reference}" came from the person, for this film: there is nothing to pick. ${standing(ctx, reference).next}`,
     };
   const items = materialOf(readDna(dir));
   if (!items.length)
@@ -1042,7 +1282,7 @@ export async function showMaterial(ctx: ToolContext, reference: string, fits: Fi
     page: address,
     items: items.map((m) => ({ id: m.id, kind: m.kind, label: m.label })),
     toThePerson: [
-      `What should the film of ${reference} be made of? Everything your page shows that a film can use: ${address}`,
+      `What should the film of ${reference} be made of? ${hasPage(dir) ? "Everything your page shows, and what you gave, that a film can use" : "Everything you gave"}: ${address}`,
       `${String(count("video"))} moving (graphics and videos), ${String(count("component"))} components, ${String(count("image"))} pictures.`,
       served
         ? "Pick what goes in the film and press Send: the story is told only with what you pick. You can also just tell me here."
@@ -1070,7 +1310,7 @@ export function chooseMaterial(ctx: ToolContext, reference: string, choice: unkn
     by: r.by,
     material: r.picked,
     ...replacing(before?.by, ids(before?.picked), ids(r.picked), ids(before?.picked).join(", ")),
-    next: NEXT_STORY,
+    next: nextFor(ctx.workDir, reference, "story"),
   };
 }
 
@@ -1095,18 +1335,18 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
   if (!existsSync(join(dir, "dna.json")))
     return {
       proposed: false,
-      error: `There is no extraction "${reference}". Run extract_reference first.`,
+      error: notStarted(reference),
     };
   const picked = chosenAngle(ctx.workDir, reference);
   if (!picked)
     return {
       proposed: false,
-      error: `The person hasn't picked what the film says for "${reference}". ${loadAngles(ctx.workDir, reference) ? NEXT_WAIT_ANGLE : NEXT_ANGLES}`,
+      error: `The person hasn't picked what the film says for "${reference}". ${angleFirst(ctx.workDir, reference)}`,
     };
   if (!briefOf(dir))
     return {
       proposed: false,
-      error: `The page "${reference}" has no brief carrying the angle the person picked. ${NEXT_BRIEF}`,
+      error: `"${reference}" has no brief carrying what the film says. ${nextFor(ctx.workDir, reference, "brief")}`,
     };
   const material = materialNow(ctx.workDir, reference);
   if (!material)
@@ -1120,8 +1360,9 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
     {
       components: facts.components,
       files: facts.files,
-      text: facts.text,
+      text: quotable(dir),
       picked: material,
+      edit: isEdit(dir),
     },
     picked.angle,
   );
@@ -1182,7 +1423,9 @@ export async function proposeStory(ctx: ToolContext, reference: string, stories:
     proposed: true,
     page: address,
     toThePerson: [
-      `Two ways to tell the film of ${reference}, beat by beat, made of your page: ${address}`,
+      r.stories.length === 1
+        ? `How ${reference} would go, moment by moment: ${address}`
+        : `Two ways to tell the film of ${reference}, beat by beat, made of ${hasPage(dir) ? "your page" : "what you asked and gave"}: ${address}`,
       ...storiesInWords(r.stories),
       served
         ? "Pick one on the page, move or remove beats and rewrite what they show if you want, and press Send: it comes straight back to me. You can also just tell me here."
@@ -1272,12 +1515,12 @@ export async function propose(ctx: ToolContext, reference: string, proposal: unk
   if (!existsSync(join(dir, "dna.json")))
     return {
       proposed: false,
-      error: `There is no extraction "${reference}". Run extract_reference first.`,
+      error: notStarted(reference),
     };
   if (!chosenAngle(ctx.workDir, reference))
     return {
       proposed: false,
-      error: `The person hasn't picked what the film says for "${reference}": nothing is drawn before. ${loadAngles(ctx.workDir, reference) ? NEXT_WAIT_ANGLE : NEXT_ANGLES}`,
+      error: `The person hasn't picked what the film says for "${reference}": nothing is drawn before. ${angleFirst(ctx.workDir, reference)}`,
     };
   const brief = briefOf(dir);
   if (!brief)
@@ -1290,7 +1533,7 @@ export async function propose(ctx: ToolContext, reference: string, proposal: unk
   if (!story)
     return {
       proposed: false,
-      error: `The person hasn't kept a story for "${reference}": a proposal tells their story. ${loadStories(ctx.workDir, reference) ? NEXT_WAIT_STORY : NEXT_STORY}`,
+      error: `The person hasn't kept a story for "${reference}": a proposal tells their story. ${loadStories(ctx.workDir, reference) ? NEXT_WAIT_STORY : nextFor(ctx.workDir, reference, "story")}`,
     };
   const beats: StoryBeats = story.story.beats.map((b) => ({
     id: b.id,
@@ -1833,7 +2076,13 @@ function waitedOn(ctx: ToolContext, reference: string, step: Step): WaitedOn | {
       answer: () => {
         const picked = chosenAngle(workDir, reference);
         return (
-          picked && { chosen: true, step, by: picked.by, angle: picked.angle, next: NEXT_BRIEF }
+          picked && {
+            chosen: true,
+            step,
+            by: picked.by,
+            angle: picked.angle,
+            next: nextFor(workDir, reference, "brief"),
+          }
         );
       },
     };
@@ -1854,7 +2103,7 @@ function waitedOn(ctx: ToolContext, reference: string, step: Step): WaitedOn | {
             by: now.by,
             material: now.picked,
             ...(now.note ? { note: now.note } : {}),
-            next: NEXT_STORY,
+            next: nextFor(workDir, reference, "story"),
           }
         );
       },
@@ -1885,7 +2134,7 @@ function waitedOn(ctx: ToolContext, reference: string, step: Step): WaitedOn | {
     const basis = storyBasis(workDir, reference);
     if (basis && !storiesStand(saved, basis))
       return {
-        error: `The storyboards of "${reference}" were told before the person changed what the film says or what it is made of. ${NEXT_STORY}`,
+        error: `The storyboards of "${reference}" were told before the person changed what the film says or what it is made of. ${nextFor(workDir, reference, "story")}`,
       };
     return {
       page: join(storyDir(workDir, reference), "index.html"),
@@ -1893,7 +2142,15 @@ function waitedOn(ctx: ToolContext, reference: string, step: Step): WaitedOn | {
       record: "choose_story",
       answer: () => {
         const kept = chosenStory(workDir, reference);
-        return kept && { chosen: true, step, by: kept.by, story: kept.story, next: NEXT_PROPOSE };
+        return (
+          kept && {
+            chosen: true,
+            step,
+            by: kept.by,
+            story: kept.story,
+            next: nextFor(workDir, reference, "sketches"),
+          }
+        );
       },
     };
   }
@@ -1907,7 +2164,7 @@ function waitedOn(ctx: ToolContext, reference: string, step: Step): WaitedOn | {
       record: "choose_sketches",
       answer: () => {
         const now = sketchesInFull(ctx, reference);
-        return now && { chosen: true, step, ...now, next: NEXT_FILM_CODE };
+        return now && { chosen: true, step, ...now, next: nextFor(workDir, reference, "film") };
       },
     };
   }
@@ -2097,12 +2354,11 @@ function storyForSketches(ctx: ToolContext, reference: string) {
   if (!VIDEO_NAME.test(reference))
     return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
   const dir = referenceDir(ctx.workDir, reference);
-  if (!existsSync(join(dir, "dna.json")))
-    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(reference) };
   const picked = chosenAngle(ctx.workDir, reference);
   if (!picked)
     return {
-      error: `The person hasn't picked what the film says for "${reference}": nothing is drawn before. ${loadAngles(ctx.workDir, reference) ? NEXT_WAIT_ANGLE : NEXT_ANGLES}`,
+      error: `The person hasn't picked what the film says for "${reference}": nothing is drawn before. ${angleFirst(ctx.workDir, reference)}`,
     };
   const brief = briefOf(dir);
   if (!brief)
@@ -2112,7 +2368,7 @@ function storyForSketches(ctx: ToolContext, reference: string) {
   const story = storyNow(ctx.workDir, reference);
   if (!story)
     return {
-      error: `The person hasn't kept a story for "${reference}": the sketches tell their story. ${loadStories(ctx.workDir, reference) ? NEXT_WAIT_STORY : NEXT_STORY}`,
+      error: `The person hasn't kept a story for "${reference}": the sketches tell their story. ${loadStories(ctx.workDir, reference) ? NEXT_WAIT_STORY : nextFor(ctx.workDir, reference, "story")}`,
     };
   const beats: SketchBeat[] = story.story.beats.map((b) => ({
     id: b.id,
@@ -2136,13 +2392,20 @@ export function fromTheCode(e: unknown): boolean {
 
 /** What the person themself asked the film to say, for what isn't on the page. */
 const askedFor = (ctx: ToolContext, reference: string, name?: string) => [
+  // With nothing to quote, the words of the story are the ones the person read and kept.
+  ...(quotable(referenceDir(ctx.workDir, reference)) !== null
+    ? []
+    : (storyNow(ctx.workDir, reference)?.story.beats ?? []).flatMap((b) => [
+        b.shows,
+        ...b.material.flatMap((m) => (m.kind === "words" ? [m.quote] : [])),
+      ])),
   chosenAngle(ctx.workDir, reference)?.angle.message ?? "",
   chosenSketches(ctx.workDir, reference)?.changes ?? "",
   ...(name ? (notesOn(ctx.workDir, name)?.notes ?? []).map((n) => n.text) : []),
 ];
 
 const NOT_ON_THE_PAGE =
-  "The page doesn't say what unsaid lists. If the person asked for it, tell them it is there; if not, take it out or say it with the page's own words. A figure the page doesn't give is a false claim.";
+  "Neither the page nor the person said what unsaid lists. If they asked for it, tell them it is there; if not, take it out or say it with words that are theirs. A figure nobody gave is a false claim.";
 
 /** Which of a beat's material the frames that saw `seen` don't show. */
 const unshown = (dir: string, beat: SketchBeat, looks: Seen[]) => {
@@ -2188,7 +2451,7 @@ export async function proposeSketches(
   }
   const kept = keepSent(ctx.workDir, reference, input, beats);
   await readySounds(ctx, dir);
-  const r = await checkSketches(ctx.workDir, reference, dir, input, beats);
+  const r = await checkSketches(ctx.workDir, reference, dir, input, beats, isEdit(dir));
   if (!r.ok)
     return {
       proposed: false,
@@ -2211,7 +2474,9 @@ export async function proposeSketches(
       read: briefForPerson(brief),
       beats: [
         ...beats.map((b) => ({ id: b.id, role: b.role, shows: b.shows, ways: row(b.id) })),
-        { id: ENDING, role: "ending", shows: "How the film ends", ways: row(ENDING) },
+        ...(row(ENDING).length
+          ? [{ id: ENDING, role: "ending", shows: "How the film ends", ways: row(ENDING) }]
+          : []),
       ],
     });
   } catch (e) {
@@ -2273,7 +2538,7 @@ export async function proposeSketches(
   if (!served) openNow(ctx, report.page);
   const rows = [
     ...beats.map((b) => ({ id: b.id, shows: b.shows })),
-    { id: ENDING, shows: "The ending" },
+    ...(row(ENDING).length ? [{ id: ENDING, shows: "The ending" }] : []),
   ];
   return {
     proposed: true,
@@ -2281,7 +2546,7 @@ export async function proposeSketches(
     ...notOnThePage,
     strips: report.strips,
     toThePerson: [
-      `Your story for ${reference}, each beat sketched in more than one way, and how it could end: ${address}`,
+      `Your story for ${reference}, each beat sketched in more than one way${row(ENDING).length ? ", and how it could end" : ""}: ${address}`,
       ...rows.map(
         (b, i) =>
           `${String(i + 1)}. ${b.shows}: ${row(b.id)
@@ -2333,7 +2598,7 @@ export function chooseSketches(ctx: ToolContext, reference: string, choice: unkn
           replaced: `This replaces what the person picked before${before?.by === "page" ? " on the page" : ""}: ${changed.join("; ")}. Only right if they said so after.`,
         }
       : {}),
-    next: NEXT_FILM_CODE,
+    next: nextFor(ctx.workDir, reference, "film"),
   };
 }
 
@@ -2422,8 +2687,7 @@ export async function lookAtVideo(ctx: ToolContext, reference: string, src: stri
   if (!VIDEO_NAME.test(reference))
     return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
   const dir = referenceDir(ctx.workDir, reference);
-  if (!existsSync(join(dir, "dna.json")))
-    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(reference) };
   const videos = readDna(dir).media.videos.filter((v) => v.file);
   const v = videos.find((x) => x.file === src);
   if (!v)
@@ -2480,8 +2744,7 @@ export async function addVideo(ctx: ToolContext, reference: string, path: string
   if (!VIDEO_NAME.test(reference))
     return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
   const dir = referenceDir(ctx.workDir, reference);
-  if (!existsSync(join(dir, "dna.json")))
-    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(reference) };
   if (!isAbsolute(path)) return { error: "Give the video's full path, as the person gave it." };
   const problem = footageProblem(path);
   if (problem) return { error: problem };
@@ -2502,7 +2765,7 @@ export async function addVideo(ctx: ToolContext, reference: string, path: string
     seconds: one.seconds,
     sound: facts.sound,
     poster: join(dir, one.poster ?? ""),
-    next: `It is part of the page's material now, as "${one.file}": show_material again if the person already saw it, so they can pick it. look_at_video shows what happens in it and when. If someone or something in it matters to the film, separate_video: the film can put things behind them, and the person can pick them on the draft to say what to change.${facts.sound ? ` If someone talks in it and the film should have captions, or move with what they say, add_transcript. ${NO_TRANSCRIBER} The file is ${join(dir, one.file)}.` : ""}`,
+    next: `It is part of the film's material now, as "${one.file}": ${givenMaterial(ctx.workDir, reference) ? "a story told before it came is told again with it." : "show_material again if the person already saw it, so they can pick it."} look_at_video shows what happens in it and when. If someone or something in it matters to the film, separate_video: the film can put things behind them, and the person can pick them on the draft to say what to change.${facts.sound ? ` If someone talks in it and the film should have captions, or move with what they say, add_transcript. ${NO_TRANSCRIBER} The file is ${join(dir, one.file)}.` : ""}`,
   };
 }
 
@@ -2764,8 +3027,7 @@ export async function addTranscript(
   if (!VIDEO_NAME.test(reference))
     return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
   const dir = referenceDir(ctx.workDir, reference);
-  if (!existsSync(join(dir, "dna.json")))
-    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(reference) };
   const dna = readDna(dir);
   const video = dna.media.videos.find((v) => v.file === src);
   if (!video)
@@ -2886,8 +3148,7 @@ export async function separateVideo(
   if (!VIDEO_NAME.test(reference))
     return { error: `"${reference}" is not a name: lowercase letters, digits and dashes.` };
   const dir = referenceDir(ctx.workDir, reference);
-  if (!existsSync(join(dir, "dna.json")))
-    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(reference) };
   const videos = readDna(dir).media.videos.flatMap((v) => (v.file ? [v.file] : []));
   if (!videos.includes(src))
     return {
@@ -2966,19 +3227,18 @@ export async function writeCodeFilm(
   if (!VIDEO_NAME.test(reference))
     return { error: `"${reference}" is not the name of an extraction.` };
   const dir = referenceDir(ctx.workDir, reference);
-  if (!existsSync(join(dir, "dna.json")))
-    return { error: `There is no extraction "${reference}". Run extract_reference first.` };
+  if (!existsSync(join(dir, "dna.json"))) return { error: notStarted(reference) };
   // The film is the person's: what it says, their story, each beat the way they picked.
   const from = storyForSketches(ctx, reference);
   if ("error" in from) return { error: from.error };
   const chosen = sketchesInFull(ctx, reference);
   if (!chosen)
     return {
-      error: `The person hasn't picked how "${reference}" moves: a film is written from the sketches they picked. ${loadSketches(ctx.workDir, reference) ? NEXT_WAIT_SKETCHES : NEXT_PROPOSE}`,
+      error: `The person hasn't picked how "${reference}" moves: a film is written from the sketches they picked. ${loadSketches(ctx.workDir, reference) ? NEXT_WAIT_SKETCHES : nextFor(ctx.workDir, reference, "sketches")}`,
     };
   if (beatsOf(loadSketches(ctx.workDir, reference)?.story) !== beatsOf(from.beats))
     return {
-      error: `The sketches of "${reference}" tell another story than the one the person kept. ${NEXT_PROPOSE}`,
+      error: `The sketches of "${reference}" tell another story than the one the person kept. ${nextFor(ctx.workDir, reference, "sketches")}`,
     };
   if (
     music !== undefined &&
@@ -3295,7 +3555,9 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
   // A film written as code is the person's story: its beats in their order, each showing what
   // they put in it.
   if (ref && isCode(story.text)) {
-    const kept = loadSketches(ctx.workDir, ref)?.story ?? [];
+    const sketched = loadSketches(ctx.workDir, ref);
+    const kept = sketched?.story ?? [];
+    const ends = !sketched || hasEnding(sketched) ? [ENDING] : [];
     const beats = report.beats ?? [];
     // What the person took out on a draft may be gone; nothing else may.
     const first = shapeOf(ctx.workDir, name)?.of;
@@ -3308,14 +3570,14 @@ export async function renderStills(ctx: ToolContext, name: string, answers: Answ
     const emptied = cut.length ? (report.emptied ?? []) : [];
     const gone = (id: string) =>
       (out.has(id) || emptied.includes(id)) && !beats.some((b) => b.id === id);
-    const want = [...kept.map((b) => b.id), ENDING].filter((id) => !gone(id));
+    const want = [...kept.map((b) => b.id), ...ends].filter((id) => !gone(id));
     const told: StillFinding[] = [];
     const say = (label: string, message: string) =>
       told.push({ frame: -1, label, rule: "story", message });
     if (kept.length && beats.map((b) => b.id).join() !== want.join())
       say(
         "beats",
-        `The film's beats are ${beats.map((b) => b.id).join(", ") || "none"}: they are the person's story, in its order, then the ending (${want.join(", ")}).`,
+        `The film's beats are ${beats.map((b) => b.id).join(", ") || "none"}: they are the person's story, in its order${ends.length ? ", then the ending" : ""} (${want.join(", ")}).`,
       );
     const left = beats.filter((b) => saidRemoved(ctx.workDir, name).has(b.id)).map((b) => b.id);
     if (left.length)
@@ -3758,6 +4020,18 @@ export function stepsOf(ctx: ToolContext, kind: string, name: string): StepAt[] 
   const draft = kind === "notes" ? name : draftOfReference(ctx, reference);
   if (draft) add("draft", "notes", join(paths(ctx, draft).dir, "sheet"), true, draft);
   return steps;
+}
+
+/** The steps this film doesn't go through: nobody was asked, so their line doesn't show them. */
+export function skippedSteps(ctx: ToolContext, kind: string, name: string): string[] {
+  if (!VIDEO_NAME.test(name)) return [];
+  const film = kind === "notes" ? current(ctx, name) : null;
+  const reference = kind === "notes" ? film && filmReference(film.text) : name;
+  if (!reference) return [];
+  return [
+    ...(isEdit(referenceDir(ctx.workDir, reference)) ? ["message"] : []),
+    ...(givenMaterial(ctx.workDir, reference) ? ["material"] : []),
+  ];
 }
 
 /** The address of a step's page, served now; null when they can't go there. */

@@ -936,9 +936,10 @@ describe("over MCP", () => {
     const [a, b] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "test", version: "0" });
     await Promise.all([createServer(ctx).connect(a), client.connect(b)]);
-    expect(client.getInstructions()).toContain("extract_reference");
+    expect(client.getInstructions()).toContain("start_film");
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "add_image",
       "add_transcript",
       "add_video",
       "choose",
@@ -967,6 +968,7 @@ describe("over MCP", () => {
       "render_video",
       "separate_video",
       "show_material",
+      "start_film",
       "wait_for_choice",
       "wait_for_notes",
       "write_brief",

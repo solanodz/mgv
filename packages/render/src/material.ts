@@ -97,10 +97,10 @@ export function materialPage(i: MaterialPageInput): string {
     name: i.name,
     title: "what goes in the film",
     step: "Material",
-    meta: `${String(i.items.length)} things on the page`,
+    meta: `${String(i.items.length)} things to pick from`,
     question: "What goes in the film?",
-    help: `<p>Everything the page has that a film can show. The story is told only with what you pick, and the page's own words. Up to ${String(MOST_MATERIAL)} things.</p>`,
-    table: `${suggested}${sift}${kinds}${folded}<p class="nothing" hidden>Nothing on the page says that.</p>`,
+    help: `<p>Everything a film can show, from your page and from what you gave. The story is told only with what you pick, and with words. Up to ${String(MOST_MATERIAL)} things.</p>`,
+    table: `${suggested}${sift}${kinds}${folded}<p class="nothing" hidden>Nothing here says that.</p>`,
     css,
     says: i.angle,
     blank: {
@@ -110,7 +110,7 @@ export function materialPage(i: MaterialPageInput): string {
     own: {
       name: "note",
       label: "Anything else?",
-      help: "Optional. What to lead with, or what of the page is missing here.",
+      help: "Optional. What to lead with, or what is missing here.",
       most: 300,
     },
     script,
