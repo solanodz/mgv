@@ -183,6 +183,13 @@ func shared(_ a: Mask, _ b: Mask) -> Double {
   return n == 0 ? 0 : Double(both) / Double(n)
 }
 
+/// Pixel by pixel, the most any of them says.
+func union(_ masks: [Mask]) -> Mask {
+  var out = Mask(repeating: 0, count: N)
+  for m in masks { for p in 0..<N where m[p] > out[p] { out[p] = m[p] } }
+  return out
+}
+
 // ── Who and what is on a frame ───────────────────────────────────────────────
 
 struct Found {
@@ -243,12 +250,19 @@ func look(_ frame: CVPixelBuffer, things: Bool) -> (found: [Found], people: Mask
     }
     if let b = boxOf(mask), b.area > SPECK { found.append(Found(kind: "person", mask: mask, box: b.box)) }
   }
-  if things, let seen = standing.results?.first {
+  if let seen = standing.results?.first {
     let firm = levels(0.3, 0.8)
     for m in instances(seen, handler) {
       let mask = bytes(m, W, H).map { firm[Int($0)] }
       guard let b = boxOf(mask), b.area > SPECK, shared(mask, all) < 0.3 else { continue }
-      found.append(Found(kind: "thing", mask: mask, box: b.box))
+      // What was already told as somebody isn't a thing too, or the same cup would be there twice,
+      // one of them torn. But it may show what the other missed: a straw, a handle.
+      if let i = found.firstIndex(where: { $0.kind == "person" && shared(mask, $0.mask) >= 0.3 }) {
+        let more = union([found[i].mask, mask])
+        found[i] = Found(kind: "person", mask: more, box: both(found[i].box, b.box))
+        continue
+      }
+      if things { found.append(Found(kind: "thing", mask: mask, box: b.box)) }
     }
   }
   return (found, all)
@@ -380,6 +394,68 @@ struct Followed {
   var light: Mask?
 
   init(_ region: [Double]) { self.region = region }
+}
+
+/// A frame that waits for the ones after it, with everyone's mask as the model gave it.
+struct Waiting {
+  let frame: [UInt8]
+  let light: Mask
+  var layers: [Mask?]
+}
+
+/// Whether the video cuts to another shot between two frames: most of the picture is another.
+func cutBetween(_ a: Mask, _ b: Mask) -> Bool {
+  var (n, other) = (0, 0)
+  for p in stride(from: 0, to: N, by: 7) {
+    n += 1
+    if abs(Int(a[p]) - Int(b[p])) > 12 { other += 1 }
+  }
+  return other * 2 > n
+}
+
+/// Someone's mask on the frame `at`, by what most of the frames around it say of each pixel. The
+/// model takes in a piece of the wall for a frame or two now and then, which would hide whatever a
+/// film puts behind them. A frame has a say only where its picture is the same, so what moves
+/// keeps the edges it has, and never across a cut.
+func agreed(_ window: [Waiting], _ at: Int, _ s: Int) -> Mask? {
+  var near: [Int] = []
+  for way in [-1, 1] {
+    var i = at + way
+    while window.indices.contains(i), abs(i - at) <= AROUND,
+      !cutBetween(window[i].light, window[i - way].light)
+    {
+      near.append(i)
+      i += way
+    }
+  }
+  near.sort { abs($0 - at) < abs($1 - at) }
+  if window[at].layers[s] == nil && near.allSatisfy({ window[$0].layers[s] == nil }) { return nil }
+  let none = Mask(repeating: 0, count: N)
+  let own = window[at].layers[s] ?? none
+  let light = window[at].light
+  let theirs = near.map { (window[$0].layers[s] ?? none, window[$0].light) }
+  var out = own
+  var say = [UInt8](repeating: 0, count: AROUND * 2 + 1)
+  for p in 0..<N {
+    say[0] = own[p]
+    var n = 1
+    for (mask, then) in theirs where abs(Int(then[p]) - Int(light[p])) <= 5 {
+      say[n] = mask[p]
+      n += 1
+    }
+    // An even number has no middle: the farthest one doesn't count.
+    if n % 2 == 0 { n -= 1 }
+    if n == 1 { continue }
+    for i in 1..<n {
+      var j = i
+      while j > 0 && say[j - 1] > say[j] {
+        say.swapAt(j - 1, j)
+        j -= 1
+      }
+    }
+    out[p] = say[n / 2]
+  }
+  return out
 }
 
 /// Where a thing is on the next frame, or nil when it isn't there.
@@ -528,6 +604,21 @@ func alone(_ frame: [UInt8], _ mask: Mask) -> [UInt8] {
 /// Under this two boxes a frame apart aren't the same subject.
 let SAME = 0.2
 
+/// How many frames before and after one have a say in where its people are.
+let AROUND = 2
+
+/// The longest someone is still followed by their edges alone, in frames: half a second.
+let LOST = 15
+
+/// Someone the model lost sight of, though it still draws their edges: it does for some frames,
+/// and without this they would be gone from them. Only near where they last were.
+func byEdges(_ bodies: Mask, _ last: [Double]?) -> Found? {
+  let edge = levels(0.08, 0.92)
+  let mask = bodies.map { edge[Int($0)] }
+  guard let last, let b = boxOf(mask), b.area > SPECK, alike(b.box, last) > SAME else { return nil }
+  return Found(kind: "person", mask: mask, box: b.box)
+}
+
 /// Each subject's own among what a frame shows: the closest pairs first, each used once.
 func matched(_ last: [[Double]?], _ kinds: [String], _ found: [Found]) -> [Int?] {
   var pairs: [(s: Int, f: Int, score: Double)] = []
@@ -604,14 +695,57 @@ case "cut":
     frame = one
     return true
   }
+  // With several people nobody can say whose the edges are.
+  let only = subjects.filter { $0.kind == "person" }.count == 1
+  var lost = 0
+  var window: [Waiting] = []
+  /// Writes the layers of one frame of the window.
+  func write(_ at: Int) {
+    let whole = window[at].frame
+    var layers = window[at].layers
+    var taken = Mask(repeating: 0, count: N)
+    for s in subjects.indices {
+      if subjects[s].kind == "person" { layers[s] = agreed(window, at, s) }
+      guard let mask = layers[s], let b = boxOf(mask), b.area > SPECK / 4 else {
+        layers[s] = nil
+        continue
+      }
+      story[s].seen! += 1
+      story[s].reach = story[s].reach.map { both($0, b.box) } ?? b.box
+      for p in 0..<N where mask[p] > taken[p] { taken[p] = mask[p] }
+    }
+    // A margin around them goes too: their shadow and the blur of their edge.
+    let hole = around(taken, max(3, W / 120))
+    var out = [[UInt8]](repeating: [], count: layers.count + 1)
+    let each = layers
+    out.withUnsafeMutableBufferPointer { to in
+      // Each writes its own place, and nothing else.
+      nonisolated(unsafe) let to = to
+      DispatchQueue.concurrentPerform(iterations: each.count + 1) { i in
+        to[i] =
+          i == 0
+          ? filled(whole, known: hole.map { $0 > 10 ? 0 : 255 })
+          : each[i - 1].map { alone(whole, $0) } ?? nothing
+      }
+    }
+    for layer in out { put(layer) }
+  }
+  // Each frame is written once the ones after it are known: `next` is the first still to write.
+  var next = 0
   while another() {
     autoreleasepool {
-      let (found, bodies) = look(pixels(frame), things: things)
-      let light = subjects.contains { $0.kind == "thing" } ? brightness(frame) : []
+      var (found, bodies) = look(pixels(frame), things: things)
+      let light = brightness(frame)
+      if found.contains(where: { $0.kind == "person" }) {
+        lost = 0
+      } else if only, lost < LOST, let s = subjects.firstIndex(where: { $0.kind == "person" }) {
+        lost += 1
+        if let it = byEdges(bodies, last[s]) { found.append(it) }
+      }
       let mine = matched(
         last.enumerated().map { subjects[$0.offset].at == nil ? $0.element : nil },
         subjects.map(\.kind), found)
-      var taken = Mask(repeating: 0, count: N)
+      let told = things ? union([bodies] + found.filter { $0.kind == "person" }.map(\.mask)) : bodies
       var layers: [Mask?] = []
       for s in subjects.indices {
         var it = mine[s].map { found[$0] }
@@ -619,36 +753,29 @@ case "cut":
           // One that stood out by itself is followed from where it was first seen.
           if followed[s] == nil, let box = it?.box { followed[s] = Followed(grown(box, 1.15)) }
           if followed[s] != nil {
-            it = follow(&followed[s]!, frame, light: light, people: bodies, seen: it?.mask)
+            // What was pointed at is a thing, whoever the model takes it for.
+            let others = subjects[s].at == nil ? told : bodies
+            it = follow(&followed[s]!, frame, light: light, people: others, seen: it?.mask)
           }
           if it == nil && subjects[s].at == nil { followed[s] = nil }
         }
-        guard let it else {
-          layers.append(nil)
-          continue
-        }
-        last[s] = it.box
-        story[s].seen! += 1
-        story[s].reach = story[s].reach.map { both($0, it.box) } ?? it.box
-        layers.append(it.mask)
-        for p in 0..<N where it.mask[p] > taken[p] { taken[p] = it.mask[p] }
+        if let it { last[s] = it.box }
+        layers.append(it?.mask)
       }
-      // A margin around them goes too: their shadow and the blur of their edge.
-      let hole = around(taken, max(3, W / 120))
-      var out = [[UInt8]](repeating: [], count: layers.count + 1)
-      let whole = frame
-      out.withUnsafeMutableBufferPointer { to in
-        // Each writes its own place, and nothing else.
-        nonisolated(unsafe) let to = to
-        DispatchQueue.concurrentPerform(iterations: layers.count + 1) { i in
-          to[i] =
-            i == 0
-            ? filled(whole, known: hole.map { $0 > 10 ? 0 : 255 })
-            : layers[i - 1].map { alone(whole, $0) } ?? nothing
-        }
+      window.append(Waiting(frame: frame, light: light, layers: layers))
+      if window.count > next + AROUND {
+        write(next)
+        next += 1
       }
-      for layer in out { put(layer) }
+      if next > AROUND {
+        window.removeFirst()
+        next -= 1
+      }
     }
+  }
+  while next < window.count {
+    write(next)
+    next += 1
   }
   FileHandle.standardError.write(try! JSONEncoder().encode(story))
 
