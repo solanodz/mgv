@@ -68,3 +68,21 @@ export async function freePort(): Promise<number> {
   }
   throw new Error(`No port from ${String(FROM)} to ${String(TO)} is free to serve the film on.`);
 }
+
+/** What Remotion says of a port someone took between the check and its own server. */
+const TAKEN = /port \d+ to be used for the HTTP server, but it is not available|EADDRINUSE/;
+
+/**
+ * Serves the film on a free port, and on another when that one was taken meanwhile: two films drawn
+ * at once, each in its own process, look for theirs at the same time.
+ */
+export async function onPort<T>(serve: (port: number) => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    const port = await freePort();
+    try {
+      return await serve(port);
+    } catch (e) {
+      if (tries === 5 || !(e instanceof Error) || !TAKEN.test(e.message)) throw e;
+    }
+  }
+}

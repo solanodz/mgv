@@ -25,6 +25,7 @@ import {
   both,
   boxOf,
   brightness,
+  infront,
   leveled,
   narrower,
   overlap,
@@ -275,6 +276,8 @@ type Thing = Followed & {
   asked: { touch: Point[]; way: number }[];
   /** The region's middle against the thing's own. */
   off: Point | null;
+  /** How bright each place was when nobody was last in front of it. */
+  clear: Mask | null;
 };
 
 /** Finds the ways of asking that tell the thing in a box best. */
@@ -291,7 +294,7 @@ async function pointAt(models: Models, seen: Seen, at: Box, size: Size): Promise
     tried.push(all.reduce((a, b) => (b.trust > a.trust ? b : a)));
   }
   const asked = tried.sort((a, b) => b.trust - a.trust).slice(0, VOTES);
-  return { region: at, asked, off: null, known: null, light: null };
+  return { region: at, asked, off: null, known: null, light: null, clear: null };
 }
 
 /** Where a thing is on the next frame, or null when it isn't there. */
@@ -309,11 +312,12 @@ async function thing(
       (await models.inside(embedding, it.region, inBox(it.region, touch), size))[way]!.mask,
     );
   const steady = keepSteady(it, whole(voted(looks), size), seen, size);
-  // Someone in front of it is in front of it.
-  const mask = steady.map((v, p) => people.reduce((n, m) => Math.min(n, 255 - m[p]!), v));
+  const { mask, clear } = infront(steady, people, seen.light, it.clear);
+  it.clear = clear;
   const at = boxOf(mask, size);
   if (!at || at.area < SPECK / 4) {
     it.known = null;
+    it.clear = null;
     return null;
   }
   // Where it is looked for goes along with it, unhurried: a jump is another reading here.
@@ -462,7 +466,13 @@ class Cutting {
       const it = this.things[s];
       if (!it) continue;
       const others = out.filter((m, i): m is Mask => m !== null && subjects[i]!.kind === "person");
-      out[s] = await thing(models, seen, it, others, size);
+      const mask = await thing(models, seen, it, others, size);
+      out[s] = mask;
+      // What was pointed at is there once: it isn't somebody's too.
+      if (mask)
+        for (const [i, one] of subjects.entries())
+          if (one.kind === "person" && out[i])
+            out[i] = out[i].map((v, p) => Math.min(v, 255 - mask[p]!));
     }
     return out;
   }

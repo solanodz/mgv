@@ -405,3 +405,21 @@ export function alone(frame: Uint8Array, mask: Mask, size: Size): Uint8Array {
   }
   return out;
 }
+
+/**
+ * What a thing keeps of its mask once people are in front of it. The model for people takes a cup
+ * for somebody, on some frames and not on others: who really comes in front of the thing changes
+ * the picture there, however slowly, so only that is theirs.
+ */
+export function infront(mask: Mask, people: Mask[], light: Mask, clear: Mask | null) {
+  const kept = mask.slice();
+  const next = clear ? clear.slice() : light.slice();
+  for (let p = 0; p < mask.length; p++) {
+    let theirs = 0;
+    for (const m of people) theirs = Math.max(theirs, m[p]!);
+    if (mask[p]! > 127 && (!clear || Math.abs(light[p]! - clear[p]!) <= 12)) theirs = 0;
+    kept[p] = Math.min(mask[p]!, 255 - theirs);
+    if (theirs === 0) next[p] = light[p]!;
+  }
+  return { mask: kept, clear: next };
+}

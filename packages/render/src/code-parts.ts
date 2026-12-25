@@ -5,7 +5,7 @@ import { mkdirSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CodeSheetOptions } from "./code-sheet.js";
 import { layersOn, type Layers } from "./layers.js";
-import { freePort } from "./port.js";
+import { onPort } from "./port.js";
 import { chromiumOptions, SCALE, type PointedAt } from "./sheet.js";
 import { DRAFT_SCALE } from "./video.js";
 
@@ -72,14 +72,16 @@ export function partMaker({
   const open = async () => {
     const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
     try {
-      const composition = await selectComposition({
-        port: await freePort(),
-        serveUrl,
-        id: "Code",
-        inputProps: props,
-        chromiumOptions,
-        puppeteerInstance: browser,
-      });
+      const composition = await onPort((port) =>
+        selectComposition({
+          port,
+          serveUrl,
+          id: "Code",
+          inputProps: props,
+          chromiumOptions,
+          puppeteerInstance: browser,
+        }),
+      );
       return { browser, composition };
     } catch (e) {
       await browser.close({ silent: true });
@@ -119,22 +121,24 @@ export function partMaker({
       const found: { things: Parameters<typeof sameThings>[1] } = { things: [] };
       mkdirSync(dirname(out), { recursive: true });
       const making = out.replace(/\.png$/, `.${String(process.pid)}.making.png`);
-      await renderStill({
-        port: await freePort(),
-        composition: { ...composition, props: { ...composition.props, ...inputProps } },
-        serveUrl,
-        inputProps,
-        frame,
-        output: making,
-        imageFormat: "png",
-        scale: DRAFT_SCALE,
-        chromiumOptions,
-        puppeteerInstance: browser,
-        onBrowserLog: (log) => {
-          if (log.text.startsWith(PART_LOG))
-            found.things = (JSON.parse(log.text.slice(PART_LOG.length)) as typeof found).things;
-        },
-      });
+      await onPort((port) =>
+        renderStill({
+          port,
+          composition: { ...composition, props: { ...composition.props, ...inputProps } },
+          serveUrl,
+          inputProps,
+          frame,
+          output: making,
+          imageFormat: "png",
+          scale: DRAFT_SCALE,
+          chromiumOptions,
+          puppeteerInstance: browser,
+          onBrowserLog: (log) => {
+            if (log.text.startsWith(PART_LOG))
+              found.things = (JSON.parse(log.text.slice(PART_LOG.length)) as typeof found).things;
+          },
+        }),
+      );
       if (!sameThings(asked, found.things)) return false;
       renameSync(making, out);
       return true;

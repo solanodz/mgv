@@ -39,7 +39,7 @@ import {
 } from "./layers.js";
 import type { AnsweredNote } from "./notes.js";
 import { copyFaces } from "./page.js";
-import { freePort } from "./port.js";
+import { onPort } from "./port.js";
 import {
   chromiumOptions,
   INSPECT_LOG,
@@ -183,14 +183,16 @@ async function sheet({
   let filmStrip: string;
   let handoffs: string | null = null;
   try {
-    const composition = await selectComposition({
-      port: await freePort(),
-      serveUrl,
-      id: "Code",
-      inputProps,
-      chromiumOptions,
-      puppeteerInstance: browser,
-    });
+    const composition = await onPort((port) =>
+      selectComposition({
+        port,
+        serveUrl,
+        id: "Code",
+        inputProps,
+        chromiumOptions,
+        puppeteerInstance: browser,
+      }),
+    );
     const all = (composition.props as { beats?: CodeBeat[] }).beats ?? [];
     beats = all.filter((b) => b.to > b.from);
     emptied = all.filter((b) => b.to <= b.from).map((b) => b.id);
@@ -249,22 +251,24 @@ async function sheet({
       goOn(signal);
       const seen: { report: InspectReport | null } = { report: null };
       const image = `frame-${String(frame).padStart(4, "0")}.png`;
-      await renderStill({
-        port: await freePort(),
-        composition: { ...composition, props: { ...composition.props, outline } },
-        serveUrl,
-        inputProps: { ...inputProps, outline },
-        frame,
-        output: join(outDir, image),
-        scale: SCALE,
-        chromiumOptions,
-        puppeteerInstance: browser,
-        ...cancelOf(signal),
-        onBrowserLog: (log) => {
-          if (log.text.startsWith(INSPECT_LOG))
-            seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
-        },
-      });
+      await onPort((port) =>
+        renderStill({
+          port,
+          composition: { ...composition, props: { ...composition.props, outline } },
+          serveUrl,
+          inputProps: { ...inputProps, outline },
+          frame,
+          output: join(outDir, image),
+          scale: SCALE,
+          chromiumOptions,
+          puppeteerInstance: browser,
+          ...cancelOf(signal),
+          onBrowserLog: (log) => {
+            if (log.text.startsWith(INSPECT_LOG))
+              seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
+          },
+        }),
+      );
       stills.push({
         frame,
         label,
@@ -519,14 +523,16 @@ export async function codeStrip({
 }): Promise<string> {
   const browser = await openBrowser("chrome", { chromiumOptions, forceDeviceScaleFactor: SCALE });
   try {
-    const composition = await selectComposition({
-      port: await freePort(),
-      serveUrl,
-      id: "Code",
-      inputProps: props,
-      chromiumOptions,
-      puppeteerInstance: browser,
-    });
+    const composition = await onPort((port) =>
+      selectComposition({
+        port,
+        serveUrl,
+        id: "Code",
+        inputProps: props,
+        chromiumOptions,
+        puppeteerInstance: browser,
+      }),
+    );
     const frames = [...new Set(spread(0, composition.durationInFrames, count))];
     await playCode({
       composition,
@@ -613,14 +619,16 @@ export async function codeNotes({
           : [],
       ),
     };
-    const composition = await selectComposition({
-      port: await freePort(),
-      serveUrl,
-      id: "Code",
-      inputProps,
-      chromiumOptions,
-      puppeteerInstance: browser,
-    });
+    const composition = await onPort((port) =>
+      selectComposition({
+        port,
+        serveUrl,
+        id: "Code",
+        inputProps,
+        chromiumOptions,
+        puppeteerInstance: browser,
+      }),
+    );
     const { reports } = await playCode({
       composition,
       serveUrl,
@@ -720,14 +728,16 @@ async function sketches({
         continue;
       }
       const inputProps = { ...w.props, inspect: true };
-      const composition = await selectComposition({
-        port: await freePort(),
-        serveUrl,
-        id: "Code",
-        inputProps,
-        chromiumOptions,
-        puppeteerInstance: browser,
-      });
+      const composition = await onPort((port) =>
+        selectComposition({
+          port,
+          serveUrl,
+          id: "Code",
+          inputProps,
+          chromiumOptions,
+          puppeteerInstance: browser,
+        }),
+      );
       sizes.set(w.id, {
         width: composition.width,
         height: composition.height,
@@ -771,22 +781,24 @@ async function sketches({
       ).filter((f) => f.kind !== "cut")) {
         const seen: { report: InspectReport | null } = { report: null };
         const image = `${w.id}-${String(frame).padStart(4, "0")}.png`;
-        await renderStill({
-          port: await freePort(),
-          composition: { ...composition, props: { ...composition.props, outline } },
-          serveUrl,
-          inputProps: { ...inputProps, outline },
-          frame,
-          output: join(outDir, image),
-          scale: SCALE,
-          chromiumOptions,
-          puppeteerInstance: browser,
-          ...cancelOf(signal),
-          onBrowserLog: (log) => {
-            if (log.text.startsWith(INSPECT_LOG))
-              seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
-          },
-        });
+        await onPort((port) =>
+          renderStill({
+            port,
+            composition: { ...composition, props: { ...composition.props, outline } },
+            serveUrl,
+            inputProps: { ...inputProps, outline },
+            frame,
+            output: join(outDir, image),
+            scale: SCALE,
+            chromiumOptions,
+            puppeteerInstance: browser,
+            ...cancelOf(signal),
+            onBrowserLog: (log) => {
+              if (log.text.startsWith(INSPECT_LOG))
+                seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
+            },
+          }),
+        );
         own.push({
           frame,
           label,
