@@ -64,6 +64,8 @@ export type CodeSheetOptions = {
     apps?: string[];
     /** The person's track, under the bundle's public folder. */
     music?: string;
+    /** Who narrates it, there too. */
+    voice?: string;
   };
   name: string;
   outDir: string;
@@ -352,6 +354,7 @@ async function sheet({
         width: size.width,
         height: size.height,
         seconds,
+        lasts: total / size.fps,
         stills,
         beats,
         draft: film,

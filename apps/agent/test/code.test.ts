@@ -27,8 +27,11 @@ import {
 } from "../src/sketches.ts";
 import {
   approve,
+  askBasics,
+  chooseBasics,
   chooseSketches,
   renderStills,
+  renderVideo,
   paths,
   renderBlockers,
   waitForNotes,
@@ -44,6 +47,8 @@ import {
   type ToolContext,
 } from "../src/tools.ts";
 import { choicePages } from "../src/choice-server.ts";
+import { appsOf } from "../src/publish.ts";
+import { shapesAsked } from "../src/shapes.ts";
 import { saveTranscriptChoice } from "../src/transcript.ts";
 
 process.env.CUTSIDE_SEAL_KEY = join(mkdtempSync(join(tmpdir(), "seal-")), "seal.key");
@@ -676,7 +681,7 @@ describe("a film written as code", () => {
     });
     const track = join(workDir, "track.mp3");
     writeFileSync(track, "a track");
-    await writeCodeFilm(ctx, "acme-film", "acme", FILM, track);
+    await writeCodeFilm(ctx, "acme-film", "acme", FILM, { music: track });
     const p = paths(ctx, "acme-film");
     const code = () => readFileSync(join(p.dir, "film.tsx"), "utf8");
     const music = () =>
@@ -849,12 +854,12 @@ describe("a film written as code", () => {
   it("takes the person's track, and only a file that is there", async () => {
     const { ctx, workDir, ref } = setup();
     await picked(workDir, ref);
-    expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, "/nowhere/track.mp3")).toMatchObject(
-      { error: expect.stringContaining("No track") as string },
-    );
+    expect(
+      await writeCodeFilm(ctx, "acme-film", "acme", FILM, { music: "/nowhere/track.mp3" }),
+    ).toMatchObject({ error: expect.stringContaining("No track") as string });
     const track = join(workDir, "track.mp3");
     writeFileSync(track, "");
-    expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, track)).toMatchObject({
+    expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, { music: track })).toMatchObject({
       saved: true,
     });
     expect(readFileSync(paths(ctx, "acme-film").storyboard, "utf8")).toMatch(
@@ -864,6 +869,31 @@ describe("a film written as code", () => {
     expect(readdirSync(paths(ctx, "acme-film").dir).filter((f) => f.endsWith(".mp3"))).toHaveLength(
       1,
     );
+  });
+
+  it("plays who narrates it, kept by an edit, and says when the person asked for a voice", async () => {
+    const { ctx, workDir, ref } = setup();
+    await picked(workDir, ref);
+    ctx.publicDir = () => Promise.resolve(join(workDir, "public"));
+    const asked = { statement: "A film of what they asked.", language: "English" };
+    await askBasics(ctx, "acme", asked);
+    chooseBasics(ctx, "acme", { places: ["tiktok"], sound: "voice" });
+    await picked(workDir, ref);
+    expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM)).toMatchObject({
+      saved: true,
+      missing: expect.stringContaining("voice") as string,
+    });
+    // Where they said it goes counts from the first draft.
+    expect(appsOf(workDir, "acme-film")).toEqual(["tiktok"]);
+    const voice = join(workDir, "voice.wav");
+    writeFileSync(voice, "someone speaks");
+    const r = await writeCodeFilm(ctx, "acme-film", "acme", FILM, { voice });
+    expect(r).toMatchObject({ saved: true });
+    expect(r).not.toHaveProperty("missing");
+    const saved = () => readFileSync(paths(ctx, "acme-film").storyboard, "utf8");
+    expect(saved()).toMatch(/voice-[0-9a-f]{16}\.wav/);
+    await editCodeFilm(ctx, "acme-film", "acme", [{ find: "Save both.", replace: "Save time." }]);
+    expect(saved()).toMatch(/voice-[0-9a-f]{16}\.wav/);
   });
 
   it("leads back to the steps the person answered, each as they sent it", async () => {
@@ -929,7 +959,7 @@ describe("a film written as code", () => {
       ctx.publicDir = () => Promise.resolve(join(workDir, "public"));
       const track = join(workDir, "track.mp3");
       writeFileSync(track, "a song");
-      expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, track)).toMatchObject({
+      expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, { music: track })).toMatchObject({
         saved: true,
       });
       ctx.renderStills = () =>
@@ -976,11 +1006,27 @@ describe("a film written as code", () => {
       expect(renderBlockers(ctx, "acme-film")).toEqual([expect.stringContaining("music")]);
       rmSync(own);
       expect(renderBlockers(ctx, "acme-film")).toEqual([expect.stringContaining("music")]);
-      expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, track)).toMatchObject({
+      expect(await writeCodeFilm(ctx, "acme-film", "acme", FILM, { music: track })).toMatchObject({
         saved: true,
       });
       // Another track is another film: it is looked at and approved again.
       expect(renderBlockers(ctx, "acme-film").length).toBeGreaterThan(0);
+    });
+
+    it("goes on to the other shapes the person said they need, once it is approved", async () => {
+      const { ctx, workDir } = await written();
+      await askBasics(ctx, "acme", { statement: "A film of Acme.", language: "English" });
+      chooseBasics(ctx, "acme", { places: ["video", "feed"], tone: [] });
+      expect(renderBlockers(ctx, "acme-film")).toEqual([]);
+      ctx.renderVideo = (_file, out) => {
+        writeFileSync(out, "the film");
+        return Promise.resolve();
+      };
+      expect(await renderVideo(ctx, "acme-film")).toMatchObject({
+        rendered: true,
+        next: expect.stringContaining("other shape they need") as string,
+      });
+      expect(shapesAsked(workDir, "acme-film")).toMatchObject([{ shape: "1:1" }]);
     });
 
     it("waits to be written again: another angle, story or pick", async () => {

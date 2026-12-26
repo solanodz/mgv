@@ -14,6 +14,12 @@ const steps: Step[] = [
   },
   {
     who: "person",
+    title: "You say what you need",
+    does: "Where you publish it, how long it is, how it sounds, who it is for. One question at a time.",
+    href: "/docs/message",
+  },
+  {
+    who: "person",
     title: "You pick what the film says",
     does: "From two or three readings of your page, each in one sentence you can rewrite.",
     href: "/docs/message",

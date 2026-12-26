@@ -6,7 +6,7 @@ import { baseCss, esc } from "./page.js";
 import { toolCss } from "./tool-css.js";
 
 /** The decisions of a film, in their order; the draft and its notes come after them. */
-export const STEPS = ["Message", "Material", "Story", "Motion", "Draft"] as const;
+export const STEPS = ["Start", "Message", "Material", "Story", "Motion", "Draft"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** Where the person is among the decisions: the same line on every page, the draft's too. */
@@ -232,7 +232,7 @@ const shared = `${liveScript}${stepsScript}
         box.hidden = had === null || agent.isSent || !later.length || !page.state().ready || same();
         if (box.hidden) return;
         // The message doesn't change what they picked of the page.
-        const kept = [...STEPS.slice(0, at), ...(at === 0 ? later.filter((s) => s === "Material") : [])], redone = later.filter((s) => !kept.includes(s));
+        const kept = [...STEPS.slice(0, at).filter((s) => s !== "Start" || reached.includes("start")), ...(step === "message" ? later.filter((s) => s === "Material") : [])], redone = later.filter((s) => !kept.includes(s));
         const line = (s, cls, says) => { const li = el("li", cls, s); li.append(el("span", "", says)); return li; };
         box.querySelector("ul").replaceChildren(...(kept.length ? [line(kept.join(", "), "kept", "Stays")] : []), ...redone.map((s) => line(s, "", "Made again")));
         box.querySelector("p").textContent = redone.includes("Draft") ? "The draft you have stays until the new one is ready." : "Nothing changes until you send it.";

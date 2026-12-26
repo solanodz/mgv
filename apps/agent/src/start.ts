@@ -21,7 +21,13 @@ export const Look = z.strictObject({
 export type Look = z.infer<typeof Look>;
 
 /** What was asked, kept next to the film's material. */
-export type Start = { goal: Goal; asked: string; at: string };
+export type Start = {
+  goal: Goal;
+  asked: string;
+  at: string;
+  /** The person answers the basics before anything else: not so in a film from before they were asked. */
+  asks?: true;
+};
 
 const file = (dir: string) => join(dir, "start.json");
 
@@ -35,8 +41,13 @@ export function startOf(dir: string): Start | null {
   }
 }
 
-export function saveStart(dir: string, goal: Goal, asked: string): Start {
-  const start = { goal, asked, at: new Date().toISOString() };
+export function saveStart(dir: string, goal: Goal, asked: string, asks = false): Start {
+  const start: Start = {
+    goal,
+    asked,
+    at: new Date().toISOString(),
+    ...(asks ? { asks } : {}),
+  };
   mkdirSync(dir, { recursive: true });
   writeWhole(file(dir), JSON.stringify(start, null, 2) + "\n");
   return start;

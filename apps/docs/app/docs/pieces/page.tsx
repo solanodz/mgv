@@ -78,7 +78,7 @@ const decided: Piece[] = [
   {
     make: "story",
     name: "The story",
-    does: "Two storyboards of four to six beats. Keep one, then move, remove or rewrite its beats.",
+    does: "Two storyboards of four to six beats, more in a longer film. Keep one, then move, remove or rewrite its beats.",
     href: "/docs/story",
     more: "Its story",
   },

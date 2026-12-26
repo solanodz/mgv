@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { AngleChoice, Angles } from "./angles.ts";
+import { BasicsChoice, Understood } from "./basics.ts";
 import { Edit } from "./edits.ts";
 import { SketchChange } from "./sketches.ts";
 import { Fits, MaterialChoice } from "./material.ts";
@@ -53,6 +54,8 @@ import {
   VIDEO_NAME,
   readComponent,
   type Person,
+  askBasics,
+  chooseBasics,
   type ToolContext,
 } from "./tools.ts";
 import type { Doing } from "./choice-server.ts";
@@ -73,16 +76,18 @@ If their words could mean either goal, or you can't tell which file or page they
 
 Then start_film, with their request word for word. It says what it understood, for you to tell them so they can correct it, and "next" in every answer says the step that follows for this film: go by it.
 
-An edit goes: start_film, look_at_video, write_brief, propose_story (one plan of their video, moment by moment), get_film_craft and propose_sketches, write_film_code, render_stills, wait_for_notes. There are no readings to pick and no material page: what it says is what they asked. Their video plays whole and in its order, unless they asked for something else.
+Right after start_film, every film: ask_basics, before anything is proposed. It asks the person on a page, one question at a time, what the film has to go by: where they will publish it, how long it is, how it is heard, its music and language, for whom, how it feels, what can't be left out and what they don't want. You give it what you understood, so they only correct it, and say in said what they had already told you. Then call wait_for_choice with step "basics"; an answer in the chat goes to choose_basics. Ask none of that in the chat, and go by it to the end: each next repeats what counts for that step. If they change their mind later, choose_basics again with only that.
+
+An edit goes: start_film, look_at_video, ask_basics, write_brief, propose_story (one plan of their video, moment by moment), get_film_craft and propose_sketches, write_film_code, render_stills, wait_for_notes. There are no readings to pick and no material page: what it says is what they asked. Their video plays whole and in its order, unless they asked for something else, there or on that page.
 
 A film goes through these steps. With no page, step 5 is skipped, and where a step says the page's words, it is what the person said and gave:
 1. start_film, with the page's URL if they named one, and their videos and pictures if they gave any. With a page, read the guide it returns.
-2. Look at what it returns: the board and the components' pictures of a page, each video with look_at_video, each picture.
+2. Look at what it returns: the board and the components' pictures of a page, each video with look_at_video, each picture. Then ask_basics.
 3. Read the brand and propose_angles: two or three readings of what the film says, each one sentence (its message, to whom, what the viewer remembers) with the page's own words it stands on, different enough to be different films. It makes a page for the person: they pick one, rewrite its sentence if they want, and press Send. Call wait_for_choice with step "angle" right away; if they answer in the chat, record it with choose_angle. Nothing is drawn before they pick.
 4. write_brief, carrying the angle they picked: its message and audience as they are, what the viewer remembers first in attention, then the promise, the tone and the evidence from the page.
 5. show_material: everything the page has that a film can show (its components, the graphics and videos it moves, its pictures) on a page for the person, first the few you say go with the message (fits), who picks what the film is made of and presses Send. Call wait_for_choice with step "material"; an answer in the chat goes to choose_material. Nothing they didn't pick goes in.
-6. propose_story: two storyboards of four to six beats that differ in what the viewer watches. Each beat is one thing the viewer watches, made of the material the person picked or the page's words, with its role (hook, product, proof, payoff) and the part of the angle it carries. The person picks one on its page and makes it theirs (moves beats, removes them, rewrites them) and presses Send: call wait_for_choice with step "story"; an answer in the chat goes to choose_story. Only the components the story puts on screen are animated after.
-7. get_film_craft: how a film is written here, as motion graphics in code. read_component for each component the story puts on screen, look_at_video for each video. Then propose_sketches: every beat of the person's story, in its order, in two or three ways that differ in what happens, each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. It compiles them, plays them, checks their frames, and makes one page for the person, each sketch playing.
+6. propose_story: two storyboards of four to six beats (more in a longer film: next says how many) that differ in what the viewer watches. Each beat is one thing the viewer watches, made of the material the person picked or the page's words, with its role (hook, product, proof, payoff) and the part of the angle it carries. The person picks one on its page and makes it theirs (moves beats, removes them, rewrites them) and presses Send: call wait_for_choice with step "story"; an answer in the chat goes to choose_story. Only the components the story puts on screen are animated after.
+7. get_film_craft: how a film is written here, as motion graphics in code. read_component for each component the story puts on screen, look_at_video for each video. Then propose_sketches: every beat of the person's story, in its order, in two or three ways that differ in what happens (one is enough in a story of more than six beats), each a small film.tsx of a few seconds made of that beat's own material and ending the way it hands on; and two or three endings. It compiles them, plays them, checks their frames, and makes one page for the person, each sketch playing.
 8. The person picks one sketch in every row, says what they would change, and presses Send: call wait_for_choice with step "sketches" right away. If they answer in the chat, record it with choose_sketches. Never choose for them.
 9. write_film_code: one film.tsx, the sketches they picked in their order, then the ending, each beat handing on to the next without a cut, and the changes they asked for. Fix what it refuses (compile errors come with their line). From then on, change it with edits, only the pieces that change; the same goes for a sketch, with changes.
 10. render_stills. It plays the film, measures it and renders it as a draft. Fix the findings, and look at the film and its handoffs as pictures of frames to fix what no check sees. Once it is clean, its Look page is ready for the person.
@@ -91,11 +96,9 @@ A film goes through these steps. With no page, step 5 is skipped, and where a st
 
 A video of the person's (someone explaining the service, the product in use) goes in with start_film, or with add_video when they give it later; a picture, with add_image. separate_video takes any video of the material apart into the people and things in it and what is behind them: the film can then put words or graphics behind a person, or move them and the background at different depths, for as long as that lasts; the rest of the time the video plays whole. When someone talks in it, transcribe it yourself and give the words with add_transcript, any time before the sketches: the person corrects them, picks how the captions look, and strikes what they want cut out of the video itself.
 
-A vertical film can keep its words out of what Instagram, TikTok or YouTube Shorts puts over it. The person chooses it on the draft's page, or not at all; when they say in the chat where they will publish it, record it with choose_publish. Never choose it for them.
+A vertical film can keep its words out of what Instagram, TikTok or YouTube Shorts puts over it. They say it before starting, with ask_basics, and can change it on the draft's page; when they say in the chat where they will publish it, record it with choose_publish. Never choose it for them.
 
-The person works in one tab of their browser. What you propose and each draft stay unseen until you call wait_for_choice or wait_for_notes: then that same tab goes to it. So look at what you made and fix it first, as many times as it takes, and wait only when it is ready to be seen. After they send, the page tells them what you are doing until the next one comes up: don't ask them to open or reload anything.
-
-Before you start, ask the person what they have not said yet, all in one message: how long the film should be (around 30 seconds unless they say), which format they want (16:9 unless they say), and whether they have a music track of their own. For an edit, don't ask length or format: it keeps those of their video.`;
+The person works in one tab of their browser. What you propose and each draft stay unseen until you call wait_for_choice or wait_for_notes: then that same tab goes to it. So look at what you made and fix it first, as many times as it takes, and wait only when it is ready to be seen. After they send, the page tells them what you are doing until the next one comes up: don't ask them to open or reload anything.`;
 
 const reply = (value: unknown) => ({
   // Compact: an agent's client caps what it shows from one call, and indentation counts.
@@ -363,10 +366,30 @@ export function createServer(ctx: ToolContext): McpServer {
   );
 
   server.registerTool(
+    "ask_basics",
+    {
+      description:
+        'Right after start_film, for every film, before anything is proposed: asks the person what it has to go by, on a page with one question at a time. You give what you understood of their request, as the answers it starts from: they correct them and press Start. Then call wait_for_choice with step "basics". Put in said only what they themself told you: those aren\'t asked, only shown at the end. Never leave out a guess you can make, and never say you know what you guessed. Asking again starts over: to change one answer they gave in the chat, use choose_basics.',
+      inputSchema: { reference: extraction, understood: Understood },
+    },
+    async ({ reference, understood }) => reply(await askBasics(ctx, reference, understood)),
+  );
+
+  server.registerTool(
+    "choose_basics",
+    {
+      description:
+        "Records what the person answered in the chat to the questions of ask_basics, or what they changed since: only the fields they spoke of, the rest stays. If they say it is right as it is, send choice empty. Only with their answer, never your own: when they answer on the page, wait_for_choice returns it instead. What had been made from another answer is dropped, and next says from where to go on.",
+      inputSchema: { reference: extraction, choice: BasicsChoice },
+    },
+    ({ reference, choice }) => reply(chooseBasics(ctx, reference, choice)),
+  );
+
+  server.registerTool(
     "propose_angles",
     {
       description:
-        "For a film, not an edit. Right after start_film, before anything is drawn: two or three readings of what the film says, each one sentence of yours (its message, to whom, the one thing the viewer remembers) with two or three of the page's own words it stands on (with no page: what the person said, or what is seen in what they gave). They must be different films, not one reading in other words. Quotes the page doesn't have are refused. Makes a page for the person to pick one, and rewrite its sentence if they want; then call wait_for_choice with step \"angle\". Proposing again replaces them and drops what was picked.",
+        "For a film, not an edit. After ask_basics is answered, before anything is drawn: two or three readings of what the film says, each one sentence of yours (its message, to whom, the one thing the viewer remembers) with two or three of the page's own words it stands on (with no page: what the person said, or what is seen in what they gave). They must be different films, not one reading in other words. Quotes the page doesn't have are refused. Makes a page for the person to pick one, and rewrite its sentence if they want; then call wait_for_choice with step \"angle\". Proposing again replaces them and drops what was picked.",
       inputSchema: {
         reference: z
           .string()
@@ -423,7 +446,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "propose_story",
     {
       description:
-        "After the brief, before any motion: two storyboards of four to six beats that differ in what the viewer watches; for an edit, one, with their video in its beats. Each beat says what the viewer watches in one line, its role (hook, product, proof, payoff), the part of the angle it carries, and the page's own material on screen: what the person picked with show_material (components, images, videos), all of it, and the page's words. A beat may hand on one of its components or moving graphics that the next beat shows too (handsOn): it stays on screen from one beat into the next, and the film carries it across. Material they didn't pick is refused; each storyboard lands what the viewer remembers and shows the product. Makes a page for the person to pick one and edit it; then call wait_for_choice with step \"story\". Proposing again replaces them and drops the proposal.",
+        "After the brief, before any motion: two storyboards of four to six beats, or as many as next says for the length they asked, that differ in what the viewer watches; for an edit, one, with their video in its beats. Each beat says what the viewer watches in one line, its role (hook, product, proof, payoff), the part of the angle it carries, and the page's own material on screen: what the person picked with show_material (components, images, videos), all of it, and the page's words. A beat may hand on one of its components or moving graphics that the next beat shows too (handsOn): it stays on screen from one beat into the next, and the film carries it across. Material they didn't pick is refused; each storyboard lands what the viewer remembers and shows the product. Makes a page for the person to pick one and edit it; then call wait_for_choice with step \"story\". Proposing again replaces them and drops the proposal.",
       inputSchema: {
         reference: z
           .string()
@@ -452,7 +475,7 @@ export function createServer(ctx: ToolContext): McpServer {
     "write_brief",
     {
       description:
-        "Saves what the film has to say, before anything is told or drawn. For an edit, it comes right after start_film: what they asked, whom it is for, and the moments that matter. For a film, after the person picked its angle: its message and audience are the angle's, and what the viewer remembers leads its attention. Then what it tells its visitor, to whom, what it promises, in what tone, with the page's own words as evidence, and what the film must make the viewer notice. Read it from the digest's reading, feel and content. With a page, evidence that isn't its words is refused. Answers with how the brief's tones move, and comes back with every later answer. Nothing is proposed or written for a page without its brief. Writing it again replaces it.",
+        "Saves what the film has to say, before anything is told or drawn. For an edit, it comes right after ask_basics is answered: what they asked, whom it is for, and the moments that matter. For a film, after the person picked its angle: its message and audience are the angle's, and what the viewer remembers leads its attention. Then what it tells its visitor, to whom, what it promises, in what tone, with the page's own words as evidence, and what the film must make the viewer notice. Read it from the digest's reading, feel and content. With a page, evidence that isn't its words is refused. Answers with how the brief's tones move, and comes back with every later answer. Nothing is proposed or written for a page without its brief. Writing it again replaces it.",
       inputSchema: {
         reference: z
           .string()
@@ -570,14 +593,24 @@ export function createServer(ctx: ToolContext): McpServer {
     "wait_for_choice",
     {
       description:
-        'Right after propose_angles (step "angle"), show_material (step "material"), add_transcript (step "transcript"), propose_story (step "story"), propose_sketches (step "sketches"), propose_motion (step "film", the default), propose_ending (step "ending") or redo_beat (step "redo"): brings its page up in the tab the person works in, and waits for them to pick on the page and press Send. For a story it returns the storyboard as they kept it, to propose from. For sketches it returns the one they picked in every row and the ending, each with its source, to write the film from. For an angle it returns the one they picked, in their words if they rewrote it, to write the brief from. For the material it returns what they picked for the film, to tell the story with. For a film it returns the way they picked for each beat, in full, and what they asked to change, to propose the endings from. For an ending it returns the one they picked, the last scene of the film. For a beat redone it returns the way of every beat, with the new one. It comes from the page, sealed, so it is theirs. Returns at once if a choice is already recorded. After about ten minutes without one it returns waiting: call it again, or, if they answered in the chat, record that with choose.',
+        'Right after ask_basics (step "basics"), propose_angles (step "angle"), show_material (step "material"), add_transcript (step "transcript"), propose_story (step "story"), propose_sketches (step "sketches"), propose_motion (step "film", the default), propose_ending (step "ending") or redo_beat (step "redo"): brings its page up in the tab the person works in, and waits for them to pick on the page and press Send. For a story it returns the storyboard as they kept it, to propose from. For sketches it returns the one they picked in every row and the ending, each with its source, to write the film from. For the basics it returns their answers, which the film goes by. For an angle it returns the one they picked, in their words if they rewrote it, to write the brief from. For the material it returns what they picked for the film, to tell the story with. For a film it returns the way they picked for each beat, in full, and what they asked to change, to propose the endings from. For an ending it returns the one they picked, the last scene of the film. For a beat redone it returns the way of every beat, with the new one. It comes from the page, sealed, so it is theirs. Returns at once if a choice is already recorded. After about ten minutes without one it returns waiting: call it again, or, if they answered in the chat, record that with choose.',
       inputSchema: {
         reference: extraction,
         step: z
-          .enum(["angle", "material", "transcript", "story", "sketches", "film", "ending", "redo"])
+          .enum([
+            "basics",
+            "angle",
+            "material",
+            "transcript",
+            "story",
+            "sketches",
+            "film",
+            "ending",
+            "redo",
+          ])
           .default("film")
           .describe(
-            'What the person is picking: "angle" after propose_angles, "material" after show_material, "transcript" after add_transcript, "story" after propose_story, "sketches" after propose_sketches, "film" after propose_motion, "ending" after propose_ending, "redo" after redo_beat.',
+            'What the person is picking: "basics" after ask_basics, "angle" after propose_angles, "material" after show_material, "transcript" after add_transcript, "story" after propose_story, "sketches" after propose_sketches, "film" after propose_motion, "ending" after propose_ending, "redo" after redo_beat.',
           ),
       },
     },
@@ -876,7 +909,7 @@ export function createServer(ctx: ToolContext): McpServer {
           .max(60)
           .optional()
           .describe(
-            "Instead of code, for a film already written: the pieces of film.tsx that change, made in order. All of them or none. Its music stays.",
+            "Instead of code, for a film already written: the pieces of film.tsx that change, made in order. All of them or none. Its music and its voice stay.",
           ),
         music: z
           .string()
@@ -884,13 +917,19 @@ export function createServer(ctx: ToolContext): McpServer {
           .describe(
             "A track the person gave you, by its full path: their own music or one they licensed. It plays under the film, faded in and out. Never choose or download music yourself.",
           ),
+        voice: z
+          .string()
+          .optional()
+          .describe(
+            "Who narrates the film, when the person asked for a voice: the recording's full path, theirs or one you made with your own tools. It plays from the first frame, as long as the film: time the film to it, and leave the silence where nothing is said in the recording. The music goes down under it.",
+          ),
       },
     },
-    async ({ name, reference, code, edits, music }) => {
+    async ({ name, reference, code, edits, music, voice }) => {
       if (code !== undefined && edits === undefined)
-        return reply(await writeCodeFilm(ctx, name, reference, code, music));
+        return reply(await writeCodeFilm(ctx, name, reference, code, { music, voice }));
       if (edits !== undefined && code === undefined)
-        return reply(await editCodeFilm(ctx, name, reference, edits, music));
+        return reply(await editCodeFilm(ctx, name, reference, edits, { music, voice }));
       return reply({
         error: "Give code, the whole film, or edits, the pieces that change. One of the two.",
       });

@@ -44,5 +44,17 @@ export function appsOf(workDir: string, name: string): PublishAppId[] {
   }
 }
 
+/** When they last said it for this film, by the clock; null when they never did. */
+export function appsSaidAt(workDir: string, name: string): string | null {
+  const file = appsFile(workDir, name);
+  if (!existsSync(file)) return null;
+  try {
+    const { seal: mark, ...kept } = JSON.parse(readFileSync(file, "utf8")) as Kept;
+    return sealed(statement(name, kept), mark) ? kept.at : null;
+  } catch {
+    return null;
+  }
+}
+
 export const appNames = (apps: readonly string[]): string[] =>
   knownApps(apps).map((id) => publishApps[id].name);

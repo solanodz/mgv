@@ -140,6 +140,15 @@ async function drive(client: Client, url: string) {
     { name: reference, goal: "film", asked: `Make a film from ${url}`, url },
     "started",
   );
+  await call(
+    "ask_basics",
+    {
+      reference,
+      understood: { statement: "A film of the lake's boats.", language: "English", length: "auto" },
+    },
+    "proposed",
+  );
+  await call("choose_basics", { reference, choice: {} }, "chosen");
   // A PNG says its height in its first bytes.
   const picture = readFileSync(join(home, "videos", ".references", reference, "board.png"));
   if (picture.readUInt32BE(20) <= TALLEST)

@@ -7,7 +7,9 @@ import { sizeOf } from "../src/picture-size.ts";
 import { namesPage } from "../src/start.ts";
 import {
   addImage,
+  askBasics,
   chooseAngle,
+  chooseBasics,
   chooseMaterial,
   chooseStory,
   getReference,
@@ -93,6 +95,13 @@ const beat = (id: string, material: unknown[], carries = "message", role = "hook
   material,
 });
 
+/** The person says what was understood is right, or changes what is given. */
+const answer = async (ctx: ToolContext, name: string, choice: object = {}, understood = {}) => {
+  const asked = { statement: "A film of what they asked.", language: "English", ...understood };
+  expect(await askBasics(ctx, name, asked)).toMatchObject({ proposed: true });
+  return chooseBasics(ctx, name, choice) as { chosen: boolean; next: string };
+};
+
 describe("what the person asked for", () => {
   it("names a page by its address or its site, and never Cutside's by naming the tool", () => {
     expect(namesPage("a film from https://www.acme.com/pricing", "https://acme.com")).toBe(true);
@@ -143,7 +152,8 @@ describe("an edit of their video", () => {
     })) as { media: { videos: { src: string }[] }; format: string; next: string };
     expect(started).toMatchObject({ started: true, goal: "edit", page: null });
     expect(started.format).toContain("1080x1920");
-    expect(started.next).toContain("write_brief");
+    expect(started.next).toContain("ask_basics");
+    expect((await answer(ctx, "mate")).next).toContain("write_brief");
     const src = started.media.videos[0]?.src ?? "";
 
     expect(await proposeAngles(ctx, "mate", [])).toMatchObject({ proposed: false });
@@ -189,7 +199,8 @@ describe("a film with no page", () => {
       images: [{ path: picture, label: "The shop" }],
     })) as { media: { images: { src: string; size: string }[] }; next: string };
     expect(started.media.images[0]).toMatchObject({ size: "800x600" });
-    expect(started.next).toContain("propose_angles");
+    expect(started.next).toContain("ask_basics");
+    expect((await answer(ctx, "shop")).next).toContain("propose_angles");
     const src = started.media.images[0]?.src ?? "";
     const angle = (id: string) => ({
       id,
@@ -252,6 +263,7 @@ describe("a film with no page", () => {
     const r = await readPage(ctx, "boats", "https://lakeside.com", "use lakeside.com too");
     expect(r).not.toHaveProperty("error");
     expect(read).toEqual(["https://lakeside.com"]);
+    await answer(ctx, "boats");
     // Now there is a page to pick from.
     expect(skippedSteps(ctx, "story", "boats")).toEqual([]);
     expect(JSON.stringify(chooseMaterial(ctx, "boats", { picked: [] }))).toContain("error");
@@ -269,6 +281,7 @@ describe("a film from a page and what they gave", () => {
       images: [{ path: picture }],
     });
     expect(r).toMatchObject({ started: true, url: "https://lakeside.com" });
+    await answer(ctx, "lakeside");
     const angle = (id: string, quote: string) => ({
       id,
       message: `Boats for everyone, ${id}.`,

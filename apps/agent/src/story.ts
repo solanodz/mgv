@@ -8,6 +8,7 @@ import { normText } from "@repo/schema";
 import { z } from "zod";
 import type { Angle } from "./angles.ts";
 import { seal, sealed } from "./seal.ts";
+import { MOST_BEATS } from "./basics.ts";
 import { writeWhole } from "./files.ts";
 
 const line = (min: number, max: number) => z.string().trim().min(min).max(max);
@@ -91,8 +92,10 @@ export const Storyboard = z.strictObject({
   beats: z
     .array(Beat)
     .min(1)
-    .max(6)
-    .describe("Four to six beats, in the order they play. For an edit of a video, one to six."),
+    .max(MOST_BEATS)
+    .describe(
+      "Four to six beats, in the order they play; as many as next says when the person asked for a length. For an edit of a video, from one.",
+    ),
 });
 export type Storyboard = z.infer<typeof Storyboard>;
 
@@ -116,7 +119,7 @@ export const StoryChoice = z.strictObject({
       }),
     )
     .min(1)
-    .max(6)
+    .max(MOST_BEATS)
     .describe("The beats they kept, in the order they want them. Leaving one out deletes it."),
 });
 export type StoryChoice = z.infer<typeof StoryChoice>;
@@ -137,6 +140,8 @@ type Errors = { path: string; message: string }[];
 
 /** What a storyboard can be made of: the extraction's components, files and words. */
 export type PageMaterial = {
+  /** The fewest beats that hold the length they asked for: four, when they asked for none. */
+  least?: number;
   components: string[];
   files: string[];
   /** Its words; null for a film with no page, whose words the person reads on the story itself. */
@@ -183,8 +188,12 @@ export function checkStories(
     errors.push({ path: "", message: "Two storyboards, for the person to pick one." });
   r.data.forEach((s, i) => {
     const at = String(i);
-    if (!page.edit && s.beats.length < 4)
-      errors.push({ path: `${at}.beats`, message: `"${s.id}" needs four beats at least.` });
+    const least = page.least ?? 4;
+    if (!page.edit && s.beats.length < least)
+      errors.push({
+        path: `${at}.beats`,
+        message: `"${s.id}" needs ${String(least)} beats at least.`,
+      });
     s.beats.forEach((b, j) => {
       const p = `${at}.beats.${String(j)}`;
       if (s.beats.findIndex((x) => x.id === b.id) < j)

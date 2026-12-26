@@ -14,6 +14,7 @@ import { weightRange } from "../src/font-axes.js";
 import { codeFrames, heldFindings, INSPECT_LOG } from "../src/index.js";
 import { looksOf } from "../src/code-play.js";
 import { anglesPage } from "../src/angles.js";
+import { basicsPage } from "../src/basics.js";
 import { storyPage } from "../src/story.js";
 import { lookPage, type LookInput } from "../src/look.js";
 import { stripScenes } from "../src/scenes-strip.js";
@@ -382,6 +383,35 @@ describe("the proposal page", () => {
   });
 });
 
+describe("the page before a film", () => {
+  const page = (over = {}) =>
+    basicsPage({
+      name: "example",
+      edit: false,
+      own: null,
+      start: { statement: "</script><b>", places: [], length: "auto", language: "English" },
+      said: ["length"],
+      made: ["Your page"],
+      line: "Boats",
+      ground: "#fff",
+      ink: "#000",
+      faces: false,
+      ...over,
+    });
+  it("asks one question at a time, and can be sent to the agent", () => {
+    const html = page();
+    expect(html).toContain("Where will you publish it?");
+    expect(html).toContain('fetch("choice"');
+    expect(html).toContain('"said":["length"]');
+    // What the person wrote can't close the page's script.
+    expect(html.match(/<\/script>/g)).toHaveLength(1);
+  });
+  it("has a script that a browser can read", () => {
+    const script = /<script>([\s\S]*)<\/script>/.exec(page())?.[1] ?? "";
+    expect(() => new Script(script)).not.toThrow();
+  });
+});
+
 describe("the angle page", () => {
   const angle = (id: string, message: string) => ({
     id,
@@ -407,7 +437,7 @@ describe("the angle page", () => {
     expect(html).toContain('fetch("choice"');
     // The table every decision shares with the draft's notes: its step, its side and its Send.
     expect(html).toContain(
-      '<li data-step="message" aria-current="step" data-of="1 of 5">Message</li><li data-step="material">Material</li>',
+      '<li data-step="message" aria-current="step" data-of="2 of 6">Message</li><li data-step="material">Material</li>',
     );
     expect(html).toContain('<aside class="notes"');
     expect(html).toContain('<button class="key main send" disabled>Send</button>');
