@@ -324,8 +324,14 @@ func whole(_ mask: Mask) -> Mask {
 }
 
 /// What stands out inside a box, looked at up close: how something that doesn't stand out on the
-/// whole frame is told from what is around it. Nobody's body is part of it.
-func closeUp(_ frame: [UInt8], _ at: [Double], people: Mask) -> Mask? {
+/// whole frame is told from what is around it. Nobody's body is part of it, but the model for
+/// people takes a cup or a bottle for somebody: when it was `pointed` at, what stands whole inside
+/// its box is the thing, and what comes in over the box's edge is who reaches for it. The `first`
+/// time, what fills the middle of the box is the thing too, whoever touches it. `own` is
+/// what is the thing whatever that model says.
+func closeUp(_ frame: [UInt8], _ at: [Double], people: Mask, pointed: Bool, first: Bool)
+  -> (mask: Mask, own: Mask?)?
+{
   let x = max(0, Int(at[0] * Double(W)))
   let y = max(0, Int(at[1] * Double(H)))
   let w = min(W - x, Int(at[2] * Double(W)))
@@ -336,8 +342,26 @@ func closeUp(_ frame: [UInt8], _ at: [Double], people: Mask) -> Mask? {
   try? handler.perform([standing])
   guard let seen = standing.results?.first else { return nil }
   var mask = Mask(repeating: 0, count: N)
+  var own: Mask?
   let firm = levels(0.3, 0.8)
   var any = false
+  // How much of the box's edge a part crosses. The frame's own edge cuts anything.
+  func crossed(_ part: Mask) -> Double {
+    var (n, on) = (0, 0)
+    func count(_ i: Int, _ j: Int) {
+      n += 1
+      if part[j * w + i] > 127 { on += 1 }
+    }
+    for j in 0..<h {
+      if x > 0 { count(0, j) }
+      if x + w < W { count(w - 1, j) }
+    }
+    for i in 0..<w {
+      if y > 0 { count(i, 0) }
+      if y + h < H { count(i, h - 1) }
+    }
+    return n == 0 ? 1 : Double(on) / Double(n)
+  }
   for m in instances(seen, handler) {
     let part = bytes(m, w, h).map { firm[Int($0)] }
     var (n, body) = (0, 0)
@@ -347,8 +371,23 @@ func closeUp(_ frame: [UInt8], _ at: [Double], people: Mask) -> Mask? {
         if people[(y + j) * W + x + i] > 127 { body += 1 }
       }
     }
+    if n == 0 { continue }
+    let edge = pointed && Double(n) > 0.05 * Double(w * h) ? crossed(part) : 1
+    let middle = part[h / 2 * w + w / 2] > 127
+    if edge < 0.01 || (first && middle && edge < 0.2 && Double(body) / Double(n) > 0.5) {
+      any = true
+      if own == nil { own = Mask(repeating: 0, count: N) }
+      for j in 0..<h {
+        for i in 0..<w {
+          let p = (y + j) * W + x + i
+          mask[p] = max(mask[p], part[j * w + i])
+          own![p] = max(own![p], part[j * w + i])
+        }
+      }
+      continue
+    }
     // Someone reaching into the box isn't the thing in it.
-    if n == 0 || Double(body) / Double(n) > 0.5 { continue }
+    if Double(body) / Double(n) > 0.5 { continue }
     any = true
     for j in 0..<h {
       for i in 0..<w {
@@ -357,7 +396,7 @@ func closeUp(_ frame: [UInt8], _ at: [Double], people: Mask) -> Mask? {
       }
     }
   }
-  return any ? mask : nil
+  return any ? (mask, own) : nil
 }
 
 /// Pixel by pixel, what most of the looks say.
@@ -392,6 +431,8 @@ struct Followed {
   var off: (x: Double, y: Double)?
   var known: Mask?
   var light: Mask?
+  /// How bright each place was when nobody was last in front of it.
+  var clear: Mask?
 
   init(_ region: [Double]) { self.region = region }
 }
@@ -401,6 +442,36 @@ struct Waiting {
   let frame: [UInt8]
   let light: Mask
   var layers: [Mask?]
+}
+
+/// What was nobody's, where, for how long and how bright, for `arrived`.
+struct Free {
+  var light = Mask(repeating: 0, count: N)
+  var since = [UInt8](repeating: 0, count: N)
+  var held = [UInt8](repeating: 0, count: N)
+}
+
+/// Nobody arrives without the picture changing: a piece of the table that comes along with a hand,
+/// where nothing moved since it was last nobody's, isn't theirs. Only what was nobody's for a
+/// while, and only for as long: someone the model took that long to see is somebody all the same.
+func arrived(_ mask: Mask, _ now: Mask, _ free: inout Free) -> Mask {
+  var out = mask
+  var moved = Mask(repeating: 0, count: N)
+  for p in 0..<N where mask[p] >= 26 && abs(Int(now[p]) - Int(free.light[p])) > 5 { moved[p] = 255 }
+  // A sleeve can be as bright as the wall behind it: what moved beside it says it came.
+  moved = around(moved, max(3, W / 60))
+  for p in 0..<N {
+    if mask[p] < 26 {
+      (free.light[p], free.held[p]) = (now[p], 0)
+      if free.since[p] < 255 { free.since[p] += 1 }
+    } else if free.since[p] >= UInt8(LOST), free.held[p] < UInt8(LOST), moved[p] == 0 {
+      free.held[p] += 1
+      out[p] = 0
+    } else {
+      free.since[p] = 0
+    }
+  }
+  return out
 }
 
 /// Whether the video cuts to another shot between two frames: most of the picture is another.
@@ -460,11 +531,32 @@ func agreed(_ window: [Waiting], _ at: Int, _ s: Int) -> Mask? {
 
 /// Where a thing is on the next frame, or nil when it isn't there.
 func follow(
-  _ it: inout Followed, _ frame: [UInt8], light now: Mask, people: Mask, seen: Mask? = nil
+  _ it: inout Followed, _ frame: [UInt8], light now: Mask, people: Mask, pointed: Bool,
+  seen: Mask? = nil
 ) -> Found? {
   var looks = [seen].compactMap { $0 }
+  var people = people
+  // The model for people changes its mind from one frame to the next about a cup it takes for
+  // somebody. Who really comes in front of it changes the picture there, however slowly.
+  if pointed {
+    var clear = it.clear ?? now
+    if let was = it.known {
+      for p in 0..<N where people[p] > 0 && was[p] > 127 && abs(Int(now[p]) - Int(clear[p])) <= 12 {
+        people[p] = 0
+      }
+    }
+    for p in 0..<N where people[p] == 0 { clear[p] = now[p] }
+    it.clear = clear
+  }
+  let bodies = people
   for k in [1, 1.08, 1.16].prefix(3 - looks.count) {
-    if let m = closeUp(frame, grown(it.region, k), people: people) { looks.append(m) }
+    let first = it.known == nil
+    guard
+      let m = closeUp(
+        frame, grown(it.region, k), people: bodies, pointed: pointed, first: first)
+    else { continue }
+    looks.append(m.mask)
+    if let own = m.own { for p in 0..<N { people[p] = min(people[p], 255 - own[p]) } }
   }
   let new = voted(looks).map(whole)
   guard new != nil || it.known != nil else { return nil }
@@ -683,7 +775,7 @@ case "cut":
         let bodies = everyone(pixels(one))
         let light = brightness(one)
         for s in subjects.indices where subjects[s].at != nil {
-          _ = follow(&followed[s]!, one, light: light, people: bodies)
+          _ = follow(&followed[s]!, one, light: light, people: bodies, pointed: true)
         }
       }
     }
@@ -699,13 +791,24 @@ case "cut":
   let only = subjects.filter { $0.kind == "person" }.count == 1
   var lost = 0
   var window: [Waiting] = []
+  var free = subjects.map { _ in Free() }
   /// Writes the layers of one frame of the window.
   func write(_ at: Int) {
     let whole = window[at].frame
     var layers = window[at].layers
     var taken = Mask(repeating: 0, count: N)
+    // What was pointed at is there once: it isn't somebody's too.
+    let pointed = subjects.indices.filter { subjects[$0].at != nil }.compactMap { layers[$0] }
+    let once = pointed.isEmpty ? nil : union(pointed)
     for s in subjects.indices {
-      if subjects[s].kind == "person" { layers[s] = agreed(window, at, s) }
+      if subjects[s].kind == "person" {
+        layers[s] = agreed(window, at, s)
+        if let once, let mask = layers[s] {
+          var rest = mask
+          for p in 0..<N { rest[p] = min(rest[p], 255 - once[p]) }
+          layers[s] = rest
+        }
+      }
       guard let mask = layers[s], let b = boxOf(mask), b.area > SPECK / 4 else {
         layers[s] = nil
         continue
@@ -755,12 +858,19 @@ case "cut":
           if followed[s] != nil {
             // What was pointed at is a thing, whoever the model takes it for.
             let others = subjects[s].at == nil ? told : bodies
-            it = follow(&followed[s]!, frame, light: light, people: others, seen: it?.mask)
+            it = follow(&followed[s]!, frame, light: light, people: others,
+              pointed: subjects[s].at != nil, seen: it?.mask)
           }
           if it == nil && subjects[s].at == nil { followed[s] = nil }
         }
         if let it { last[s] = it.box }
         layers.append(it?.mask)
+      }
+      if let before = window.last, cutBetween(before.light, light) {
+        free = subjects.map { _ in Free() }
+      }
+      for s in subjects.indices where subjects[s].kind == "person" {
+        if let mask = layers[s] { layers[s] = arrived(mask, light, &free[s]) }
       }
       window.append(Waiting(frame: frame, light: light, layers: layers))
       if window.count > next + AROUND {

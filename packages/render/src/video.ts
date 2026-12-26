@@ -1,6 +1,6 @@
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { cancelOf, stoppable } from "./cancel.js";
-import { freePort } from "./port.js";
+import { onPort } from "./port.js";
 import { chromiumOptions } from "./sheet.js";
 
 export type VideoOptions = {
@@ -46,35 +46,37 @@ async function render({
 }: VideoOptions): Promise<void> {
   const inputProps = { ...input, ...extra };
   const id = id_ ?? (input.kind === "film" ? "Film" : "Scene");
-  const composition = await selectComposition({ port: await freePort(), serveUrl, id, inputProps });
-  await renderMedia({
-    port: await freePort(),
-    composition,
-    serveUrl,
-    inputProps,
-    // As the stills are: without it a 3-D scene is drawn by the processor, several times slower.
-    chromiumOptions,
-    codec: "h264",
-    outputLocation: out,
-    ...cancelOf(signal),
-    ...(onLog && {
-      onBrowserLog: (log: { text: string }) => {
-        onLog(log.text);
-      },
+  const composition = await onPort((port) => selectComposition({ port, serveUrl, id, inputProps }));
+  await onPort((port) =>
+    renderMedia({
+      port,
+      composition,
+      serveUrl,
+      inputProps,
+      // As the stills are: without it a 3-D scene is drawn by the processor, several times slower.
+      chromiumOptions,
+      codec: "h264",
+      outputLocation: out,
+      ...cancelOf(signal),
+      ...(onLog && {
+        onBrowserLog: (log: { text: string }) => {
+          onLog(log.text);
+        },
+      }),
+      ...(draft && {
+        scale: DRAFT_SCALE,
+        crf: 30,
+        x264Preset: "veryfast" as const,
+        jpegQuality: 70,
+        // A key frame every third of a second: the Look page loops stretches of it, and a seek
+        // lands at once.
+        gopSize: 10,
+      }),
+      ...(onProgress && {
+        onProgress: (p: { progress: number }) => {
+          onProgress(p.progress);
+        },
+      }),
     }),
-    ...(draft && {
-      scale: DRAFT_SCALE,
-      crf: 30,
-      x264Preset: "veryfast" as const,
-      jpegQuality: 70,
-      // A key frame every third of a second: the Look page loops stretches of it, and a seek
-      // lands at once.
-      gopSize: 10,
-    }),
-    ...(onProgress && {
-      onProgress: (p: { progress: number }) => {
-        onProgress(p.progress);
-      },
-    }),
-  });
+  );
 }

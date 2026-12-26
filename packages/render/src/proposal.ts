@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { cancelOf, stoppable } from "./cancel.js";
 import { choicePage, pickHtml } from "./choice.js";
 import { copyFaces, esc } from "./page.js";
-import { freePort } from "./port.js";
+import { onPort } from "./port.js";
 import { chromiumOptions, INSPECT_LOG, SCALE, type InspectReport, type Still } from "./sheet.js";
 import { renderVideo } from "./video.js";
 
@@ -134,35 +134,39 @@ async function make({
   try {
     for (const p of planned) {
       const inputProps = { ...p.sketch, ...extra, sketch: true, inspect: true };
-      const composition = await selectComposition({
-        port: await freePort(),
-        serveUrl,
-        id: "Film",
-        inputProps,
-        chromiumOptions,
-        puppeteerInstance: browser,
-      });
+      const composition = await onPort((port) =>
+        selectComposition({
+          port,
+          serveUrl,
+          id: "Film",
+          inputProps,
+          chromiumOptions,
+          puppeteerInstance: browser,
+        }),
+      );
       const own: Still[] = [];
       for (const { frame, label, kind } of p.frames) {
         const seen: { report: InspectReport | null } = { report: null };
         const image = `${p.id}-${String(frame).padStart(4, "0")}.png`;
-        await renderStill({
-          port: await freePort(),
-          composition,
-          serveUrl,
-          inputProps,
-          frame,
-          output: join(outDir, image),
-          scale: SCALE,
-          chromiumOptions,
-          puppeteerInstance: browser,
-          ...cancelOf(signal),
-          onBrowserLog: (log) => {
-            if (log.text.startsWith(INSPECT_LOG)) {
-              seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
-            }
-          },
-        });
+        await onPort((port) =>
+          renderStill({
+            port,
+            composition,
+            serveUrl,
+            inputProps,
+            frame,
+            output: join(outDir, image),
+            scale: SCALE,
+            chromiumOptions,
+            puppeteerInstance: browser,
+            ...cancelOf(signal),
+            onBrowserLog: (log) => {
+              if (log.text.startsWith(INSPECT_LOG)) {
+                seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
+              }
+            },
+          }),
+        );
         own.push({ frame, label, kind, image, report: seen.report });
       }
       stills.set(p.id, own);

@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cancelOf } from "./cancel.js";
 import { screenshot } from "./reader.js";
-import { freePort } from "./port.js";
+import { onPort } from "./port.js";
 import { chromiumOptions, INSPECT_LOG, type InspectFinding, type InspectReport } from "./sheet.js";
 
 type Browser = Awaited<ReturnType<typeof openBrowser>>;
@@ -107,31 +107,33 @@ export async function playCode({
   const reports = new Map<number, InspectReport>();
   // Nothing outlined: these pictures are to see the film, not its findings.
   const props = { ...composition.props, ...inputProps, outline: [] };
-  await renderFrames({
-    port: await freePort(),
-    composition: { ...composition, props },
-    inputProps: props,
-    serveUrl,
-    frames,
-    outputDir: null,
-    imageFormat: "jpeg",
-    jpegQuality: 75,
-    scale: longest / Math.max(composition.width, composition.height),
-    muted: true,
-    chromiumOptions,
-    puppeteerInstance: browser,
-    ...cancelOf(signal),
-    onStart: () => undefined,
-    onFrameUpdate: () => undefined,
-    onFrameBuffer: (buffer, frame) => {
-      writeFileSync(join(dir, lookFile(frame)), buffer);
-    },
-    onBrowserLog: (log) => {
-      if (!log.text.startsWith(INSPECT_LOG)) return;
-      const r = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
-      reports.set(r.frame, r);
-    },
-  });
+  await onPort((port) =>
+    renderFrames({
+      port,
+      composition: { ...composition, props },
+      inputProps: props,
+      serveUrl,
+      frames,
+      outputDir: null,
+      imageFormat: "jpeg",
+      jpegQuality: 75,
+      scale: longest / Math.max(composition.width, composition.height),
+      muted: true,
+      chromiumOptions,
+      puppeteerInstance: browser,
+      ...cancelOf(signal),
+      onStart: () => undefined,
+      onFrameUpdate: () => undefined,
+      onFrameBuffer: (buffer, frame) => {
+        writeFileSync(join(dir, lookFile(frame)), buffer);
+      },
+      onBrowserLog: (log) => {
+        if (!log.text.startsWith(INSPECT_LOG)) return;
+        const r = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
+        reports.set(r.frame, r);
+      },
+    }),
+  );
   return {
     reports: [...reports.values()].sort((a, b) => a.frame - b.frame),
     missed: frames.filter((f) => !reports.has(f)).length,

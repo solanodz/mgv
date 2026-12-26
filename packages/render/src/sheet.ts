@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { cancelOf, stoppable } from "./cancel.js";
 import { lookPage } from "./look.js";
 import { copyFaces } from "./page.js";
-import { freePort } from "./port.js";
+import { onPort } from "./port.js";
 import { DRAFT_SCALE, renderVideo } from "./video.js";
 
 /** What the inspector in the bundle logs with each still (see @repo/video's Inspector). */
@@ -158,36 +158,40 @@ async function make({
   let size: { width: number; height: number; fps: number };
   let total: number;
   try {
-    const composition = await selectComposition({
-      port: await freePort(),
-      serveUrl,
-      id,
-      inputProps,
-      chromiumOptions,
-      puppeteerInstance: browser,
-    });
+    const composition = await onPort((port) =>
+      selectComposition({
+        port,
+        serveUrl,
+        id,
+        inputProps,
+        chromiumOptions,
+        puppeteerInstance: browser,
+      }),
+    );
     for (const { frame, label, kind } of frames) {
       const seen: { report: InspectReport | null } = { report: null };
       const image = `frame-${String(frame).padStart(4, "0")}.png`;
       // Mid-transition or mid-move, things cross the frame on purpose: look, don't measure.
       const cut = kind === "cut" || kind === "camera";
-      await renderStill({
-        port: await freePort(),
-        composition,
-        serveUrl,
-        inputProps: cut ? { ...inputProps, inspect: false } : inputProps,
-        frame,
-        output: join(outDir, image),
-        scale: SCALE,
-        chromiumOptions,
-        puppeteerInstance: browser,
-        ...cancelOf(signal),
-        onBrowserLog: (log) => {
-          if (log.text.startsWith(INSPECT_LOG)) {
-            seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
-          }
-        },
-      });
+      await onPort((port) =>
+        renderStill({
+          port,
+          composition,
+          serveUrl,
+          inputProps: cut ? { ...inputProps, inspect: false } : inputProps,
+          frame,
+          output: join(outDir, image),
+          scale: SCALE,
+          chromiumOptions,
+          puppeteerInstance: browser,
+          ...cancelOf(signal),
+          onBrowserLog: (log) => {
+            if (log.text.startsWith(INSPECT_LOG)) {
+              seen.report = JSON.parse(log.text.slice(INSPECT_LOG.length)) as InspectReport;
+            }
+          },
+        }),
+      );
       const report: InspectReport | null = cut
         ? { frame, findings: [], underCamera: [] }
         : seen.report;
